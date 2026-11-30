@@ -24,6 +24,11 @@ ordinary figure turns it into a grid.
 columns, align columns and set the caption. Drag the grip (⠿) at the left of its bar to move it. Tables are numbered
 separately from figures.
 
+## Footnotes and citations in captions
+
+**Footnote…** and **Citation…** beside the caption in **Edit figure** and **Edit table** add one at the caption's
+cursor, as in the text. In the editor, click a caption's footnote number or citation to change it.
+
 ## Equations
 
 **Insert → Equation** opens the equation dialog: write the math in LaTeX (with buttons for fractions, roots, sums, Greek

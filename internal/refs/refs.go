@@ -32,6 +32,22 @@ type Reference struct {
 	Pages     string   `json:"pages"`
 	DOI       string   `json:"doi"`
 	URL       string   `json:"url"`
+	Zotero    string   `json:"zotero"` // the Zotero library it was copied from; "" if entered by hand (read only)
+	File      string   `json:"file"`   // the file it links to, as written (read only)
+}
+
+// ZoteroField is the field that marks an entry copied from Zotero, naming
+// the library: Better BibTeX's export doesn't say where it came from.
+const ZoteroField = "zotero-library"
+
+// firstFile is the first path of a `file` field: Better BibTeX writes paths
+// separated by `;`, JabRef and Mendeley `description:path:type` each.
+func firstFile(v string) string {
+	p, _, _ := strings.Cut(v, ";")
+	if parts := strings.Split(p, ":"); len(parts) == 3 {
+		p = parts[1]
+	}
+	return strings.TrimSpace(p)
 }
 
 // slot is one of Reference's fields: the BibLaTeX fields it's read from, the
@@ -96,6 +112,12 @@ func reference(e bib.Entry) Reference {
 		if i := find(fields, s.names); i >= 0 {
 			*s.get(&r) = strings.TrimSpace(value(fields[i]))
 		}
+	}
+	if i := find(fields, []string{ZoteroField}); i >= 0 {
+		r.Zotero = strings.TrimSpace(value(fields[i]))
+	}
+	if i := find(fields, []string{"file"}); i >= 0 {
+		r.File = firstFile(value(fields[i]))
 	}
 	if len(r.Year) > 4 && find(fields, []string{"date"}) >= 0 {
 		r.Year = r.Year[:4] // 2020-05-01

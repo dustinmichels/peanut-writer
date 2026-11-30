@@ -133,6 +133,38 @@ func TestEveryTemplateRendersEverything(t *testing.T) {
 	}
 }
 
+// Front matter can switch every template's paragraphs to the other way
+// (indented or spaced apart), and the switch shows.
+func TestParagraphsSwitch(t *testing.T) {
+	ty, err := Find()
+	if err != nil {
+		t.Skip(err)
+	}
+	text := "# One\n\nFirst paragraph, long enough to matter.\n\nSecond paragraph.\n\nThird paragraph.\n"
+	d := doc.Parse(text, t.TempDir())
+	ctx := context.Background()
+	for _, tpl := range templates.List() {
+		if !tpl.Builtin {
+			continue
+		}
+		way := "indented"
+		if tpl.Docx.FirstLineIndent > 0 {
+			way = "spaced"
+		}
+		before, _, err := ty.Preview(ctx, d, tpl)
+		if err != nil {
+			t.Fatalf("%s: %v", tpl.ID, err)
+		}
+		after, _, err := ty.Preview(ctx, doc.Parse("---\nparagraphs: "+way+"\n---\n"+text, t.TempDir()), tpl)
+		if err != nil {
+			t.Fatalf("%s %s: %v", tpl.ID, way, err)
+		}
+		if before[0].SVG == after[0].SVG {
+			t.Errorf("%s: %s paragraphs look the same as the template's", tpl.ID, way)
+		}
+	}
+}
+
 // Math mitex can't read shows as LaTeX, with a warning naming it, rather
 // than stopping the preview or PDF; the rest of the math is still drawn,
 // and a reference to the unreadable equation still has its number.

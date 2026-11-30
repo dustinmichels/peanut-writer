@@ -13,6 +13,7 @@ import {
   Rows3,
 } from "lucide-vue-next";
 import Modal from "@/components/ui/Modal.vue";
+import CaptionField from "./CaptionField.vue";
 import { applyTable, deleteBlock } from "@/lib/actions";
 import {
   type Align,
@@ -87,8 +88,13 @@ function enter(r: number, c: number) {
   focusCell(r + 1, c);
 }
 
+// apply writes the table; with caret (an offset into the caption), the
+// editor's cursor goes there.
+function apply(caret?: number) {
+  applyTable(props.item, t, caption.value.trim(), label.value.trim(), caret);
+}
 function submit() {
-  applyTable(props.item, t, caption.value.trim(), label.value.trim());
+  apply();
   emit("close");
 }
 function remove() {
@@ -105,11 +111,9 @@ const alignOf = (c: number) => t.align[c] || "left";
     @close="emit('close')"
     @submit="submit"
   >
-    <label class="field">
-      Caption
-      <input v-model="caption" placeholder="What the table shows" />
-      <span class="hint">Shown above the table as “Table {{ number }}: …”.</span>
-    </label>
+    <CaptionField v-model="caption" placeholder="What the table shows" :apply="apply"
+      >Shown above the table as “Table {{ number }}: …”.</CaptionField
+    >
 
     <div class="tools">
       <span class="group" title="Rows">

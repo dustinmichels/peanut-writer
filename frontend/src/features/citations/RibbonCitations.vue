@@ -1,12 +1,22 @@
 <script setup lang="ts">
 // The citation manager's groups on the ribbon's Citations & Footnotes tab:
-// cite, see every reference, import, and set the style; and, with Zotero
-// citations on, a group of its own to cite from Zotero and update from it.
-import { BookSearch, FileUp, Library, Quote, RefreshCw, Settings2 } from "lucide-vue-next";
+// cite, see every reference, import, and set the style; and Zotero's:
+// whether the document's sources sync with a Zotero collection (asked which
+// on turning it on), and update them from it. Zotero's are greyed out until
+// Zotero is open with Better BibTeX, asked again whenever the window comes
+// back to the front (after installing it, say).
+import { onMounted, onUnmounted } from "vue";
+import { FileUp, Library, Quote, RefreshCw, Settings2, Wrench, Zap } from "lucide-vue-next";
 import RibbonButton from "@/components/ribbon/RibbonButton.vue";
-import { openCitations, toggleReferencesPane, updateSources } from "./actions";
-import { refs } from "./store";
+import { openCitations, syncZotero, toggleReferencesPane, updateSources } from "./actions";
+import { checkZotero, refs, syncsZotero, zoteroReady, zoteroSync } from "./store";
 import { state } from "@/lib/store";
+
+onMounted(() => {
+  checkZotero();
+  window.addEventListener("focus", checkZotero);
+});
+onUnmounted(() => window.removeEventListener("focus", checkZotero));
 </script>
 
 <template>
@@ -31,7 +41,12 @@ import { state } from "@/lib/store";
         big
         :icon="FileUp"
         label="Import"
-        title="Add references from BibTeX or RIS (another document, a reference manager)"
+        :title="
+          syncsZotero
+            ? 'This document syncs with Zotero: turn off Sync Zotero to import references'
+            : 'Add references from BibTeX or RIS (another document, a reference manager)'
+        "
+        :disabled="syncsZotero"
         @click="openCitations({ import: true })"
       />
       <RibbonButton
@@ -44,21 +59,38 @@ import { state } from "@/lib/store";
     </div>
     <label>Citations</label>
   </div>
-  <div v-if="state.zotero" class="group">
+  <div class="group">
     <div class="row">
       <RibbonButton
         big
-        :icon="BookSearch"
-        label="Cite from Zotero"
-        title="Search your Zotero library and cite a source; it's copied into the document's references"
-        @click="openCitations({ zotero: true })"
+        :icon="Zap"
+        label="Sync Zotero"
+        :title="
+          syncsZotero
+            ? `Syncs with Zotero (${zoteroSync}). Click to stop: the document keeps its references`
+            : !zoteroReady
+              ? 'Needs Zotero, open, with its free Better BibTeX add-on: see Set Up'
+              : 'Add sources from a Zotero collection, and keep them up to date'
+        "
+        :active="syncsZotero"
+        :disabled="!zoteroReady && !syncsZotero"
+        @click="syncsZotero ? syncZotero('') : openCitations({ sync: true })"
       />
       <RibbonButton
         big
         :icon="RefreshCw"
         label="Update"
         title="Fetch the cited sources from Zotero again, with any changes made there"
+        :disabled="!zoteroReady || !syncsZotero"
         @click="updateSources"
+      />
+      <RibbonButton
+        v-if="!zoteroReady"
+        big
+        :icon="Wrench"
+        label="Set Up"
+        title="How to set up Zotero and Better BibTeX to cite from your library"
+        @click="openCitations({ setup: true })"
       />
     </div>
     <label>Zotero</label>

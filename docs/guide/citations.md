@@ -79,12 +79,35 @@ In `Name.bib`, a BibLaTeX file beside the document in its package. So the docume
 another computer as it is, and named versions keep its references with it. Other programs can read the file; fields
 the form doesn't show (an abstract, say) are kept when you edit a reference.
 
-## From Zotero
+To see the file as it stands, click **BibTeX** in the Citation dialog or the References pane. It's read-only there.
 
-Turn on **Settings → Zotero citations** and the Citations & Footnotes tab gets a **Zotero** group of its own.
-**Cite from Zotero** opens the Citation dialog at its **Zotero** tab, which searches your Zotero library, much as
-Zotero's plugin for Word does. A source you cite from it is copied into the document's references. It's optional, and
-off until you turn it on.
+Clicking a citation shows what it cites, each marked **Zotero** (copied from your Zotero library) or **Manual**
+(entered by hand), with buttons to open the website (its URL) or the file (its `file` field, such as a PDF Zotero keeps)
+it links to; hovering a citation says the same. A file that isn't a document (an app, say) is shown in Finder instead
+of opened. Sources copied from Zotero carry a `zotero-library` field naming the library; ones copied before it was
+added read as manual until **Update** fetches them again.
+
+## Syncing with Zotero
+
+Every document keeps its own references in `Name.bib`; the question is whether they sync with
+[Zotero](https://www.zotero.org). **Citations & Footnotes → Zotero → Sync Zotero** asks which collection to sync with,
+or **All of Zotero**, and writes it in the front matter (`zotero: My Library / Thesis`). Then **Citation** searches that
+collection (with its subcollections; with nothing typed, it lists all of it), much as Zotero's plugin for Word does, and
+each source you cite is copied into `Name.bib`. **Update** fetches the cited ones again. **New reference** and **Import**
+step aside while it syncs. The Citation dialog's **Synced with** menu changes the collection.
+
+Clicking **Sync Zotero** again stops syncing: the front matter line goes, and the references stay in `Name.bib` as they
+are, to edit by hand. If the front matter names a collection Zotero doesn't have (renamed, say), the Citation dialog
+asks for another.
+
+Turning syncing on, and every **Update**, checks the sources the document cites against the collection. If some
+aren't in it, a **Sources outside Zotero** dialog lists them: ones in Zotero but in another collection (add them to
+this one in Zotero, if you like: they still cite fine), ones cited but in no reference, and ones entered by hand, which
+Zotero doesn't have. **Import into Zotero** adds those to Zotero as new items, in the synced collection (with **All of
+Zotero**, in the collection selected in Zotero's window), keeping their keys, and makes the document's copies Zotero's.
+**Keep as they are** leaves everything alone.
+
+The Zotero buttons are greyed out until Zotero is open with Better BibTeX (below); **Set Up** shows how.
 
 ### Why it needs Better BibTeX
 
@@ -110,10 +133,10 @@ You do this once.
 
    [Better BibTeX's own install guide](https://retorque.re/zotero-better-bibtex/installation/) has more detail.
 
-3. **Turn on citations** in Peanut Writer: **Settings → Zotero citations**.
+3. **Turn it on** for the document: **Citations & Footnotes → Zotero → Sync Zotero**, and choose a collection.
 
-The Zotero tab checks for Zotero and Better BibTeX each time it opens. If one is missing it shows these steps, ticking
-off what's done, with a **Check again** button. Zotero needs to be open while you cite from it.
+Peanut Writer checks for Zotero and Better BibTeX whenever you come back to it. Until both answer, **Set Up** shows
+these steps, ticking off what's done, with a **Check again** button. Zotero needs to be open while you cite from it.
 
 ### Keeping sources up to date
 
@@ -130,4 +153,4 @@ fields, so the Zotero plugin for Word can't edit them there.
 - **A source isn't listed**: sources without a citation key are left out. Check that it has one in Zotero (Better
   BibTeX shows it at the top of the item's info).
 - **Update kept a source as it was**: Update fetches from **My Library**; a source from a group library keeps the
-  copy it has. Cite it again from the Zotero tab to refresh it.
+  copy it has. Cite it again to refresh it.

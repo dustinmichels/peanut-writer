@@ -10,14 +10,15 @@ import (
 // What reads as a citation, and what stays text or a cross-reference.
 func TestCiteSyntax(t *testing.T) {
 	for src, want := range map[string][][]Cite{
-		"[@a]":                      {{{Key: "a"}}},
-		"x [@a, p. 4] y [@b]":       {{{Key: "a", Locator: "p. 4"}}, {{Key: "b"}}},
-		"[@a; @b:c, pp. 1--2]":      {{{Key: "a"}, {Key: "b:c", Locator: "pp. 1–2"}}},
-		"[@fig:a] and [@a; @fig:b]": nil, // cross-references in brackets
-		"mail me@x.org [today]":     nil,
-		"[see @a] and [@a see]":     {{{Key: "a", Locator: "see"}}}, // a prefix isn't read; text after a key is its locator
-		"`[@a]` in code, \\[@a\\]":  {{{Key: "a"}}},                 // escaped brackets are brackets
-		"[@a](https://example.com)": nil,                            // a link
+		"[@a]":                                      {{{Key: "a"}}},
+		"x [@a, p. 4] y [@b]":                       {{{Key: "a", Locator: "p. 4"}}, {{Key: "b"}}},
+		"[@a; @b:c, pp. 1--2]":                      {{{Key: "a"}, {Key: "b:c", Locator: "pp. 1–2"}}},
+		"[@fig:a] and [@a; @fig:b]":                 nil, // cross-references in brackets
+		"mail me@x.org [today]":                     nil,
+		"[see @a] and [@a see]":                     {{{Key: "a", Locator: "see"}}}, // a prefix isn't read; text after a key is its locator
+		"`[@a]` in code, \\[@a\\]":                  {{{Key: "a"}}},                 // escaped brackets are brackets
+		"[@a](https://example.com)":                 nil,                            // a link
+		"![a](a.png) ![b](b.png)\nFigure: Two [@a]": {{{Key: "a"}}},                 // a grid's caption
 	} {
 		var got [][]Cite
 		Walk(Parse(src, "").Blocks, func(*Block) {}, func(x *Inline) {

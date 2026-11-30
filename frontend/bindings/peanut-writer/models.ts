@@ -100,11 +100,6 @@ export interface Settings {
      * quitting or opening another document also writes the copies; nil means on
      */
     "syncOnQuit"?: boolean | null;
-
-    /**
-     * the citation dialog also cites sources from Zotero (with Better BibTeX); nil means off
-     */
-    "zotero"?: boolean | null;
 }
 
 /**

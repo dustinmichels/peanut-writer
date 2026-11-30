@@ -250,6 +250,12 @@ const fixed: Command[] = [
   },
   { id: "lorem", group: "Insert", label: "Lorem Ipsum", run: insertLoremIpsum },
 
+  {
+    id: "designs",
+    group: "Design",
+    label: "See All Designs…",
+    run: () => (state.dialog = { kind: "designs" }),
+  },
   { id: "customize", group: "Design", label: "Customize Template", run: customizeTemplate },
   {
     id: "saveTemplate",

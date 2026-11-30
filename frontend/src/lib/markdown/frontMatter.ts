@@ -13,6 +13,8 @@ export interface Meta {
   abstract: string;
   template: string;
   "citation-style": string; // the style citations are written in; "" for the default (apa)
+  zotero: string; // the Zotero collection its sources sync with ("My Library / Thesis"), "all" for the whole library; "" when they don't
+  paragraphs: string; // "spaced" or "indented"; "" for the template's way
   hide: string; // the fields kept out of the output, comma-separated
   "peanut-version": string; // the app's version that last saved it
 }
@@ -27,6 +29,8 @@ const metaKeys: (keyof Meta)[] = [
   "abstract",
   "template",
   "citation-style",
+  "zotero",
+  "paragraphs",
   "hide",
   "peanut-version",
 ];
@@ -51,6 +55,8 @@ function emptyMeta(): Meta {
     abstract: "",
     template: "",
     "citation-style": "",
+    zotero: "",
+    paragraphs: "",
     hide: "",
     "peanut-version": "",
   };

@@ -235,6 +235,20 @@ type DocxStyle struct {
 	PageNumbers      bool      `json:"pageNumbers"`      // centered in the footer
 }
 
+// WithParagraphs is st with its paragraphs set apart the way front matter's
+// `paragraphs` asks: "spaced" (a gap) or "indented" (the first line); others
+// keep st's. As peanut.typ's paragraphs: a 0.75em gap or a 1.5em indent.
+func (st DocxStyle) WithParagraphs(p string) DocxStyle {
+	size := cmp.Or(st.FontSize, 11)
+	switch {
+	case p == "spaced" && st.FirstLineIndent > 0:
+		st.FirstLineIndent, st.SpaceAfter = 0, 0.75*size
+	case p == "indented" && st.FirstLineIndent == 0:
+		st.FirstLineIndent, st.SpaceAfter = 1.5*size/72, 0
+	}
+	return st
+}
+
 // UserDir is where user templates live:
 // ~/Library/Application Support/Peanut Writer/templates on macOS.
 func UserDir() (string, error) {

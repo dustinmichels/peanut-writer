@@ -23,9 +23,9 @@ const documentFile = /\.(peanut|md|markdown|txt)[\\/]?$/i;
 // Files dropped on the pane (its data-file-drop-target) come from Wails with
 // window coordinates; the picture goes where it was dropped. A dropped
 // document is opened instead.
-function filesDropped(e: { data: { paths: string[]; x?: number; y?: number } }) {
+function filesDropped(e: { data: { paths: string[]; x?: number; y?: number; target?: string } }) {
   const v = editor.value;
-  if (!v || !e.data.paths?.length) return;
+  if (!v || !e.data.paths?.length || e.data.target === "figure-drop") return;
   const doc = e.data.paths.find((p) => documentFile.test(p));
   if (doc) {
     openRecent(doc);

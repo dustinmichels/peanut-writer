@@ -127,6 +127,8 @@ abstract: One paragraph.
 template: report
 hide: subtitle, date
 citation-style: ieee
+zotero: My Library / Thesis
+paragraphs: indented
 ---
 ```
 
@@ -143,6 +145,13 @@ the document keeps but doesn't show.
 
 `citation-style` is how citations and the reference list are written: `apa` (the default), `chicago-author-date`,
 `harvard-cite-them-right`, `ieee`, `mla`, `nature` or `vancouver`.
+
+`zotero` syncs the document's sources with a Zotero collection, named with its library and the collections it's in
+(`My Library / Thesis / Chapter 1`), or `all` for the whole library; **Citations & Footnotes → Sync Zotero** sets it. See
+[Citations](../guide/citations#syncing-with-zotero).
+
+`paragraphs` sets paragraphs apart with a gap (`spaced`) or an indented first line (`indented`) instead of the
+template's way. **Home → Indent** sets it.
 
 ## Everything else
 

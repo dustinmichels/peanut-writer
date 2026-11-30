@@ -17,6 +17,7 @@ import AboutDialog from "./AboutDialog.vue";
 import RecentDialog from "./RecentDialog.vue";
 import StartDialog from "./StartDialog.vue";
 import TemplatesDialog from "./TemplatesDialog.vue";
+import DesignsDialog from "./DesignsDialog.vue";
 import SaveTemplateDialog from "./SaveTemplateDialog.vue";
 import CommandPalette from "./CommandPalette.vue";
 import { editor, state } from "@/lib/store";
@@ -89,6 +90,7 @@ function closeCheatSheet() {
       @close="close"
     />
     <TemplatesDialog v-else-if="state.dialog.kind === 'templates'" @close="close" />
+    <DesignsDialog v-else-if="state.dialog.kind === 'designs'" @close="close" />
     <SaveTemplateDialog v-else-if="state.dialog.kind === 'saveTemplate'" @close="close" />
     <CommandPalette v-else-if="state.dialog.kind === 'commands'" @close="close" />
   </template>

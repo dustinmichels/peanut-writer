@@ -95,11 +95,12 @@ func main() {
 			e.Cancel()
 		}
 	})
-	// Pictures dropped on the editor become figures where they land.
+	// Pictures dropped on the editor become figures where they land; ones
+	// dropped on the figure dialog's picture join that figure ("target").
 	docs.window.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
 		drop := map[string]any{"paths": e.Context().DroppedFiles()}
 		if t := e.Context().DropTargetDetails(); t != nil {
-			drop["x"], drop["y"] = t.X, t.Y
+			drop["x"], drop["y"], drop["target"] = t.X, t.Y, t.ElementID
 		}
 		app.Event.Emit("filesDropped", drop)
 	})

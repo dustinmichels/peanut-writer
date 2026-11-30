@@ -3,10 +3,18 @@
 // the Markdown is shown.
 
 import { syntaxTree } from "@codemirror/language";
-import { type ChangeSet, EditorState, Facet, StateField, type Text } from "@codemirror/state";
+import {
+  type ChangeSet,
+  EditorState,
+  Facet,
+  StateEffect,
+  StateField,
+  type Text,
+} from "@codemirror/state";
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNode, Tree } from "@lezer/common";
 import {
+  type Citation,
   type DisplayEquation,
   type FootnoteScan,
   type Item,
@@ -170,3 +178,18 @@ export const showMarkdown = Facet.define<boolean, boolean>({
   combine: (v) => v.some(Boolean),
 });
 export const fenceRe = /^\s{0,3}(```|~~~)/;
+
+// How the citation manager shows a citation, and changes it on a click, for
+// captions (which it can't decorate inside a figure or table); without one,
+// a caption's citations read as written.
+export interface CiteView {
+  text(c: Citation): { text: string; ok: boolean };
+  open(c: Citation): void;
+}
+export const citeView = Facet.define<CiteView, CiteView | null>({
+  combine: (v) => v[0] ?? null,
+});
+
+// redraw asks for the decorations to be drawn again: what they show (the
+// references, say) changed outside the document.
+export const redraw = StateEffect.define<null>();

@@ -1,54 +1,26 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, reactive, watch } from "vue";
-import { DocService } from "@bindings/peanut-writer";
-import type { Template } from "@bindings/peanut-writer/internal/templates/models";
+import { computed } from "vue";
+import { LayoutGrid } from "lucide-vue-next";
+import { useTemplatePreviews } from "@/composables/useTemplatePreviews";
 import { setTemplate } from "@/lib/actions";
 import { docTemplates, state } from "@/lib/store";
 
-// Preview URLs by key: a template's id and when its files last changed, and
-// for the document's own one its changes too, so a changed one is drawn again.
-const previews = reactive<Record<string, string>>({});
-const key = (t: Template) => `${t.id}:${t.modified}:${t.base}:${JSON.stringify(t.style)}`;
-let mounted = true;
-
-async function load() {
-  // Drop the previews of templates since changed or gone.
-  const keys = new Set(docTemplates.value.map(key));
-  for (const [k, url] of Object.entries(previews)) {
-    if (keys.has(k)) continue;
-    if (url) URL.revokeObjectURL(url);
-    delete previews[k];
-  }
-  // All at once: cached ones come back at once, the rest render side by side.
-  const todo = docTemplates.value.filter((t) => !(key(t) in previews));
-  for (const t of todo) previews[key(t)] = "";
-  await Promise.all(
-    todo.map(async (t) => {
-      const k = key(t);
-      try {
-        const svg = await DocService.TemplatePreview(t.id);
-        // An <img> keeps each SVG's ids to itself.
-        const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-        // Unless it was dropped (or the gallery closed) meanwhile.
-        if (mounted && k in previews) previews[k] = url;
-        else URL.revokeObjectURL(url);
-      } catch {
-        // Shown as loading.
-      }
-    }),
-  );
-}
-onMounted(load);
-onUnmounted(() => {
-  mounted = false;
-  for (const url of Object.values(previews)) if (url) URL.revokeObjectURL(url);
+// The ribbon has room for a few; the rest are under See More.
+const ROOM = 6;
+const shown = computed(() => {
+  const all = docTemplates.value;
+  const few = all.slice(0, ROOM);
+  // The one in use is always shown, in place of the last.
+  const used = all.find((t) => t.id === state.template);
+  if (used && !few.includes(used)) few[ROOM - 1] = used;
+  return few;
 });
-watch(() => docTemplates.value.map(key).join("\n"), load);
+const preview = useTemplatePreviews(() => shown.value);
 </script>
 
 <template>
   <div class="gallery">
-    <template v-for="t in docTemplates" :key="t.id">
+    <template v-for="t in shown" :key="t.id">
       <button
         class="card"
         :class="{ active: state.template === t.id }"
@@ -57,7 +29,7 @@ watch(() => docTemplates.value.map(key).join("\n"), load);
         @click="setTemplate(t.id)"
       >
         <div class="thumb">
-          <img v-if="previews[key(t)]" :src="previews[key(t)]" alt="" />
+          <img v-if="preview(t)" :src="preview(t)" alt="" />
           <div v-else class="loading" />
         </div>
         <span>{{ t.name }}</span>
@@ -65,6 +37,15 @@ watch(() => docTemplates.value.map(key).join("\n"), load);
       <!-- The document's own template, set apart from the rest. -->
       <div v-if="t.id === 'custom'" class="separator" />
     </template>
+    <button
+      class="card"
+      title="See every design, with your document in it"
+      @mousedown.prevent
+      @click="state.dialog = { kind: 'designs' }"
+    >
+      <div class="thumb more"><LayoutGrid :size="20" /></div>
+      <span>See More</span>
+    </button>
   </div>
 </template>
 
@@ -72,15 +53,15 @@ watch(() => docTemplates.value.map(key).join("\n"), load);
 .gallery {
   display: flex;
   gap: 8px;
-  height: 100%;
+  flex: 1;
   align-items: center;
 }
 .card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 4px 6px 3px;
+  gap: 2px;
+  padding: 2px 6px 1px;
   border: 1px solid transparent;
   border-radius: 9px;
   background: transparent;
@@ -108,8 +89,8 @@ watch(() => docTemplates.value.map(key).join("\n"), load);
   background: var(--border);
 }
 .thumb {
-  width: 54px;
-  height: 70px;
+  width: 36px;
+  height: 46px;
   overflow: hidden;
   border-radius: 3px;
   background: white;
@@ -117,8 +98,16 @@ watch(() => docTemplates.value.map(key).join("\n"), load);
 }
 .thumb img {
   display: block;
-  width: 54px;
+  width: 36px;
   height: auto;
+}
+.thumb.more {
+  display: grid;
+  place-items: center;
+  background: var(--panel);
+  box-shadow: none;
+  border: 1px dashed var(--border);
+  color: var(--muted);
 }
 .loading {
   height: 100%;

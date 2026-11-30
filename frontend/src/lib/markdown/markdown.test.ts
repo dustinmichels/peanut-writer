@@ -158,3 +158,14 @@ test("gatherFootnotes", () => {
     expect(got).toBe(want);
   }
 });
+
+// A caption's footnote marks and citations stay as they are when its figure
+// is written again (moved, resized, or changed in its dialog); other brackets
+// are escaped.
+test("figure caption keeps notes and citations", () => {
+  const md = "![A [cat][^1] seen [@smith, p. 4]](cat.png){#fig:cat}";
+  const [fig] = scan(md);
+  expect(fig.caption).toBe("A [cat][^1] seen [@smith, p. 4]");
+  expect(figureMarkdown(figureSpec(fig))).toBe(md.replace("[cat]", "\\[cat\\]"));
+  expect(scanFootnotes(md).marks.map((m) => md.slice(m.from, m.to))).toEqual(["[^1]"]);
+});

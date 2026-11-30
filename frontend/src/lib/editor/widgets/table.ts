@@ -1,10 +1,11 @@
 // Tables in the editor: a bar naming the table over a grid drawing it.
 
 import { EditorView, WidgetType } from "@codemirror/view";
-import { type Item, plain, type Table } from "@/lib/markdown";
+import type { Item, Table } from "@/lib/markdown";
 import { itemsField } from "@/lib/editor/fields";
 import { startMove } from "@/lib/editor/move";
 import type { Handlers } from "@/lib/editor/types";
+import { type CaptionPart, captionNodes, captionParts } from "./caption";
 import { gripIcon } from "./icons";
 
 // TableBar stands in for a table's Markdown: it names the table, opens it
@@ -14,6 +15,7 @@ export class TableBar extends WidgetType {
     readonly item: Item,
     readonly handlers: Handlers,
     readonly table: Table,
+    readonly caption: CaptionPart[],
   ) {
     super();
   }
@@ -24,7 +26,7 @@ export class TableBar extends WidgetType {
     const b = this.table;
     return (
       o.item.number === this.item.number &&
-      o.item.caption === this.item.caption &&
+      JSON.stringify(o.caption) === JSON.stringify(this.caption) &&
       same(a.align, b.align) &&
       same(a.header, b.header) &&
       a.rows.length === b.rows.length &&
@@ -40,7 +42,8 @@ export class TableBar extends WidgetType {
     badge.textContent = `Table ${this.item.number}`;
     const cap = document.createElement("span");
     cap.className = "pw-tablebar-caption";
-    cap.textContent = plain(this.item.caption) || "No caption yet";
+    const text = captionNodes(view, this.caption, () => current(), this.handlers);
+    cap.append(...(text.length ? text : ["No caption yet"]));
     const edit = document.createElement("button");
     edit.className = "pw-widget-btn";
     edit.textContent = "Edit table";
@@ -70,7 +73,7 @@ export class TableBar extends WidgetType {
       const tr = document.createElement("tr");
       cells.forEach((c, i) => {
         const cell = document.createElement(tag);
-        cell.textContent = plain(c);
+        cell.append(...captionNodes(view, captionParts(view.state, c), current, this.handlers));
         if (t.align[i]) cell.style.textAlign = t.align[i];
         tr.append(cell);
       });

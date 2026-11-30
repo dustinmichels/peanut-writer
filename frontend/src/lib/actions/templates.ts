@@ -27,8 +27,9 @@ export function setMeta(patch: Partial<Meta>, history = true) {
   });
 }
 
-export function setTemplate(id: string) {
-  setMeta({ template: id === "classic" ? "" : id });
+// setTemplate uses template id; with history false, as an edit undo skips.
+export function setTemplate(id: string, history = true) {
+  setMeta({ template: id === "classic" ? "" : id }, history);
   state.template = id;
 }
 

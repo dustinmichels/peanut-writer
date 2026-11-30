@@ -4,16 +4,16 @@ You type on the left; the typeset pages appear on the right, updating as you go.
 
 ## The ribbon
 
-| Tab                       | What's there                                                                                                          |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| **File**                  | New, open, save, recent documents, export, settings                                                                   |
-| **Home**                  | Bold, italic, strikethrough, highlight, code, headings, lists, quotes                                                 |
-| **Insert**                | Picture, picture grid, table, link, footnote, equation, contents, code, divider, page break                           |
-| **Figures & Tables**      | Picture, picture grid, table, equation, cross-reference, and figure and table previews                                |
-| **Citations & Footnotes** | Citation, all sources, import, reference list, footnote, all notes, and Update (with Zotero citations on in Settings) |
-| **Design**                | Templates, Customize, Manage Templates, document properties, settings                                                 |
-| **View**                  | Markdown view, outline, preview, versions                                                                             |
-| **Help**                  | Welcome guide, Markdown cheat sheet                                                                                   |
+| Tab                       | What's there                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| **File**                  | New, open, save, recent documents, export, settings                                                                 |
+| **Home**                  | Bold, italic, strikethrough, highlight, code, headings, lists, quotes                                               |
+| **Insert**                | Picture, picture grid, table, link, footnote, equation, contents, code, divider, page break                         |
+| **Figures & Tables**      | Picture, picture grid, table, equation, cross-reference, and figure and table previews                              |
+| **Citations & Footnotes** | Citation, all sources, import, style, reference list, footnote, all notes, and Zotero (Sync Zotero, Update, Set Up) |
+| **Design**                | Templates, Customize, Manage Templates, document properties, settings                                               |
+| **View**                  | Markdown view, outline, preview, versions                                                                           |
+| **Help**                  | Welcome guide, Markdown cheat sheet                                                                                 |
 
 ## The command palette
 

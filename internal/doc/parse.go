@@ -196,6 +196,8 @@ func splitFrontMatter(s string) (Meta, string) {
 			m.Template = value
 		case "citation-style":
 			m.CitationStyle = value
+		case "paragraphs":
+			m.Paragraphs = strings.ToLower(value)
 		case "hide":
 			m.Hide = nil
 			for _, k := range strings.Split(value, ",") {
@@ -505,7 +507,7 @@ func (p *parser) grid(n ast.Node) (Block, bool) {
 	for ; c != nil; c = c.NextSibling() {
 		caption = p.inline(caption, c)
 	}
-	caption = splitRefs(mergeText(caption))
+	caption = splitRefs(splitCites(mergeText(caption)))
 	if len(caption) == 0 || caption[0].Type != InlineText || !figureCaptionRe.MatchString(caption[0].Text) {
 		return Block{}, false
 	}

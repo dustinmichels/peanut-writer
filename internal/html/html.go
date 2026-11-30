@@ -42,7 +42,7 @@ type Options struct {
 // Write renders d as an HTML page in style st.
 func Write(d *doc.Document, st templates.DocxStyle, opt Options) []byte {
 	w := &writer{
-		st:       st,
+		st:       st.WithParagraphs(d.Meta.Paragraphs),
 		opt:      opt,
 		headings: map[*doc.Block]heading{},
 		placed:   map[string]bool{},

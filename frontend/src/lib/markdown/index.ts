@@ -21,6 +21,7 @@ export {
   type DisplayEquation,
   equationMarkdown,
   type FigureSpec,
+  figureCaret,
   figureMarkdown,
   figureSpec,
   type Item,

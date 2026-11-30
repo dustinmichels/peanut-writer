@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-11-30
+
+- **Sync with Zotero** per document (Citations & Footnotes → Zotero → Sync Zotero): choose a collection, or all of
+  Zotero, kept in the front matter (`zotero: My Library / Thesis`); Citation then searches it and copies each source
+  cited into the document's own `Name.bib`, which Update keeps in sync. The Zotero buttons show greyed out until Zotero
+  is open with Better BibTeX, with **Set Up** to get there. It replaces Settings → Zotero citations.
+- Turning Zotero sync on, and **Update**, warn of cited sources outside the collection, and offer to import the ones
+  entered by hand into Zotero (through Zotero's connector, into the synced collection).
+- **BibTeX** in the Citation dialog and References pane shows the document's `Name.bib` as it stands.
+- Clicking a citation shows whether each source came from **Zotero** or was entered by hand (**Manual**), with buttons
+  to open the website or file it links to.
+- **Home → Indent** (¶) indents each paragraph's first line instead of leaving a gap (or the reverse, for a
+  template that indents), saved as `paragraphs:` in the front matter and applied to the preview, PDF and Word file.
+- The **Design** gallery shows six templates (always including the one in use) and **See More**, a Designs dialog
+  listing every template beside the document as it looks in the one picked; Done keeps it as one undo step, Cancel
+  goes back.
+- **Footnotes and citations in captions**: Footnote… and Citation… beside a figure's or table's caption add one at
+  its cursor, and clicking one in the editor changes it; editing a figure no longer breaks the ones a caption has.
+- **Drag pictures onto the figure dialog's preview** to add them to the figure (as a grid); the preview says so.
+
 ## 2026-11-27
 
 - **Agent skill** `skills/peanut-document/SKILL.md` teaches AI agents to write Peanut documents: package layout, front

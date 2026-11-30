@@ -453,9 +453,13 @@ export function uniqueLabel(
 }
 
 // escapeCaption escapes brackets and backslashes, leaving code spans and
-// math (`$\alpha$`) as written: goldmark reads them before the brackets.
+// math (`$\alpha$`) as written: goldmark reads them before the brackets. So
+// do footnote marks and citations (`[^1]`, `[@a, p. 4]`), which are balanced.
+const keptInCaption = /\[\^[^[\]\s\\]+\]|\[@[^[\]\\]*\]|([\][\\])/g;
 function escapeCaption(s: string): string {
-  return outsideLiteral(s.replace(/\s*\n\s*/g, " "), (p) => p.replace(/([\][\\])/g, "\\$1"));
+  return outsideLiteral(s.replace(/\s*\n\s*/g, " "), (p) =>
+    p.replace(keptInCaption, (m, c) => (c ? "\\" + c : m)),
+  );
 }
 
 // linkText makes Markdown (text selected in the editor) a link's text: its
@@ -514,6 +518,14 @@ export function figureSpec(item: Item): FigureSpec {
     position: item.position ?? "",
     columns: item.columns ?? Math.min(pictures.length, 3),
   };
+}
+
+// figureCaret is where caret, an offset into f's caption, falls in
+// figureMarkdown(f).
+export function figureCaret(f: FigureSpec, caret: number): number {
+  const before = f.caption.slice(0, caret);
+  if (f.pictures.length <= 1) return 2 + escapeCaption(before).length;
+  return figureMarkdown(f).lastIndexOf("\nFigure:") + "\nFigure: ".length + before.length;
 }
 
 // captionMarkdown writes a table's caption. One ending in braces and no

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The ribbon's Home tab: character and paragraph formatting, the paragraph
 // styles, find, and the document's properties and settings.
+import { computed } from "vue";
 import {
   Bold,
   Code,
@@ -13,6 +14,7 @@ import {
   List,
   ListOrdered,
   Minus,
+  Pilcrow,
   RemoveFormatting,
   Search,
   Settings2,
@@ -22,7 +24,7 @@ import {
 } from "lucide-vue-next";
 import RibbonButton from "./RibbonButton.vue";
 import { withView } from "./withView";
-import { editLink, menu } from "@/lib/actions";
+import { editLink, menu, setMeta } from "@/lib/actions";
 import {
   type BlockStyle,
   clearFormatting,
@@ -35,10 +37,24 @@ import {
   toggleList,
   toggleMark,
 } from "@/lib/editor";
-import { state } from "@/lib/store";
+import { readFrontMatter } from "@/lib/markdown";
+import { docTemplates, state } from "@/lib/store";
 
 const mark = (m: Mark) => withView((v) => toggleMark(v, m));
 const block = (s: BlockStyle) => withView((v) => setBlockStyle(v, s));
+
+// Paragraphs indented (rather than spaced apart): as front matter asks, else
+// as the template has them. Choosing the template's way drops the key.
+const templateIndents = computed(
+  () => (docTemplates.value.find((t) => t.id === state.template)?.docx.firstLineIndent ?? 0) > 0,
+);
+const indented = computed(() => {
+  const p = readFrontMatter(state.content).meta.paragraphs.trim().toLowerCase();
+  return p === "indented" || (p !== "spaced" && templateIndents.value);
+});
+function setIndented(on: boolean) {
+  setMeta({ paragraphs: on === templateIndents.value ? "" : on ? "indented" : "spaced" });
+}
 
 const styles: { id: BlockStyle; label: string; cls: string }[] = [
   { id: "p", label: "Normal", cls: "s-normal" },
@@ -134,6 +150,13 @@ const styles: { id: BlockStyle; label: string; cls: string }[] = [
           @click="withView(toggleCodeBlock)"
         />
         <RibbonButton :icon="Minus" title="Divider" @click="withView(insertDivider)" />
+        <RibbonButton
+          :icon="Pilcrow"
+          label="Indent"
+          title="Indent paragraphs: start each with an indented first line rather than a gap"
+          :active="indented"
+          @click="setIndented(!indented)"
+        />
       </div>
     </div>
     <label>Paragraph</label>

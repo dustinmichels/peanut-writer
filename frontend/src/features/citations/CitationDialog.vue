@@ -1,22 +1,35 @@
 <script setup lang="ts">
-// CitationDialog cites sources at the cursor. They come from the document's
-// references (Name.bib), which it adds to, edits (ReferenceForm) and imports
-// into (ImportPanel), or, with Zotero
-// citations on, from the Zotero library through Better BibTeX, copied into
-// those references when cited. Until Zotero is open with Better BibTeX, its
-// tab shows how to set them up.
+// CitationDialog cites sources at the cursor, from the document's references
+// (Name.bib), which it adds to, edits (ReferenceForm) and imports into
+// (ImportPanel); or, in a document that syncs with Zotero, from the Zotero
+// collection its front matter names, through Better BibTeX, copied into
+// those references when cited. It asks which collection to sync with on
+// turning syncing on, and until Zotero is open with Better BibTeX, shows how
+// to set them up.
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from "vue";
-import { BookOpen, Check, FileUp, Pencil, Plus, Trash2 } from "lucide-vue-next";
+import { BookOpen, Braces, Check, FileUp, Pencil, Plus, Trash2 } from "lucide-vue-next";
 import { Service } from "@bindings/peanut-writer/internal/citations";
+import type { Audit } from "@bindings/peanut-writer/internal/citations/models";
 import type { Reference } from "@bindings/peanut-writer/internal/refs/models";
-import type { Source, Status } from "@bindings/peanut-writer/internal/zotero/models";
+import type { Collection, Source } from "@bindings/peanut-writer/internal/zotero/models";
 import Modal from "@/components/ui/Modal.vue";
 import ImportPanel from "./ImportPanel.vue";
 import ReferenceForm from "./ReferenceForm.vue";
 import ZoteroSetup from "./ZoteroSetup.vue";
-import { insertCitation, removeCitation } from "./actions";
-import { byKey, referencesChanged, refs } from "./store";
-import { authorsShort, blank, plain } from "./text";
+import SourceLinks from "./SourceLinks.vue";
+import { auditSources, insertCitation, removeCitation, syncZotero } from "./actions";
+import {
+  byKey,
+  checkZotero,
+  referencesChanged,
+  refs,
+  syncsAll,
+  syncsZotero,
+  zotero,
+  zoteroReady,
+  zoteroSync,
+} from "./store";
+import { authorsShort, blank, plain, whoWhen } from "./text";
 import { errorText, state, toast } from "@/lib/store";
 import type { Citation } from "@/lib/markdown";
 
@@ -33,7 +46,13 @@ interface Row {
   zotero?: Source;
 }
 
-const tab = ref<"document" | "zotero">("document");
+// Opened to how to set up Zotero (Set Up on the ribbon), or to which
+// collection to sync with (turning Sync Zotero on), and the one chosen.
+const settingUp = ref(false);
+const choosing = ref(false);
+const choice = ref("all");
+// The cited sources outside the collection synced with, while they show.
+const audit = ref<Audit | null>(null);
 const query = ref("");
 const results = ref<Source[]>([]);
 const picked = ref<Row[]>([]);
@@ -45,12 +64,24 @@ const busy = ref(false);
 const search = useTemplateRef("search");
 const listEl = useTemplateRef("listEl");
 
-// The reference being added (old "") or edited, while the form shows; or
-// the import, while it shows.
+// The reference being added (old "") or edited, while the form shows; the
+// import, while it shows; or the BibTeX file, while it shows (null otherwise).
 const editing = ref<{ reference: Reference; old: string } | null>(null);
 const importing = ref(false);
+const bib = ref<string | null>(null);
+async function showBib() {
+  try {
+    bib.value = await Service.BibTeX();
+  } catch (e) {
+    error.value = errorText(e);
+  }
+}
 // The citation in the text being changed, when opened from one.
 const changing = ref<Citation | null>(null);
+// What it cites, as the document's references have it (missing if not).
+const cited = computed(
+  () => changing.value?.keys.map((key) => ({ key, ref: byKey.value.get(key) })) ?? [],
+);
 const form = useTemplateRef("form");
 const importer = useTemplateRef("importer");
 
@@ -82,39 +113,89 @@ const zoteroRows = computed<Row[]>(() =>
     zotero: s,
   })),
 );
-const rows = computed(() => (tab.value === "document" ? docRows.value : zoteroRows.value));
+const rows = computed(() => (syncsZotero.value ? zoteroRows.value : docRows.value));
 
-// Whether Zotero is open with Better BibTeX: null until first asked.
-const status = ref<Status | null>(null);
-const checking = ref(false);
-const ready = computed(() => !!status.value?.betterBibTeX);
+// The setup shows in place of the rest until Zotero is ready.
+const setup = computed(
+  () => settingUp.value || ((syncsZotero.value || choosing.value) && !zoteroReady.value),
+);
 async function check() {
-  checking.value = true;
-  try {
-    status.value = await Service.ZoteroStatus();
-  } catch (e) {
-    status.value = { zotero: false, betterBibTeX: false, version: "", error: errorText(e) };
-  } finally {
-    checking.value = false;
-  }
-  if (ready.value) {
-    error.value = "";
-    await nextTick();
-    search.value?.focus();
-    find();
-  }
-}
-// The setup shows in place of the search until Zotero is ready.
-const setup = computed(() => tab.value === "zotero" && !ready.value);
-
-function show(t: "document" | "zotero") {
-  tab.value = t;
-  cursor.value = 0;
+  await checkZotero();
+  if (!zoteroReady.value || settingUp.value || !(syncsZotero.value || choosing.value)) return;
   error.value = "";
-  if (t === "zotero" && !status.value) check();
-  else if (t === "zotero") find();
-  nextTick(() => search.value?.focus());
+  await loadCollections();
+  if (choosing.value) return;
+  await nextTick();
+  search.value?.focus();
+  find();
 }
+
+// Once Set Up finds Zotero ready, on to which collection to sync with.
+function startZotero() {
+  settingUp.value = false;
+  choosing.value = true;
+  check();
+}
+
+// Turning syncing on warns of cited sources outside the collection.
+async function confirmSync() {
+  syncZotero(choice.value);
+  choosing.value = false;
+  audit.value = await auditSources(choice.value);
+  if (!audit.value) nextTick(() => search.value?.focus());
+}
+
+const auditCollection = computed(() =>
+  syncsAll.value ? "your Zotero library" : (syncCollection.value?.name ?? zoteroSync.value),
+);
+const auditLabel = (k: string) => {
+  const r = byKey.value.get(k);
+  return r ? `${whoWhen(r)}. ${plain(r.title) || "Untitled"}` : "";
+};
+// importToZotero adds the hand-entered sources to Zotero, in the collection.
+async function importToZotero() {
+  const keys = audit.value?.handEntered ?? [];
+  busy.value = true;
+  try {
+    const res = await Service.ImportToZotero(keys, zoteroSync.value);
+    referencesChanged();
+    toast(
+      res.rekeyed?.length
+        ? `Imported ${keys.length} into Zotero, but it gave ${res.rekeyed.map((k) => "@" + k).join(", ")} other keys: those stay as entered here.`
+        : `Imported ${res.imported} into Zotero.`,
+      res.rekeyed?.length ? "info" : "success",
+    );
+    emit("close");
+  } catch (e) {
+    error.value = errorText(e);
+  } finally {
+    busy.value = false;
+  }
+}
+
+// Zotero's collections, to sync with one; the one front matter names stays
+// listed even if Zotero has no such collection.
+const collections = ref<Collection[]>([]);
+const collectionsLoaded = ref(false);
+async function loadCollections() {
+  try {
+    collections.value = (await Service.ZoteroCollections()) ?? [];
+    collectionsLoaded.value = true;
+  } catch (e) {
+    error.value = errorText(e);
+  }
+}
+const manyLibraries = computed(() => new Set(collections.value.map((c) => c.library)).size > 1);
+const collectionLabel = (c: Collection) =>
+  manyLibraries.value ? `${c.library} › ${c.name}` : c.name;
+// The collection the document syncs with; null for the whole library, or
+// while it isn't found.
+const syncCollection = computed(() =>
+  syncsAll.value ? null : (collections.value.find((c) => c.path === zoteroSync.value) ?? null),
+);
+const missing = computed(
+  () => syncsZotero.value && !syncsAll.value && collectionsLoaded.value && !syncCollection.value,
+);
 
 const isPicked = (r: Row) => picked.value.some((p) => p.key === r.key);
 const toggle = (r: Row) => {
@@ -124,45 +205,54 @@ const toggle = (r: Row) => {
 const locatorFor = computed(() => picked.value.at(-1)?.key ?? "");
 
 // Zotero searches run once typing pauses; only the latest one's answer is
-// shown. The document's references are filtered as you type.
+// shown. With a collection chosen, an empty search lists all of it. The
+// document's references are filtered as you type.
 let timer: ReturnType<typeof setTimeout> | undefined;
 let asked = 0;
 function find() {
   clearTimeout(timer);
+  if (!syncsZotero.value || setup.value || choosing.value) return;
   const q = query.value.trim();
-  if (tab.value !== "zotero" || !ready.value) return;
-  if (!q) {
+  const inside = syncCollection.value;
+  const n = ++asked;
+  if ((!q && !inside) || (!syncsAll.value && !inside)) {
     results.value = [];
+    searching.value = false;
     return;
   }
-  timer = setTimeout(async () => {
-    const n = ++asked;
-    searching.value = true;
-    try {
-      const found = (await Service.SearchSources(q)) ?? [];
-      if (n !== asked) return;
-      results.value = found;
-      cursor.value = 0;
-      error.value = "";
-    } catch (e) {
-      if (n === asked) {
-        error.value = errorText(e);
-        check(); // Zotero may have been closed meanwhile: then the setup shows
+  searching.value = true;
+  timer = setTimeout(
+    async () => {
+      try {
+        const found = (await Service.SearchSources(q, inside)) ?? [];
+        if (n !== asked) return;
+        results.value = found;
+        cursor.value = 0;
+        error.value = "";
+      } catch (e) {
+        if (n === asked) {
+          error.value = errorText(e);
+          // Zotero may have been closed meanwhile: then the setup shows. Only
+          // the status is asked: retrying would clear the error, or loop.
+          checkZotero();
+        }
+      } finally {
+        if (n === asked) searching.value = false;
       }
-    } finally {
-      if (n === asked) searching.value = false;
-    }
-  }, 250);
+    },
+    q ? 250 : 0,
+  );
 }
 watch(query, () => {
   cursor.value = 0;
   find();
 });
+watch(() => [zoteroSync.value, syncCollection.value], find);
 
 function back() {
   editing.value = null;
   importing.value = false;
-  tab.value = "document";
+  bib.value = null;
   nextTick(() => search.value?.focus());
 }
 
@@ -194,8 +284,22 @@ async function submit() {
     importer.value?.submit();
     return;
   }
+  if (bib.value !== null) {
+    back();
+    return;
+  }
   if (setup.value) {
-    check();
+    if (zoteroReady.value) startZotero();
+    else check();
+    return;
+  }
+  if (choosing.value) {
+    confirmSync();
+    return;
+  }
+  if (audit.value) {
+    if (audit.value.handEntered?.length) importToZotero();
+    else emit("close");
     return;
   }
   if (!picked.value.length) {
@@ -221,7 +325,7 @@ async function submit() {
     emit("close");
   } catch (e) {
     error.value = errorText(e);
-    if (fromZotero.length) check();
+    if (fromZotero.length) checkZotero();
   } finally {
     busy.value = false;
   }
@@ -233,7 +337,17 @@ function remove() {
 }
 
 function key(e: KeyboardEvent) {
-  if (e.metaKey || e.ctrlKey || state.cheatSheet || editing.value || importing.value || setup.value)
+  if (
+    e.metaKey ||
+    e.ctrlKey ||
+    state.cheatSheet ||
+    editing.value ||
+    importing.value ||
+    bib.value !== null ||
+    setup.value ||
+    choosing.value ||
+    audit.value
+  )
     return;
   if (e.key === "ArrowDown") cursor.value = Math.min(cursor.value + 1, rows.value.length - 1);
   else if (e.key === "ArrowUp") cursor.value = Math.max(cursor.value - 1, 0);
@@ -248,17 +362,17 @@ function key(e: KeyboardEvent) {
 const title = computed(() => {
   if (editing.value) return editing.value.old ? "Edit reference" : "New reference";
   if (importing.value) return "Import references";
-  return setup.value && status.value
-    ? "Set up Zotero citations"
-    : changing.value
-      ? "Change citation"
-      : "Citation";
+  if (bib.value !== null) return "BibTeX";
+  if (setup.value && zotero.status) return "Set up Zotero";
+  if (choosing.value) return "Sync with Zotero";
+  if (audit.value) return "Sources outside Zotero";
+  return changing.value ? "Change citation" : "Citation";
 });
 
 onMounted(() => {
   window.addEventListener("keydown", key);
   // Opened to a reference's form or the import (from the References pane or
-  // a citation's hint).
+  // a citation's hint), or to how to set up Zotero.
   const intent = refs.intent;
   refs.intent = null;
   if (intent && "edit" in intent) {
@@ -267,8 +381,17 @@ onMounted(() => {
   } else if (intent && "add" in intent)
     editing.value = { reference: { ...blank(), key: intent.key ?? "" }, old: "" };
   else if (intent && "import" in intent) importing.value = true;
-  else if (intent && "zotero" in intent) show("zotero");
-  else {
+  else if (intent && "bibtex" in intent) showBib();
+  else if (intent && "setup" in intent) {
+    settingUp.value = true;
+    checkZotero();
+  } else if (intent && "sync" in intent) {
+    choosing.value = true;
+    check();
+  } else if (intent && "audit" in intent) {
+    audit.value = intent.audit;
+    loadCollections();
+  } else {
     if (intent && "cite" in intent) {
       // The sources it cites start picked, those not in the references too.
       const c = intent.cite;
@@ -285,12 +408,14 @@ onMounted(() => {
       );
       locator.value = c.locators.at(-1) ?? "";
     }
+    if (syncsZotero.value) check();
     nextTick(() => search.value?.focus());
   }
 });
 onUnmounted(() => {
   window.removeEventListener("keydown", key);
   clearTimeout(timer);
+  asked++; // a search still running is answered to no one
 });
 </script>
 
@@ -305,40 +430,108 @@ onUnmounted(() => {
       @deleted="deleted"
     />
     <ImportPanel v-else-if="importing" ref="importer" @imported="imported" />
+    <template v-else-if="bib !== null">
+      <textarea
+        :value="bib"
+        readonly
+        rows="18"
+        class="bib"
+        aria-label="The document's BibTeX"
+        spellcheck="false"
+        :placeholder="'No references yet.'"
+      />
+      <p class="hint">
+        The document's references as kept in <code>Name.bib</code> beside it (BibLaTeX).
+        {{
+          syncsZotero
+            ? "Cite a source to add it; Update fetches them from Zotero again."
+            : "Change them with New reference, Import, or a reference's edit button."
+        }}
+      </p>
+    </template>
+    <template v-else-if="audit">
+      <p class="lead">Some sources this document cites aren't in {{ auditCollection }}.</p>
+      <section v-if="audit.handEntered?.length" class="audit">
+        <h4>Entered by hand: Zotero doesn't have them</h4>
+        <ul>
+          <li v-for="k in audit.handEntered" :key="k"><code>@{{ k }}</code> {{ auditLabel(k) }}</li>
+        </ul>
+        <p class="hint">
+          Import adds them to Zotero as new items, in
+          {{ syncsAll ? "the collection selected in Zotero's window" : auditCollection }}, and makes
+          these references copies of them.
+        </p>
+      </section>
+      <section v-if="audit.elsewhere?.length" class="audit">
+        <h4>In Zotero, but not in {{ auditCollection }}</h4>
+        <ul>
+          <li v-for="k in audit.elsewhere" :key="k"><code>@{{ k }}</code> {{ auditLabel(k) }}</li>
+        </ul>
+        <p class="hint">
+          They still cite fine. To keep the collection complete, add them to it in Zotero.
+        </p>
+      </section>
+      <section v-if="audit.missing?.length" class="audit">
+        <h4>Not in the document's references</h4>
+        <ul>
+          <li v-for="k in audit.missing" :key="k"><code>@{{ k }}</code></li>
+        </ul>
+        <p class="hint">
+          Their citations show as missing: cite them from Zotero again, or remove them.
+        </p>
+      </section>
+      <p v-if="error" class="none error"><img src="/peanut.svg" alt="" /> {{ error }}</p>
+    </template>
     <template v-else>
-      <div v-if="state.zotero" class="tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="tab === 'document'"
-          :class="{ on: tab === 'document' }"
-          @click="show('document')"
-        >
-          This document
-        </button>
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="tab === 'zotero'"
-          :class="{ on: tab === 'zotero' }"
-          @click="show('zotero')"
-        >
-          Zotero
-        </button>
-      </div>
-      <div v-if="setup && !status" class="none">
+      <div v-if="setup && !zotero.status" class="none">
         <img src="/peanut.svg" alt="" /> Looking for Zotero…
       </div>
       <ZoteroSetup
-        v-else-if="setup && status"
-        :status="status"
-        :checking="checking"
+        v-else-if="setup"
+        :status="zotero.status"
+        :checking="zotero.checking"
         @check="check"
       />
+      <template v-else-if="choosing">
+        <label class="field">
+          Sync this document's sources with
+          <select v-model="choice">
+            <option value="all">All of Zotero</option>
+            <option v-for="c in collections" :key="c.path" :value="c.path">
+              {{ collectionLabel(c) }}
+            </option>
+          </select>
+        </label>
+        <p v-if="error" class="none error"><img src="/peanut.svg" alt="" /> {{ error }}</p>
+        <p class="hint">
+          Citation then searches it, and copies each source you cite into the document's references
+          (<code>Name.bib</code>); Update fetches them from Zotero again. The choice is kept in the
+          front matter, as <code>zotero:</code>.
+        </p>
+      </template>
       <template v-else>
+        <div v-if="cited.length" class="cited">
+          <span class="label">Cites</span>
+          <div v-for="c in cited" :key="c.key" class="cited-row">
+            <template v-if="c.ref">
+              <span class="src"
+                ><span class="who">{{ whoWhen(c.ref) }}</span>
+                <span class="title">{{ plain(c.ref.title) || "Untitled" }}</span></span
+              >
+              <SourceLinks :r="c.ref" />
+            </template>
+            <span v-else class="src missing">@{{ c.key }} isn't in this document's references</span>
+          </div>
+        </div>
         <div class="search">
           <label class="field">
-            {{ tab === "document" ? "Search the document's references" : "Search Zotero" }}
+            {{
+              !syncsZotero
+                ? "Search the document's references"
+                : syncCollection
+                  ? `Search ${syncCollection.name}`
+                  : "Search Zotero"
+            }}
             <input
               ref="search"
               v-model="query"
@@ -347,7 +540,20 @@ onUnmounted(() => {
               spellcheck="false"
             />
           </label>
-          <template v-if="tab === 'document'">
+          <label v-if="syncsZotero" class="field collection">
+            Synced with
+            <select
+              :value="syncsAll ? 'all' : zoteroSync"
+              @change="syncZotero(($event.target as HTMLSelectElement).value)"
+            >
+              <option value="all">All of Zotero</option>
+              <option v-if="missing" :value="zoteroSync">{{ zoteroSync }} (not found)</option>
+              <option v-for="c in collections" :key="c.path" :value="c.path">
+                {{ collectionLabel(c) }}
+              </option>
+            </select>
+          </label>
+          <template v-else>
             <button type="button" class="btn" @click="editing = { reference: blank(), old: '' }">
               <Plus :size="16" /> New reference
             </button>
@@ -355,8 +561,15 @@ onUnmounted(() => {
               <FileUp :size="16" /> Import…
             </button>
           </template>
+          <button type="button" class="btn" title="See the references as BibTeX" @click="showBib">
+            <Braces :size="16" /> BibTeX
+          </button>
         </div>
-        <div v-if="error || (tab === 'document' && refs.error)" class="none error">
+        <div v-if="missing" class="none error">
+          <img src="/peanut.svg" alt="" />
+          Zotero has no collection “{{ zoteroSync }}”: choose another to sync with.
+        </div>
+        <div v-else-if="error || (!syncsZotero && refs.error)" class="none error">
           <img src="/peanut.svg" alt="" />
           {{ error || refs.error }}
         </div>
@@ -379,6 +592,7 @@ onUnmounted(() => {
               <span v-if="r.container" class="in">{{ r.container }}</span>
             </span>
             <code>@{{ r.key }}</code>
+            <SourceLinks v-if="r.ref" :r="r.ref" />
             <button
               v-if="r.ref"
               type="button"
@@ -393,12 +607,16 @@ onUnmounted(() => {
         <div v-else class="none">
           <img src="/peanut.svg" alt="" />
           {{
-            tab === "zotero"
+            syncsZotero
               ? searching
                 ? "Searching…"
                 : query.trim()
-                  ? "Nothing in your Zotero library matches."
-                  : "Type to search your Zotero library."
+                  ? syncCollection
+                    ? "Nothing in this collection matches."
+                    : "Nothing in your Zotero library matches."
+                  : syncCollection
+                    ? "This collection has no sources with a citation key."
+                    : "Type to search your Zotero library."
               : !refs.loaded
                 ? "Reading the references…"
                 : refs.list.length
@@ -415,21 +633,28 @@ onUnmounted(() => {
           <code>[@key]</code> in the text, and the reference list goes at the end, or where a line
           holds <code>[References]</code>. The citation style (APA, Chicago…) is under Style on the
           ribbon.
-          <template v-if="!state.zotero">
-            To cite from Zotero, turn on Settings → Zotero citations.
+          <template v-if="!syncsZotero">
+            To add sources from Zotero instead, turn on Sync Zotero on the ribbon.
           </template>
         </p>
       </template>
     </template>
     <template #footer>
-      <template v-if="editing || importing">
+      <template v-if="editing || importing || bib !== null">
         <span style="flex: 1" />
         <button type="button" class="btn" @click="back">Back</button>
         <button v-if="editing" type="submit" class="btn primary" :disabled="form?.busy">
           Save
         </button>
-        <button v-else type="submit" class="btn primary" :disabled="importer?.busy">
+        <button v-else-if="importing" type="submit" class="btn primary" :disabled="importer?.busy">
           {{ importer?.count ? `Import ${importer.count}` : "Read" }}
+        </button>
+      </template>
+      <template v-else-if="audit">
+        <span style="flex: 1" />
+        <button type="button" class="btn" @click="emit('close')">Keep as they are</button>
+        <button v-if="audit.handEntered?.length" type="submit" class="btn primary" :disabled="busy">
+          {{ busy ? "Importing…" : `Import ${audit.handEntered.length} into Zotero` }}
         </button>
       </template>
       <template v-else>
@@ -439,8 +664,10 @@ onUnmounted(() => {
         <span v-if="picked.length" class="count">{{ picked.length }} picked</span>
         <span style="flex: 1" />
         <button type="button" class="btn" @click="emit('close')">Cancel</button>
+        <button v-if="setup && zoteroReady" type="submit" class="btn primary">Continue</button>
+        <button v-else-if="choosing && !setup" type="submit" class="btn primary">Sync</button>
         <button
-          v-if="!setup"
+          v-else-if="!setup"
           type="submit"
           class="btn primary"
           :disabled="busy || (!picked.length && !rows[cursor])"
@@ -453,30 +680,9 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.tabs {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-}
-.tabs button {
-  flex: 1;
-  height: 28px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--muted);
-}
-.tabs button:hover {
-  color: var(--ink);
-}
-.tabs button.on {
-  background: var(--surface);
-  color: var(--roast);
-  font-weight: 650;
-  box-shadow: 0 1px 2px rgba(80, 40, 10, 0.15);
+.search .field.collection {
+  flex: none;
+  width: 220px;
 }
 .search {
   display: flex;
@@ -485,6 +691,11 @@ onUnmounted(() => {
 }
 .search .field {
   flex: 1;
+}
+textarea.bib {
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: 12px;
 }
 .search .btn {
   display: flex;
@@ -544,6 +755,53 @@ code {
   font-family: var(--mono);
   font-size: 11px;
   color: var(--muted);
+}
+.lead {
+  margin: 0;
+}
+.audit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel);
+}
+.audit h4 {
+  margin: 0;
+  font-size: 13px;
+  color: var(--roast);
+}
+.audit ul {
+  margin: 0;
+  padding-left: 18px;
+  max-height: 140px;
+  overflow: auto;
+}
+.cited {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--panel);
+}
+.cited .label {
+  color: var(--muted);
+  font-size: 12px;
+}
+.cited-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cited-row .src {
+  flex-direction: row;
+  gap: 6px;
+}
+.missing {
+  color: var(--muted);
+  font-style: italic;
 }
 .none {
   display: flex;

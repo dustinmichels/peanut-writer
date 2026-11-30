@@ -5,8 +5,10 @@ the title block are set. Switching templates never changes your text ([why](./st
 
 ## Choosing a template
 
-The **Design** tab shows each template on a sample page; click one and the preview changes. The choice is saved in the
-document. The [command palette](./writing#the-command-palette) has a command per template too.
+The **Design** tab shows a few templates on a sample page (always the one in use); click one and the preview changes.
+**See More** lists every template beside your own document as it looks in the one you pick: **Done** keeps it,
+**Cancel** goes back. The choice is saved in the document. The [command palette](./writing#the-command-palette) has a
+command per template too.
 
 ![The Design tab: each template on a sample page, then Customize and Manage Templates](/screenshots/design-tab.png)
 

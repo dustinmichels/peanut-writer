@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, useTemplateRef, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef, watch } from "vue";
+import { Events } from "@wailsio/runtime";
 import { ensureSyntaxTree } from "@codemirror/language";
 import {
   AlignCenter,
@@ -15,8 +16,15 @@ import {
 } from "lucide-vue-next";
 import Modal from "@/components/ui/Modal.vue";
 import Excerpt from "@/components/ui/Excerpt.vue";
+import CaptionField from "./CaptionField.vue";
 import { DocService } from "@bindings/peanut-writer";
-import { addPictures, applyFigure, deleteBlock, replacePicture } from "@/lib/actions";
+import {
+  addPictureFiles,
+  addPictures,
+  applyFigure,
+  deleteBlock,
+  replacePicture,
+} from "@/lib/actions";
 import { crossRefs, goTo } from "@/lib/editor";
 import {
   type Item,
@@ -82,8 +90,8 @@ function jump(pos: number) {
   if (editor.value) goTo(editor.value, pos);
 }
 
-const captionInput = useTemplateRef("captionInput");
-onMounted(() => captionInput.value?.focus());
+const captionField = useTemplateRef("captionField");
+onMounted(() => captionField.value?.focus());
 
 async function replace(i: number) {
   const s = await replacePicture();
@@ -95,20 +103,41 @@ async function add() {
   pictures.value.push(...srcs.map((src) => ({ src, alt: "" })));
 }
 
+// Pictures dropped on the preview (Wails' "figure-drop" target) join the figure.
+const offDrop = Events.On(
+  "filesDropped",
+  async (e: { data: { paths: string[]; target?: string } }) => {
+    if (e.data.target !== "figure-drop" || !e.data.paths?.length) return;
+    const srcs = await addPictureFiles(e.data.paths);
+    pictures.value.push(...srcs.map((src) => ({ src, alt: "" })));
+  },
+);
+onBeforeUnmount(offDrop);
+
 function move(i: number, by: number) {
   const ps = pictures.value;
   [ps[i], ps[i + by]] = [ps[i + by], ps[i]];
 }
 
+// apply writes the figure; with caret (an offset into the caption), the
+// editor's cursor goes there.
+function apply(caret?: number) {
+  applyFigure(
+    props.item,
+    {
+      pictures: pictures.value,
+      caption: caption.value.trim(),
+      label: label.value.trim(),
+      width: autoWidth.value ? 0 : width.value,
+      position: position.value,
+      columns: columns.value,
+    },
+    caret,
+  );
+}
+
 function submit() {
-  applyFigure(props.item, {
-    pictures: pictures.value,
-    caption: caption.value.trim(),
-    label: label.value.trim(),
-    width: autoWidth.value ? 0 : width.value,
-    position: position.value,
-    columns: columns.value,
-  });
+  apply();
   emit("close");
 }
 
@@ -122,7 +151,8 @@ function remove() {
   <Modal :title="`Figure ${item.number}`" wide @close="emit('close')" @submit="submit">
     <div class="split">
       <div class="main">
-        <div class="pic" :class="position">
+        <!-- Wails adds file-drop-target-active while files are dragged over it. -->
+        <div id="figure-drop" class="pic" :class="position" data-file-drop-target>
           <div class="frame" :style="{ width: autoWidth ? (grid ? '100%' : 'auto') : `${width}%` }">
             <div
               v-if="grid"
@@ -167,15 +197,16 @@ function remove() {
               <div v-else class="missing">Picture not found: {{ pictures[0].src }}</div>
             </template>
           </div>
+          <p class="drop-hint">Drag pictures here to add them to the figure</p>
         </div>
-        <label class="field">
-          Caption
-          <input ref="captionInput" v-model="caption" placeholder="Describe the picture" />
-          <span class="hint"
-            >Shown under the {{ grid ? "pictures" : "picture" }} as “Figure {{ item.number }}: …”.
-            *Italic* and **bold** work here.</span
-          >
-        </label>
+        <CaptionField
+          ref="captionField"
+          v-model="caption"
+          placeholder="Describe the picture"
+          :apply="apply"
+          >Shown under the {{ grid ? "pictures" : "picture" }} as “Figure {{ item.number }}: …”.
+          *Italic* and **bold** work here.</CaptionField
+        >
         <div class="cols">
           <label class="field">
             Reference name
@@ -345,17 +376,28 @@ function remove() {
 }
 .pic {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   padding: 12px;
   border-radius: 12px;
   background: var(--panel);
   border: 1px solid var(--border);
 }
 .pic.left {
-  justify-content: flex-start;
+  align-items: flex-start;
 }
 .pic.right {
-  justify-content: flex-end;
+  align-items: flex-end;
+}
+.pic.file-drop-target-active {
+  border: 1px dashed var(--accent);
+}
+.drop-hint {
+  align-self: center;
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
 }
 .frame {
   max-width: 100%;

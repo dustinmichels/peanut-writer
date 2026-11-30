@@ -6,7 +6,7 @@
 
 import type { Completion, CompletionContext, CompletionSource } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
-import { type EditorState, type Extension, RangeSetBuilder, StateEffect } from "@codemirror/state";
+import { type EditorState, type Extension, RangeSetBuilder } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -18,11 +18,18 @@ import {
 } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import { watch } from "vue";
-import { codeNodes, frontMatterEnd, showMarkdown, textOf } from "@/lib/editor/fields";
+import {
+  citeView,
+  codeNodes,
+  frontMatterEnd,
+  redraw,
+  showMarkdown,
+  textOf,
+} from "@/lib/editor/fields";
 import { coverage } from "@/lib/editor/hidden";
 import { type Citation, citations } from "@/lib/markdown";
-import { openCitations } from "./actions";
-import { byKey, refs } from "./store";
+import { openCitations, openSourceFile, openWebsite, website } from "./actions";
+import { byKey, refs, syncsZotero } from "./store";
 import { describe, whoWhen } from "./text";
 
 // A citation's opening up to the cursor: `[@par`, `[@a, p. 4; @par`.
@@ -48,7 +55,11 @@ export const citationCompletions: CompletionSource = (ctx: CompletionContext) =>
       from,
       filter: false,
       options: [
-        { label: "New reference…", type: "text", apply: () => openCitations({ add: true }) },
+        {
+          label: syncsZotero.value ? "Cite from Zotero…" : "New reference…",
+          type: "text",
+          apply: () => openCitations(syncsZotero.value ? null : { add: true }),
+        },
       ],
     };
   }
@@ -88,24 +99,42 @@ function citedAt(state: EditorState, pos: number) {
   return null;
 }
 
+function tipButton(label: string, act: () => void) {
+  const b = document.createElement("button");
+  b.className = "pw-cite-tip-act";
+  b.textContent = label;
+  b.onclick = act;
+  return b;
+}
+
 function tipDom(key: string) {
   const dom = document.createElement("div");
   dom.className = "pw-cite-tip";
   const text = document.createElement("div");
-  const act = document.createElement("button");
-  act.className = "pw-cite-tip-act";
+  const acts = document.createElement("div");
+  acts.className = "pw-cite-tip-acts";
   const r = byKey.value.get(key);
   if (r) {
     text.textContent = describe(r);
-    act.textContent = "Edit";
-    act.onclick = () => openCitations({ edit: key });
+    // Where it came from: Zotero, or entered by hand.
+    const origin = document.createElement("div");
+    origin.className = "pw-cite-tip-origin";
+    origin.textContent = r.zotero ? `From Zotero (${r.zotero})` : "Entered by hand";
+    text.append(origin);
+    acts.append(tipButton("Edit", () => openCitations({ edit: key })));
+    const url = website(r);
+    if (url) acts.append(tipButton("Website", () => openWebsite(url)));
+    if (r.file) acts.append(tipButton("Open file", () => openSourceFile(key)));
   } else {
     text.className = "pw-cite-tip-missing";
     text.textContent = "Not in this document's references";
-    act.textContent = "Add reference…";
-    act.onclick = () => openCitations({ add: true, key });
+    acts.append(
+      tipButton(syncsZotero.value ? "Find in Zotero…" : "Add reference…", () =>
+        openCitations(syncsZotero.value ? null : { add: true, key }),
+      ),
+    );
   }
-  dom.append(text, act);
+  dom.append(text, acts);
   return dom;
 }
 
@@ -125,6 +154,8 @@ const tipTheme = EditorView.baseTheme({
     color: "var(--ink)",
   },
   ".pw-cite-tip-missing": { color: "var(--muted)", fontStyle: "italic" },
+  ".pw-cite-tip-origin": { marginTop: "2px", color: "var(--muted)", fontSize: "12px" },
+  ".pw-cite-tip-acts": { display: "flex", gap: "12px" },
   ".pw-cite-tip-act": {
     marginTop: "4px",
     padding: "0",
@@ -204,9 +235,13 @@ function citeDecorations(state: EditorState): DecorationSet {
   return b.finish();
 }
 
-// The references changed: citations read again.
-const referencesRead = StateEffect.define<null>();
+// Citations in captions, drawn by the figures and tables.
+export const captionCitations = citeView.of({
+  text: citeText,
+  open: (c) => openCitations({ cite: c }),
+});
 
+// The references changed (redraw): citations read again.
 export const citationWidgets = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
@@ -215,7 +250,7 @@ export const citationWidgets = ViewPlugin.fromClass(
       this.decorations = citeDecorations(view.state);
       this.stop = watch(
         () => [refs.list, refs.loaded],
-        () => view.dispatch({ effects: referencesRead.of(null) }),
+        () => view.dispatch({ effects: redraw.of(null) }),
       );
     }
     update(u: ViewUpdate) {
@@ -223,7 +258,7 @@ export const citationWidgets = ViewPlugin.fromClass(
         u.docChanged ||
         syntaxTree(u.state) !== syntaxTree(u.startState) ||
         u.state.facet(showMarkdown) !== u.startState.facet(showMarkdown) ||
-        u.transactions.some((t) => t.effects.some((e) => e.is(referencesRead)))
+        u.transactions.some((t) => t.effects.some((e) => e.is(redraw)))
       )
         this.decorations = citeDecorations(u.state);
     }

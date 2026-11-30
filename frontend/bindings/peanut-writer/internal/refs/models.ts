@@ -37,6 +37,16 @@ export interface Candidate {
     "url": string;
 
     /**
+     * the Zotero library it was copied from; "" if entered by hand (read only)
+     */
+    "zotero": string;
+
+    /**
+     * the file it links to, as written (read only)
+     */
+    "file": string;
+
+    /**
      * the key of the document's reference it is the same source as; "" if none
      */
     "duplicate": string;
@@ -75,4 +85,14 @@ export interface Reference {
     "pages": string;
     "doi": string;
     "url": string;
+
+    /**
+     * the Zotero library it was copied from; "" if entered by hand (read only)
+     */
+    "zotero": string;
+
+    /**
+     * the file it links to, as written (read only)
+     */
+    "file": string;
 }

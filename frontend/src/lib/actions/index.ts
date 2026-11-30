@@ -24,6 +24,7 @@ export {
 } from "./export";
 export { menu } from "./menu";
 export {
+  addPictureFiles,
   addPictures,
   applyFigure,
   choosePicture,

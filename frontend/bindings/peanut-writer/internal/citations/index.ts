@@ -7,5 +7,7 @@ export {
 };
 
 export type {
+    Audit,
+    SourcesImport,
     SourcesUpdate
 } from "./models.js";

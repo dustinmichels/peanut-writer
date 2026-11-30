@@ -54,6 +54,25 @@
   align(center + horizon, text(fill: luma(120), size: 0.85em)[Missing image \ #raw(what)]),
 )
 
+// paragraphs sets the body's paragraphs apart the way front matter's
+// `paragraphs` asks, if not the template's way: "spaced" (a gap) or
+// "indented" (the first line). templates.DocxStyle.WithParagraphs matches it
+// in Word.
+#let paragraphs(meta, body) = {
+  let p = meta.at("paragraphs", default: "")
+  if p not in ("spaced", "indented") { return body }
+  context {
+    let indented = par.first-line-indent.amount != 0pt
+    if p == "spaced" and indented {
+      set par(first-line-indent: 0pt, spacing: par.leading + 0.75em)
+      body
+    } else if p == "indented" and not indented {
+      set par(first-line-indent: 1.5em, spacing: par.leading)
+      body
+    } else { body }
+  }
+}
+
 // overlong lets a word too wide for its line (a long URL, a hash, a key held
 // down) break anywhere, rather than run off the page: Typst breaks lines only
 // where the script allows. A word here is a run of letters, digits and the

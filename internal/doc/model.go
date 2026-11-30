@@ -65,6 +65,9 @@ type Meta struct {
 	// CitationStyle is the style citations are written in, as front matter
 	// names it (`citation-style`); see UseBibliography.
 	CitationStyle string `json:"-"`
+	// Paragraphs is how they're set apart, if not the template's way:
+	// "spaced" (a gap) or "indented" (the first line).
+	Paragraphs string `json:"paragraphs,omitempty"`
 	// Hide names the fields above (lowercase) kept out of the output; see
 	// Shown.
 	Hide []string `json:"-"`

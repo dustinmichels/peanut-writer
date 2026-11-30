@@ -33,6 +33,7 @@ import {
   shownEquations,
   typedEquation,
   textOf,
+  redraw,
 } from "./fields";
 import { coverage } from "./hidden";
 import type { Handlers } from "./types";
@@ -42,6 +43,7 @@ import { FootnoteMarkWidget, NoteHeadWidget } from "./widgets/footnotes";
 import { PropertiesCard } from "./widgets/properties";
 import { RefWidget } from "./widgets/refs";
 import { TableBar } from "./widgets/table";
+import { captionParts } from "./widgets/caption";
 import { tocBlocks, TocWidget } from "./widgets/toc";
 
 interface Decos {
@@ -112,7 +114,10 @@ function buildDecorations(state: EditorState, handlers: Handlers): Decos {
       ranges.push({
         from: it.from,
         to: it.to,
-        deco: Decoration.replace({ widget: new FigureWidget(it, handlers), block: true }),
+        deco: Decoration.replace({
+          widget: new FigureWidget(it, handlers, captionParts(state, it.caption)),
+          block: true,
+        }),
         atomic: true,
       });
     } else {
@@ -121,7 +126,7 @@ function buildDecorations(state: EditorState, handlers: Handlers): Decos {
         from: it.from,
         to: it.to,
         deco: Decoration.replace({
-          widget: new TableBar(it, handlers, table),
+          widget: new TableBar(it, handlers, table, captionParts(state, it.caption)),
           block: true,
         }),
         atomic: true,
@@ -229,7 +234,8 @@ export function decorations(handlers: Handlers): Extension {
       tr.docChanged ||
       syntaxTree(tr.state) !== syntaxTree(tr.startState) ||
       tr.state.field(typedEquation) !== tr.startState.field(typedEquation) ||
-      tr.state.facet(showMarkdown) !== tr.startState.facet(showMarkdown)
+      tr.state.facet(showMarkdown) !== tr.startState.facet(showMarkdown) ||
+      tr.effects.some((e) => e.is(redraw))
         ? buildDecorations(tr.state, handlers)
         : d,
     provide: (f) => [

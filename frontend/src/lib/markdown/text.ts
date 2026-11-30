@@ -22,11 +22,13 @@ export function wordCount(text: string): number {
   );
 }
 
-// plain strips Markdown inline marks, for showing captions in lists.
+// plain strips Markdown inline marks and footnote marks, for showing captions
+// in lists.
 export function plain(s: string): string {
   return s
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(?<!\\)\[\^[^\]\s]+\]/g, "")
     .replace(/[*_`~]/g, "")
     .replace(/==(\S(?:[^=]*\S)?)==/g, "$1")
     .replace(/\\(.)/g, "$1");
@@ -102,8 +104,6 @@ export function sentenceAround(
 // without footnote marks or inline marks.
 export function readable(s: string, refText: (label: string) => string): string {
   return plain(
-    s
-      .replace(/@((?:fig|tbl|eq):[A-Za-z0-9_-]*[A-Za-z0-9_])/g, (_, l: string) => refText(l))
-      .replace(/\[\^[^\]\s]+\]/g, ""),
+    s.replace(/@((?:fig|tbl|eq):[A-Za-z0-9_-]*[A-Za-z0-9_])/g, (_, l: string) => refText(l)),
   );
 }

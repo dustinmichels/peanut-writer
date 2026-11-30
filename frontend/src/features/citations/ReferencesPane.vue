@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { Import, PanelLeftClose, Pencil, Plus } from "lucide-vue-next";
+import { Braces, Import, PanelLeftClose, Pencil, Plus } from "lucide-vue-next";
 import type { Reference } from "@bindings/peanut-writer/internal/refs/models";
 import { goTo } from "@/lib/editor";
 import { citations } from "@/lib/markdown";
 import { editor, state } from "@/lib/store";
 import { openCitations, toggleReferencesPane } from "./actions";
-import { refs } from "./store";
+import { refs, syncsZotero } from "./store";
 import { plain, whoWhen } from "./text";
 
 // The document's citations, read once per change to its text.
@@ -68,11 +68,16 @@ function cited(key: string) {
     </header>
     <div class="tools">
       <div class="add">
-        <button title="Add a reference" @click="openCitations({ add: true })">
-          <Plus :size="14" /> New
-        </button>
-        <button title="Import references" @click="openCitations({ import: true })">
-          <Import :size="14" /> Import
+        <template v-if="!syncsZotero">
+          <button title="Add a reference" @click="openCitations({ add: true })">
+            <Plus :size="14" /> New
+          </button>
+          <button title="Import references" @click="openCitations({ import: true })">
+            <Import :size="14" /> Import
+          </button>
+        </template>
+        <button title="See the references as BibTeX" @click="openCitations({ bibtex: true })">
+          <Braces :size="14" /> BibTeX
         </button>
       </div>
       <input

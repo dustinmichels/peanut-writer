@@ -45,5 +45,7 @@ export function blank(type = "article"): Reference {
     pages: "",
     doi: "",
     url: "",
+    zotero: "",
+    file: "",
   };
 }

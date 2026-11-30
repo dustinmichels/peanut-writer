@@ -31,6 +31,22 @@ export function AddSources(sources: zotero$0.Source[] | null): $CancellablePromi
 }
 
 /**
+ * AuditSources says which sources content cites aren't in collection (a
+ * path, as front matter names it, or "all" for the whole library).
+ */
+export function AuditSources(content: string, collection: string): $CancellablePromise<$models.Audit> {
+    return $Call.ByID(2872102473, content, collection);
+}
+
+/**
+ * BibTeX is the open document's BibLaTeX file as it stands; "" when it has
+ * no references yet.
+ */
+export function BibTeX(): $CancellablePromise<string> {
+    return $Call.ByID(1416001488);
+}
+
+/**
  * CitationStyles are the styles front matter can name (`citation-style`),
  * the default first.
  */
@@ -55,11 +71,29 @@ export function Import(text: string, pick: number[] | null): $CancellablePromise
 }
 
 /**
+ * ImportToZotero adds the document's references of keys to Zotero as new
+ * items, in collection (a path, or "all": where Zotero's window has
+ * selected), then copies them back from it, so they read as Zotero's.
+ */
+export function ImportToZotero(keys: string[] | null, collection: string): $CancellablePromise<$models.SourcesImport> {
+    return $Call.ByID(3270733269, keys, collection);
+}
+
+/**
  * Lookup fetches the details of the source a DOI or ISBN names, as a new
  * reference to review before saving. It needs the internet.
  */
 export function Lookup(id: string): $CancellablePromise<refs$0.Reference> {
     return $Call.ByID(2524113780, id);
+}
+
+/**
+ * OpenFile opens the file the reference of key links to (its `file` field;
+ * a relative path is from the document's folder) in its app, or shows it in
+ * Finder if it isn't a kind of document.
+ */
+export function OpenFile(key: string): $CancellablePromise<void> {
+    return $Call.ByID(2750296188, key);
 }
 
 /**
@@ -88,11 +122,12 @@ export function SaveReference(old: string, r: refs$0.Reference): $CancellablePro
 }
 
 /**
- * SearchSources searches the Zotero library for sources whose title, authors
- * or year contain query.
+ * SearchSources searches the Zotero library, or only collection in, for
+ * sources whose title, authors or year contain query; with in, an empty
+ * query lists all of its sources.
  */
-export function SearchSources(query: string): $CancellablePromise<zotero$0.Source[] | null> {
-    return $Call.ByID(201919164, query);
+export function SearchSources(query: string, $in: zotero$0.Collection | null): $CancellablePromise<zotero$0.Source[] | null> {
+    return $Call.ByID(201919164, query, $in);
 }
 
 /**
@@ -104,6 +139,14 @@ export function SearchSources(query: string): $CancellablePromise<zotero$0.Sourc
  */
 export function UpdateSources(content: string): $CancellablePromise<$models.SourcesUpdate> {
     return $Call.ByID(3031069767, content);
+}
+
+/**
+ * ZoteroCollections are the collections of every Zotero library, to search
+ * one only.
+ */
+export function ZoteroCollections(): $CancellablePromise<zotero$0.Collection[] | null> {
+    return $Call.ByID(2006373918);
 }
 
 /**

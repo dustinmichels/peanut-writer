@@ -14,6 +14,7 @@ import { itemsField } from "@/lib/editor/fields";
 import { startMove } from "@/lib/editor/move";
 import type { Handlers } from "@/lib/editor/types";
 import { block } from "./block";
+import { type CaptionPart, captionNodes } from "./caption";
 import { gripIcon } from "./icons";
 
 // Pictures by reference, for the open document (replaceDoc clears it).
@@ -84,6 +85,7 @@ export class FigureWidget extends WidgetType {
   constructor(
     readonly item: Item,
     readonly handlers: Handlers,
+    readonly caption: CaptionPart[],
   ) {
     super();
   }
@@ -97,7 +99,7 @@ export class FigureWidget extends WidgetType {
       pa.every((p, i) => p.src === pb[i].src && p.alt === pb[i].alt) &&
       a.columns === b.columns &&
       a.number === b.number &&
-      a.caption === b.caption &&
+      JSON.stringify(this.caption) === JSON.stringify(o.caption) &&
       a.width === b.width &&
       a.label === b.label &&
       a.position === b.position
@@ -221,10 +223,11 @@ export class FigureWidget extends WidgetType {
     const badge = document.createElement("span");
     badge.className = "pw-badge";
     badge.textContent = `Figure ${this.item.number}`;
-    cap.append(
-      badge,
-      document.createTextNode(" " + (plain(this.item.caption) || "No caption yet")),
-    );
+    // In a span of its own: the caption's parts flow as text, not flex items.
+    const text = document.createElement("span");
+    const parts = captionNodes(view, this.caption, current, this.handlers);
+    text.append(...(parts.length ? parts : ["No caption yet"]));
+    cap.append(badge, text);
     const edit = document.createElement("button");
     edit.className = "pw-widget-btn";
     edit.textContent = "Edit figure";

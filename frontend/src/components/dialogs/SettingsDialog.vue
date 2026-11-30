@@ -9,16 +9,9 @@ import { errorText, state, toast } from "@/lib/store";
 
 const emit = defineEmits<{ close: [] }>();
 
-type Key =
-  | "autoFormat"
-  | "headingCase"
-  | "syncOnSave"
-  | "syncOnQuit"
-  | "peanut"
-  | "peanutActivity"
-  | "zotero";
+type Key = "autoFormat" | "headingCase" | "syncOnSave" | "syncOnQuit" | "peanut" | "peanutActivity";
 type Value = boolean | string;
-type Section = "Auto format" | "Sync files" | "Peanut" | "Citations";
+type Section = "Auto format" | "Sync files" | "Peanut";
 // The fields are shown under these headings, in this order, after the hint
 // their fields share; the default author, set only globally, comes last
 // under "Other".
@@ -29,7 +22,6 @@ const sections: { name: Section; hint?: string }[] = [
     hint: "Writes the PDF and Word copies into the peanOUT folder beside the document, as Sync Files does, if it changed since they were last written.",
   },
   { name: "Peanut" },
-  { name: "Citations" },
 ];
 // A field is a checkbox, or a choice among options: radio buttons, or a
 // segmented toggle. One that needs another checkbox is dimmed while it's off.
@@ -89,12 +81,6 @@ const fields: {
     ],
     toggle: true,
     needs: "peanut",
-  },
-  {
-    key: "zotero",
-    section: "Citations",
-    label: "Zotero citations",
-    hint: "Adds a Zotero group to Citations & Footnotes: cite from your Zotero library, with the sources you cite copied into the document's references, and update them from it later. Needs Zotero and its free Better BibTeX add-on; the dialog shows how to set them up. Without it, enter references in the Citation dialog yourself.",
   },
 ];
 
@@ -197,10 +183,7 @@ async function submit() {
   state.peanutBusy = after.peanutActivity === "busy";
   state.syncOnSave = after.syncOnSave;
   state.syncOnQuit = after.syncOnQuit;
-  state.zotero = after.zotero;
   emit("close");
-  if (after.zotero && !before.zotero)
-    toast("Zotero citations are on: find them under Citations & Footnotes → Zotero.", "success");
   if (after.autoFormat && (!before.autoFormat || after.headingCase !== before.headingCase))
     autoFormat();
 }

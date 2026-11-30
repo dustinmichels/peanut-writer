@@ -6,11 +6,18 @@
 package citations
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
+	"time"
 
 	"peanut-writer/internal/atomicfile"
 	"peanut-writer/internal/bib"
@@ -63,6 +70,86 @@ func (s *Service) References() ([]refs.Reference, error) {
 		return nil, err
 	}
 	return refs.List(b), nil
+}
+
+// BibTeX is the open document's BibLaTeX file as it stands; "" when it has
+// no references yet.
+func (s *Service) BibTeX() (string, error) {
+	b, _, err := s.read()
+	return string(b), err
+}
+
+// viewable are the kinds of file a reference's link opens in their app.
+// Others (an app, a script) are only shown in Finder: a document from
+// someone else could link to anything.
+var viewable = map[string]bool{
+	".pdf": true, ".epub": true, ".djvu": true, ".html": true, ".htm": true, ".txt": true, ".md": true, ".rtf": true,
+	".doc": true, ".docx": true, ".odt": true, ".ppt": true, ".pptx": true, ".xls": true, ".xlsx": true, ".csv": true,
+	".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".tif": true, ".tiff": true,
+	".mp3": true, ".m4a": true, ".wav": true, ".mp4": true, ".mov": true,
+}
+
+// OpenFile opens the file the reference of key links to (its `file` field;
+// a relative path is from the document's folder) in its app, or shows it in
+// Finder if it isn't a kind of document.
+func (s *Service) OpenFile(key string) error {
+	b, p, err := s.read()
+	if err != nil {
+		return err
+	}
+	list := refs.List(b)
+	i := slices.IndexFunc(list, func(r refs.Reference) bool { return r.Key == key })
+	if i < 0 || list[i].File == "" {
+		return fmt.Errorf("@%s links to no file", key)
+	}
+	f := list[i].File
+	if !filepath.IsAbs(f) {
+		f = filepath.Join(filepath.Dir(p), f)
+	}
+	info, err := os.Stat(f)
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s isn't there any more", f)
+	}
+	if err != nil {
+		return err
+	}
+	open := !info.IsDir() && viewable[strings.ToLower(filepath.Ext(f))]
+	var cmd *exec.Cmd
+	switch {
+	case runtime.GOOS == "darwin" && open:
+		cmd = exec.Command("open", f)
+	case runtime.GOOS == "darwin":
+		cmd = exec.Command("open", "-R", f)
+	case runtime.GOOS == "windows" && open:
+		cmd = exec.Command("explorer", f)
+	case runtime.GOOS == "windows":
+		cmd = exec.Command("explorer", "/select,", f)
+	case open:
+		cmd = exec.Command("xdg-open", f)
+	default:
+		cmd = exec.Command("xdg-open", filepath.Dir(f))
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait()
+	return nil
+}
+
+// fromZotero is b, entries exported from Zotero's library (its name; ""
+// for My Library), each marked as copied from it.
+func fromZotero(b []byte, library string) []byte {
+	if library == "" {
+		library = "My Library"
+	}
+	var out bytes.Buffer
+	for _, e := range bib.Entries(b) {
+		typ, fields := bib.Fields(e)
+		fields = slices.DeleteFunc(fields, func(f bib.Field) bool { return f.Name == refs.ZoteroField })
+		out.Write(bib.Format(typ, e.Key, append(fields, bib.Field{Name: refs.ZoteroField, Value: library})))
+		out.WriteString("\n\n")
+	}
+	return out.Bytes()
 }
 
 // SaveReference writes r into the open document's references and returns it
@@ -127,10 +214,17 @@ func (s *Service) ZoteroStatus() zotero.Status {
 	return zotero.New().Status(context.Background())
 }
 
-// SearchSources searches the Zotero library for sources whose title, authors
-// or year contain query.
-func (s *Service) SearchSources(query string) ([]zotero.Source, error) {
-	return zotero.New().Search(context.Background(), query)
+// SearchSources searches the Zotero library, or only collection in, for
+// sources whose title, authors or year contain query; with in, an empty
+// query lists all of its sources.
+func (s *Service) SearchSources(query string, in *zotero.Collection) ([]zotero.Source, error) {
+	return zotero.New().Search(context.Background(), query, in)
+}
+
+// ZoteroCollections are the collections of every Zotero library, to search
+// one only.
+func (s *Service) ZoteroCollections() ([]zotero.Collection, error) {
+	return zotero.New().Collections(context.Background())
 }
 
 // AddSources fetches sources from Zotero into the open document's
@@ -150,15 +244,14 @@ func (s *Service) AddSources(sources []zotero.Source) error {
 		if err != nil {
 			return err
 		}
-		b = bib.Merge(b, add, nil)
+		b = bib.Merge(b, fromZotero(add, library), nil)
 	}
 	return write(p, b)
 }
 
 // SourcesUpdate is what UpdateSources did.
 type SourcesUpdate struct {
-	Sources  int      `json:"sources"`  // how many the document's references hold
-	NotFound []string `json:"notFound"` // cited keys Zotero's library (My Library) has no source for
+	Sources int `json:"sources"` // how many the document's references hold
 }
 
 // UpdateSources fetches every source content cites from Zotero afresh into
@@ -167,24 +260,17 @@ type SourcesUpdate struct {
 // later), and those Zotero's library lacks (entered in the dialog, deleted,
 // or in a group library).
 func (s *Service) UpdateSources(content string) (SourcesUpdate, error) {
-	keys := map[string]bool{}
-	doc.Walk(doc.Parse(content, "").Blocks, func(*doc.Block) {}, func(x *doc.Inline) {
-		for _, c := range x.Cites {
-			keys[c.Key] = true
-		}
-	})
 	old, p, err := s.read()
 	if err != nil {
 		return SourcesUpdate{}, err
 	}
 	var res SourcesUpdate
 	var fresh []byte
-	if want := bib.Sorted(keys); len(want) > 0 {
+	if want := citedKeys(content); len(want) > 0 {
 		z := zotero.New()
 		fresh, err = z.Export(context.Background(), want, "")
 		var nf *zotero.NotFoundError
 		if errors.As(err, &nf) {
-			res.NotFound = nf.Keys
 			want = slices.DeleteFunc(want, func(k string) bool { return slices.Contains(nf.Keys, k) })
 			fresh, err = nil, nil
 			if len(want) > 0 {
@@ -195,7 +281,126 @@ func (s *Service) UpdateSources(content string) (SourcesUpdate, error) {
 			return SourcesUpdate{}, err
 		}
 	}
-	merged := bib.Merge(old, fresh, nil)
+	merged := bib.Merge(old, fromZotero(fresh, ""), nil)
 	res.Sources = len(bib.Entries(merged))
 	return res, write(p, merged)
+}
+
+// citedKeys are the keys content cites, sorted.
+func citedKeys(content string) []string {
+	keys := map[string]bool{}
+	doc.Walk(doc.Parse(content, "").Blocks, func(*doc.Block) {}, func(x *doc.Inline) {
+		for _, c := range x.Cites {
+			keys[c.Key] = true
+		}
+	})
+	return bib.Sorted(keys)
+}
+
+// Audit is how the sources content cites stand against the Zotero
+// collection the document syncs with. Those in it aren't listed.
+type Audit struct {
+	Elsewhere   []string `json:"elsewhere"`   // in Zotero, but not in the collection
+	HandEntered []string `json:"handEntered"` // only in the document's references: Zotero has none
+	Missing     []string `json:"missing"`     // in neither
+}
+
+// AuditSources says which sources content cites aren't in collection (a
+// path, as front matter names it, or "all" for the whole library).
+func (s *Service) AuditSources(content, collection string) (Audit, error) {
+	var a Audit
+	ctx := context.Background()
+	z := zotero.New()
+	in, err := z.Collection(ctx, collection)
+	if err != nil {
+		return a, err
+	}
+	keys := citedKeys(content)
+	if len(keys) == 0 {
+		return a, nil
+	}
+	placed, err := z.Placement(ctx, keys)
+	if err != nil {
+		return a, err
+	}
+	b, _, err := s.read()
+	if err != nil {
+		return a, err
+	}
+	have := bib.Keys(b)
+	for _, k := range keys {
+		cols, inZotero := placed[k]
+		switch {
+		case inZotero && (in == nil || slices.Contains(cols, in.Key)):
+		case inZotero:
+			a.Elsewhere = append(a.Elsewhere, k)
+		case have[k]:
+			a.HandEntered = append(a.HandEntered, k)
+		default:
+			a.Missing = append(a.Missing, k)
+		}
+	}
+	return a, nil
+}
+
+// SourcesImport is what ImportToZotero did.
+type SourcesImport struct {
+	Imported int      `json:"imported"` // how many are now copies of Zotero's
+	Rekeyed  []string `json:"rekeyed"`  // keys Zotero didn't keep: those references stay as entered
+}
+
+// ImportToZotero adds the document's references of keys to Zotero as new
+// items, in collection (a path, or "all": where Zotero's window has
+// selected), then copies them back from it, so they read as Zotero's.
+func (s *Service) ImportToZotero(keys []string, collection string) (SourcesImport, error) {
+	var res SourcesImport
+	ctx := context.Background()
+	z := zotero.New()
+	in, err := z.Collection(ctx, collection)
+	if err != nil {
+		return res, err
+	}
+	b, p, err := s.read()
+	if err != nil {
+		return res, err
+	}
+	want := map[string]bool{}
+	for _, k := range keys {
+		want[k] = true
+	}
+	add := bib.Merge(b, nil, want)
+	if len(add) == 0 {
+		return res, errors.New("the document's references have none of those")
+	}
+	if err := z.Import(ctx, add, in); err != nil {
+		return res, err
+	}
+	// shortcut: with "all", sources Zotero's window put in a group library read as rekeyed; look there too if that comes up.
+	library := ""
+	if in != nil {
+		library = in.Library
+	}
+	// Better BibTeX keys new items a moment after Zotero saves them.
+	var fresh []byte
+	var nf *zotero.NotFoundError
+	for try := 0; ; try++ {
+		fresh, err = z.Export(ctx, keys, library)
+		if !errors.As(err, &nf) || try == 6 {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if errors.As(err, &nf) {
+		res.Rekeyed = nf.Keys
+		found := slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return slices.Contains(nf.Keys, k) })
+		fresh, err = nil, nil
+		if len(found) > 0 {
+			fresh, err = z.Export(ctx, found, library)
+		}
+	}
+	if err != nil {
+		return res, err
+	}
+	res.Imported = len(bib.Entries(fresh))
+	return res, write(p, bib.Merge(b, fromZotero(fresh, library), nil))
 }

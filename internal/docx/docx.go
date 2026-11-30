@@ -32,7 +32,7 @@ type Options struct {
 
 // Write renders d as a .docx file in style st.
 func Write(d *doc.Document, st templates.DocxStyle, opt Options) ([]byte, error) {
-	w := newWriter(st, opt)
+	w := newWriter(st.WithParagraphs(d.Meta.Paragraphs), opt)
 	w.dir = d.Dir
 	shown := d.Meta.Shown()
 	w.headerText = strings.TrimSpace(shown.Header)
