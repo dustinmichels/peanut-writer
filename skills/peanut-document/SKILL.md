@@ -55,6 +55,8 @@ hide: subtitle, date
   Leave it out unless asked.
 - `citation-style`: `apa` (default), `chicago-author-date`, `harvard-cite-them-right`, `ieee`, `mla`, `nature`,
   `vancouver`. No footnote styles.
+- `zotero`: the Zotero collection the document's sources sync with (`My Library / Thesis / Chapter 1`, or `all`). The
+  app sets it (Citations & Footnotes → Zotero → Sync Zotero); keep it if present, never add it yourself.
 - `hide`: comma-separated properties to keep but not print.
 - Put the title in `title:`; don't repeat it as a `#` heading.
 
@@ -145,6 +147,21 @@ Both effects are well documented [@lee2019drought; @smith2021dna, ch. 3].
 - The reference list is added automatically at the end under a **References** heading. To place it elsewhere (e.g.
   before an appendix), put `[References]` alone on a line under a heading you write. Only cited sources are listed.
 - A key missing from `Name.bib` prints as bold `[key?]`. Every key you cite must exist in the `.bib`.
+- Citations and footnotes also work inside figure, picture-grid and table captions:
+  `![Yield rose with N [@smith2021dna].](images/yield.png){#fig:yield}`, `Table: Mean yield[^2] {#tbl:yield}`.
+
+### Zotero-synced documents
+
+The `.bib` is always the document's own copy, Zotero sync or not. With a `zotero:` line in the front matter:
+
+- Cite with the user's Better BibTeX keys (as Zotero shows them); copy those entries into `Name.bib` verbatim. If you
+  can't read the user's Zotero library, ask for the keys or a Better BibTeX export rather than guessing them.
+- **Update** re-fetches every cited source whose key Zotero's My Library has, overwriting its entry; so don't
+  hand-edit those entries' metadata (tell the user to fix it in Zotero). Entries with `zotero-library = {…}` were
+  copied from Zotero; keep that field and `file` as they are, and never add `zotero-library` yourself.
+- Sync and Update warn about cited sources that aren't in the synced collection: in Zotero but in another
+  collection, in `Name.bib` only (Zotero lacks them; import into Zotero is offered for these), or in neither.
+  Hand-added entries are fine; prefer keys the collection already has.
 
 ### `Name.bib`
 
@@ -185,7 +202,7 @@ BibLaTeX, one entry per source. Preferred fields (what the app's citation form r
 
 ## Checklist before finishing
 
-1. Front matter is flat `key: value` lines; no title duplicated as a heading.
+1. Front matter is flat `key: value` lines; no title duplicated as a heading; an existing `zotero:` line kept.
 2. Every `![…](path)` file exists under the document folder; figures are alone in their paragraph.
 3. Every `@fig:`/`@tbl:`/`@eq:` reference matches an id defined exactly once.
 4. Every `[@key]` exists in `Name.bib`; `.bib` entries are real and parse (balanced braces, comma-separated fields).
