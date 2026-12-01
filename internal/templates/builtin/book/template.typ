@@ -3,7 +3,7 @@
 // page under a "Chapter n" label, a small-caps running head and centered
 // folios. A bronze accent marks labels, rules and links.
 
-#import "style.typ": custom-color, custom-font, custom-size
+#import "style.typ": custom-color, custom-font, custom-size, ruled
 
 #let font = custom-font("bodyFont", ("Palatino", "Palatino Linotype", "Book Antiqua", "Libertinus Serif"))
 #let heading-font = custom-font("headingFont", font)
@@ -77,7 +77,7 @@
     fill: (x, y) => if y == 0 { header-fill },
     inset: (x: 7pt, y: 4pt),
   )
-  show table: t => box(stroke: (top: 0.8pt + ink, bottom: 0.8pt + ink), t)
+  show table: ruled((top: 0.8pt + ink, bottom: 0.8pt + ink))
   show table: set par(justify: false)
 
   show link: set text(fill: accent)

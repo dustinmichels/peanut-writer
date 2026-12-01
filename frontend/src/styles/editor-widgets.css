@@ -46,12 +46,13 @@
   width: 100%;
   margin-top: 6px;
   border-collapse: collapse;
-  font-size: 0.9em;
-  line-height: 1.45;
+  font-size: 0.8em;
+  line-height: 1.35;
 }
 .pw-table th,
 .pw-table td {
-  padding: 5px 10px;
+  padding: 4px 8px;
+  vertical-align: top;
   border-bottom: 1px solid var(--border);
   text-align: left;
 }

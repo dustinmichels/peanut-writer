@@ -116,7 +116,7 @@ const bibParts = computed(() => {
     push(m[2]);
     push(m[3], "key");
     push(m[4]);
-    push(m[5], "field");
+    push(m[5], "prop");
     push(m[6]);
     push(m[7], "comment");
     at = m.index + m[0].length;
@@ -886,7 +886,7 @@ pre.bib .type {
 pre.bib .key {
   color: var(--roast);
 }
-pre.bib .field {
+pre.bib .prop {
   color: var(--muted);
 }
 pre.bib .comment {

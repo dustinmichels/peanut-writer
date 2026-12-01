@@ -190,6 +190,13 @@ export const citeView = Facet.define<CiteView, CiteView | null>({
   combine: (v) => v[0] ?? null,
 });
 
+// A citation's label on el: cut short when long (it doesn't wrap), whole on hover.
+export function citeLabel(el: HTMLElement, text: string) {
+  const max = 40;
+  el.textContent = text.length > max ? text.slice(0, max - 2).trimEnd() + "…)" : text;
+  el.title = text;
+}
+
 // redraw asks for the decorations to be drawn again: what they show (the
 // references, say) changed outside the document.
 export const redraw = StateEffect.define<null>();

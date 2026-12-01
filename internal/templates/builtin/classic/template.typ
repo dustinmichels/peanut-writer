@@ -2,7 +2,7 @@
 // roman and italic headings in a pine green, the template's one accent, which
 // also marks table and quote rules, links and caption labels.
 
-#import "style.typ": custom-color, custom-font, custom-size
+#import "style.typ": custom-color, custom-font, custom-size, ruled
 
 #let font = custom-font("bodyFont", ("Georgia", "Charter", "Libertinus Serif"))
 #let heading-font = custom-font("headingFont", font)
@@ -54,7 +54,7 @@
     inset: (x: 8pt, y: 5pt),
   )
   show table.cell.where(y: 0): set text(weight: "bold")
-  show table: t => box(stroke: (top: 0.9pt + ink, bottom: 0.9pt + ink), t)
+  show table: ruled((top: 0.9pt + ink, bottom: 0.9pt + ink))
 
   show link: set text(fill: pine)
   show raw: set text(font: mono-font, size: 0.86em)
@@ -64,8 +64,8 @@
     stroke: (left: 1pt + pine),
     text(style: "italic", fill: luma(60), it.body),
   )
-  set list(marker: [–], indent: 0.4em)
-  set enum(indent: 0.4em)
+  set list(marker: (text(fill: pine)[•], text(fill: pine)[◦], text(fill: pine)[▪]), indent: 0.5em, body-indent: 0.6em)
+  set enum(indent: 0.5em, body-indent: 0.6em)
   set outline(title: [Contents], indent: auto)
 
   // Title block: left aligned, unadorned.

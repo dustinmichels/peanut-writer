@@ -2,7 +2,7 @@
 // double spaced, half-inch paragraph indents, bold centered top-level
 // headings and a page number at the top right.
 
-#import "style.typ": custom-color, custom-font, custom-size
+#import "style.typ": custom-color, custom-font, custom-size, ruled
 
 #let font = custom-font("bodyFont", ("Times New Roman", "Times", "Libertinus Serif"))
 #let heading-font = custom-font("headingFont", font)
@@ -52,7 +52,7 @@
     fill: (x, y) => if y == 0 { header-fill },
     inset: (x: 6pt, y: 5pt),
   )
-  show table: t => box(stroke: (bottom: 0.6pt + rule), t)
+  show table: ruled((bottom: 0.6pt + rule))
 
   show raw: set text(font: mono-font, size: size - 1pt)
   show raw.where(block: true): set par(leading: 0.65em)

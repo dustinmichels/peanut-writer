@@ -2,7 +2,7 @@
 // sections, justified paragraphs with first-line indents, a centered title,
 // booktabs-style tables.
 
-#import "style.typ": custom-color, custom-font, custom-size
+#import "style.typ": custom-color, custom-font, custom-size, ruled
 
 #let body-font = custom-font("bodyFont", ("New Computer Modern",))
 #let heading-font = custom-font("headingFont", body-font)
@@ -49,7 +49,7 @@
     fill: (x, y) => if y == 0 { header-fill },
     inset: (x: 6pt, y: 4pt),
   )
-  show table: t => box(stroke: (top: 0.9pt + rule, bottom: 0.9pt + rule), t)
+  show table: ruled((top: 0.9pt + rule, bottom: 0.9pt + rule))
 
   show raw: set text(font: mono-font)
   show quote.where(block: true): it => pad(x: 2.5em, it.body)

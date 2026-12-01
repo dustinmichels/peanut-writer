@@ -5,7 +5,7 @@
 import type { EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { citations, type Item, plain } from "@/lib/markdown";
-import { citeView, footnotesField, textOf } from "@/lib/editor/fields";
+import { citeLabel, citeView, footnotesField, textOf } from "@/lib/editor/fields";
 import type { Handlers } from "@/lib/editor/types";
 import { FootnoteMarkWidget } from "./footnotes";
 
@@ -62,7 +62,7 @@ export function captionNodes(
     if (!("cite" in p)) return document.createTextNode(p.text);
     const el = document.createElement("span");
     el.className = p.ok ? "pw-ref" : "pw-ref broken";
-    el.textContent = p.text;
+    citeLabel(el, p.text);
     el.onmousedown = (e) => e.preventDefault();
     el.onclick = () => {
       const it = item();

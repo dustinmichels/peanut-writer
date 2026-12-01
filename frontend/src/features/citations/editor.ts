@@ -19,6 +19,7 @@ import {
 import type { SyntaxNode } from "@lezer/common";
 import { watch } from "vue";
 import {
+  citeLabel,
   citeView,
   codeNodes,
   frontMatterEnd,
@@ -199,7 +200,7 @@ class CiteWidget extends WidgetType {
   toDOM(view: EditorView) {
     const el = document.createElement("span");
     el.className = this.ok ? "pw-ref" : "pw-ref broken";
-    el.textContent = this.text;
+    citeLabel(el, this.text);
     el.onmousedown = (e) => e.preventDefault();
     el.onclick = () => {
       // Read where it is now: the widget may have moved since it was drawn.

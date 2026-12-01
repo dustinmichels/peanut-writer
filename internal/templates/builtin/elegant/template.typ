@@ -1,7 +1,7 @@
 // Elegant: a finely set book page. Old-style serif, justified text with
 // indents, small-caps headings, a centered title and a deep claret accent.
 
-#import "style.typ": custom-color, custom-font, custom-size
+#import "style.typ": custom-color, custom-font, custom-size, ruled
 
 #let font = custom-font("bodyFont", ("Hoefler Text", "EB Garamond", "Garamond", "Baskerville", "Palatino", "Libertinus Serif"))
 #let heading-font = custom-font("headingFont", font)
@@ -51,7 +51,7 @@
     fill: (x, y) => if y == 0 { header-fill },
     inset: (x: 8pt, y: 5pt),
   )
-  show table: t => box(stroke: (top: 1pt + claret, bottom: 1pt + claret), t)
+  show table: ruled((top: 1pt + claret, bottom: 1pt + claret))
   show table: set par(justify: false)
 
   show link: set text(fill: claret)

@@ -64,6 +64,9 @@ hide: subtitle, date
 
 - Single newline = space. Blank line between paragraphs.
 - Straight quotes, `--`, `---`, `...` are typeset automatically. Type them plainly.
+- Dashes: `-` is a hyphen, for compound words only (`low-income`). `--` prints an en dash (–), for number, page and date
+  ranges (`12--15 miles`, `pp. 309--313`, `1969--2013`). `---` prints an em dash (—) for a break in a sentence.
+  Never use `-` for a range.
 - HTML is dropped (block HTML entirely; inline tags keep their text). `<br>` breaks a line; `<!-- … -->` is a note that
   never prints.
 - Bare URLs aren't links: write `<https://…>` or `[text](https://…)`.
@@ -141,7 +144,9 @@ Legumes fix nitrogen [@smith2021dna], though less in dry soils [@lee2019drought,
 Both effects are well documented [@lee2019drought; @smith2021dna, ch. 3].
 ```
 
-- Locator after a comma (`p. 14`, `pp. 3–5`, `ch. 3`, `sec. 2`). Multiple sources separated by `;`.
+- Locator after a comma (`p. 14`, `pp. 3--5`, `ch. 3`, `sec. 2`, `fig. 7`). Multiple sources separated by `;`.
+- Always wrap citations in brackets, including in captions (`Source: [@smith2021dna, fig. 2].`). Never write a bare
+  `@key` in running text; a bare `@` is only for cross-references (`@fig:…`, `@tbl:…`, `@eq:…`).
 - The style (`citation-style`) decides how citations render; write the same `[@key]` for every style. Don't
   hand-format "(Smith, 2021)" or "[1]".
 - The reference list is added automatically at the end under a **References** heading. To place it elsewhere (e.g.
@@ -205,5 +210,6 @@ BibLaTeX, one entry per source. Preferred fields (what the app's citation form r
 1. Front matter is flat `key: value` lines; no title duplicated as a heading; an existing `zotero:` line kept.
 2. Every `![…](path)` file exists under the document folder; figures are alone in their paragraph.
 3. Every `@fig:`/`@tbl:`/`@eq:` reference matches an id defined exactly once.
-4. Every `[@key]` exists in `Name.bib`; `.bib` entries are real and parse (balanced braces, comma-separated fields).
+4. Every `[@key]` exists in `Name.bib`; no bare `@key` outside brackets; ranges use `--`, not `-`. `.bib` entries are
+   real and parse (balanced braces, comma-separated fields).
 5. No HTML, callouts, task lists, heading ids, or hand-typed figure/table/citation numbers.

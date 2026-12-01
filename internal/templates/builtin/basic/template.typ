@@ -3,7 +3,7 @@
 // bold at (nearly) body size, the third level bold italic. A bold title,
 // a one-line byline and a centered page number.
 
-#import "style.typ": custom-color, custom-font, custom-size
+#import "style.typ": custom-color, custom-font, custom-size, ruled
 
 #let font = custom-font("bodyFont", ("Times New Roman", "Times", "Libertinus Serif"))
 #let heading-font = custom-font("headingFont", font)
@@ -49,7 +49,7 @@
     inset: (x: 6pt, y: 4pt),
   )
   show table.cell.where(y: 0): set text(weight: "bold")
-  show table: t => box(stroke: (bottom: 0.6pt + rule), t)
+  show table: ruled((bottom: 0.6pt + rule))
 
   show raw: set text(font: mono-font, size: 0.9em)
   show raw.where(block: true): block.with(inset: (left: 1em, y: 2pt), width: 100%)

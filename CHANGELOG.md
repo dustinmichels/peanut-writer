@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-01
+
+- **Long tables continue onto the next page** with their header row repeated. Before, the templates that rule tables
+  above and below (Classic, Academic, Basic, Book, Elegant, Journal, Manuscript) ran them off the bottom of the page,
+  over the page number.
+
 ## 2026-11-30
 
 - **Sync with Zotero** per document (Citations & Footnotes → Zotero → Sync Zotero): choose a collection, or all of

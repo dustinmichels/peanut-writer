@@ -250,6 +250,9 @@
   // Typst's own fallback can pick macOS's LastResort, which draws a box.
   // Name fonts that have it: macOS, Linux, Windows.
   show regex("[\u{2800}-\u{28FF}]+"): set text(font: ("Apple Braille", "Apple Symbols", "DejaVu Sans", "Segoe UI Symbol"))
+  // A table taller than what's left of the page continues on the next one
+  // (its header repeats) rather than running off the bottom.
+  show figure.where(kind: table): set block(breakable: true)
   // A display equation too wide for its line (Typst doesn't break one, and
   // its number would be drawn over it) is drawn smaller, to fit.
   show math.equation.where(block: true): it => layout(size => {

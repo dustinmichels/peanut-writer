@@ -2,7 +2,7 @@
 // justified columns, numbered small-caps sections, a title and abstract
 // across both columns, booktabs tables.
 
-#import "style.typ": custom-color, custom-font, custom-size
+#import "style.typ": custom-color, custom-font, custom-size, ruled
 
 #let body-font = custom-font("bodyFont", ("STIX Two Text", "Times New Roman", "Libertinus Serif"))
 #let heading-font = custom-font("headingFont", body-font)
@@ -59,7 +59,7 @@
     fill: (x, y) => if y == 0 { header-fill },
     inset: (x: 4pt, y: 3pt),
   )
-  show table: t => box(stroke: (top: 0.8pt + rule, bottom: 0.8pt + rule), t)
+  show table: ruled((top: 0.8pt + rule, bottom: 0.8pt + rule))
   show table: set text(size: 8.5pt)
   show table: set par(justify: false)
 
