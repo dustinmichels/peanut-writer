@@ -26,6 +26,7 @@ const autosavedMs = 2500;
 let autosavedTimer: ReturnType<typeof setTimeout> | undefined;
 
 async function autosave() {
+  if (reloading) return scheduleAutosave(); // it would write over a change not yet seen
   if (!(await queueSave())) return;
   state.autosaved = true;
   clearTimeout(autosavedTimer);
@@ -168,14 +169,53 @@ export async function autoFormat() {
   const after = await run("Auto format", () => DocService.Format(before, headingCase));
   if (after === undefined || after === before || v.state.doc.toString() !== before) return;
   if (state.dialog) return;
-  const changes = diff(before, after).map((c) => ({
+  // Formatting may tidy the front matter too, which the properties guard
+  // would otherwise keep from changing.
+  v.dispatch({ changes: edits(before, after), userEvent: "input.format", filter: false });
+}
+
+// edits are the changes that turn before into after, so the cursor stays
+// among the text it was in.
+function edits(before: string, after: string) {
+  return diff(before, after).map((c) => ({
     from: c.fromA,
     to: c.toA,
     insert: after.slice(c.fromB, c.toB),
   }));
-  // Formatting may tidy the front matter too, which the properties guard
-  // would otherwise keep from changing.
-  v.dispatch({ changes, userEvent: "input.format", filter: false });
+}
+
+// reloadIfChanged takes changes another app made to the document's file, as
+// one undoable edit. With unsaved edits here, autosave waits while the user
+// picks which text to keep.
+let reloading = false; // a check at a time: the question can outlast the next
+export async function reloadIfChanged() {
+  if (reloading) return;
+  reloading = true;
+  try {
+    await reload();
+  } finally {
+    reloading = false;
+  }
+}
+
+async function reload() {
+  const v = editor.value;
+  const path = state.path;
+  if (!v || !path || state.dialog) return; // a dialog holds places in the text
+  await saving; // the app's own save in flight isn't another app's
+  const disk = await DocService.ReadOpen().catch(() => undefined); // gone or unreadable: the next save rewrites it
+  if (!disk || disk.path !== path || state.path !== path || disk.content === state.saved) return;
+  if (state.dirty) {
+    const useFile = await run("Backup", () => DocService.ConfirmReload(state.name));
+    if (state.path !== path) return;
+    if (!useFile) {
+      // Saves over the file only once it's backed up; a failed backup was reported.
+      if (useFile === false) await queueSave();
+      return;
+    }
+  }
+  state.saved = disk.content;
+  v.dispatch({ changes: edits(v.state.doc.toString(), disk.content), filter: false });
 }
 
 // stampVersion records the app's version in the front matter of a document

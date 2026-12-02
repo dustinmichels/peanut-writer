@@ -35,7 +35,14 @@ export {
   replacePicture,
 } from "./pictures";
 export { docsUrl, repoUrl } from "./run";
-export { autoFormat, defaultSettings, effectiveSettings, save, saveAs } from "./saving";
+export {
+  autoFormat,
+  defaultSettings,
+  effectiveSettings,
+  reloadIfChanged,
+  save,
+  saveAs,
+} from "./saving";
 export { applyTable } from "./tables";
 export {
   customizeTemplate,

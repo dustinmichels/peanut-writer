@@ -496,6 +496,40 @@ func (s *DocService) OpenPath(p string) (DocInfo, error) {
 	return DocInfo{Path: md, Name: docName(md), Content: withoutBOM(string(b))}, nil
 }
 
+// ReadOpen is the open document as its file now holds it, which another app
+// may have changed.
+func (s *DocService) ReadOpen() (DocInfo, error) {
+	p := s.openPath()
+	if p == "" {
+		return DocInfo{}, errors.New("the document has no file")
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return DocInfo{}, err
+	}
+	if !utf8.Valid(b) {
+		return DocInfo{}, fmt.Errorf("%s isn't UTF-8 text", filepath.Base(p))
+	}
+	return DocInfo{Path: p, Name: docName(p), Content: withoutBOM(string(b))}, nil
+}
+
+// ConfirmReload asks what to do when another app changed the document's file
+// while it has unsaved edits here: true takes the file's text, false keeps the
+// edits, which then save over it once the file's text is backed up.
+func (s *DocService) ConfirmReload(name string) (bool, error) {
+	choice := make(chan bool, 1)
+	d := s.app.Dialog.Question().
+		SetTitle(fmt.Sprintf("“%s” was changed in another app.", name)).
+		SetMessage("Keep your unsaved edits here (the file's version goes to Backups), or use the file's version (Undo brings your edits back)?")
+	keep := d.AddButton("Keep My Edits").OnClick(func() { choice <- false })
+	d.AddButton("Use File's Version").OnClick(func() { choice <- true })
+	d.SetDefaultButton(keep).SetCancelButton(keep).AttachToWindow(s.window).Show()
+	if <-choice {
+		return true, nil
+	}
+	return false, s.backup(s.openPath())
+}
+
 // withoutBOM is a document's text without a leading byte order mark, which
 // some editors (Notepad, say) write and which would hide its front matter
 // and first heading. Saving writes the text without it.

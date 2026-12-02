@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-02
+
+- Editing the open document's Markdown in another app shows up in the editor within a second. If you also have
+  unsaved edits in Peanut Writer, it asks which version to keep.
+
 ## 2026-12-01
 
 - **Long tables continue onto the next page** with their header row repeated. Before, the templates that rule tables
@@ -16,6 +21,8 @@
   briefly highlighted).
 - The **Designs** dialog (Design → See More) lists built-in and custom templates apart, with icons on your own to
   show one in Finder or delete it.
+- A cited PDF (or EPUB, snapshot) stored in Zotero's My Library opens in Zotero's reader, at the page the citation
+  names as printed (`p. 245`, `p. ix`; macOS); without Zotero it opens in its usual app, as group libraries' files do.
 
 ## 2026-11-30
 

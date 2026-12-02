@@ -3,7 +3,7 @@
 // on the window, and coming back to it.
 import { onMounted, onUnmounted } from "vue";
 import { Events } from "@wailsio/runtime";
-import { menu, openRecent, refreshTemplates } from "@/lib/actions";
+import { menu, openRecent, refreshTemplates, reloadIfChanged } from "@/lib/actions";
 import { refreshVersions, toast } from "@/lib/store";
 
 export function useAppEvents() {
@@ -16,6 +16,8 @@ export function useAppEvents() {
   // User templates are edited in a text editor (Design → Edit): coming back
   // picks up their changes.
   const focused = () => void refreshTemplates();
+  // The document may be edited in another app too, maybe side by side.
+  let watch: ReturnType<typeof setInterval> | undefined;
 
   onMounted(() => {
     offMenu = Events.On("menu", (e: { data: string }) => menu(e.data));
@@ -27,6 +29,7 @@ export function useAppEvents() {
     window.addEventListener("dragover", block);
     window.addEventListener("drop", block);
     window.addEventListener("focus", focused);
+    watch = setInterval(reloadIfChanged, 1000);
   });
   onUnmounted(() => {
     offMenu?.();
@@ -36,5 +39,6 @@ export function useAppEvents() {
     window.removeEventListener("dragover", block);
     window.removeEventListener("drop", block);
     window.removeEventListener("focus", focused);
+    clearInterval(watch);
   });
 }

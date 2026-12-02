@@ -81,6 +81,15 @@ export function ConfirmDiscard(name: string): $CancellablePromise<string> {
 }
 
 /**
+ * ConfirmReload asks what to do when another app changed the document's file
+ * while it has unsaved edits here: true takes the file's text, false keeps the
+ * edits, which then save over it once the file's text is backed up.
+ */
+export function ConfirmReload(name: string): $CancellablePromise<boolean> {
+    return $Call.ByID(702079900, name);
+}
+
+/**
  * CustomTemplate is the open document's own template; nil if it has none.
  */
 export function CustomTemplate(): $CancellablePromise<templates$0.Template | null> {
@@ -246,6 +255,14 @@ export function OpenWelcome(): $CancellablePromise<$models.DocInfo> {
  */
 export function Quit(): $CancellablePromise<void> {
     return $Call.ByID(1740113628);
+}
+
+/**
+ * ReadOpen is the open document as its file now holds it, which another app
+ * may have changed.
+ */
+export function ReadOpen(): $CancellablePromise<$models.DocInfo> {
+    return $Call.ByID(2213907627);
 }
 
 /**
