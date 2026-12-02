@@ -1,7 +1,7 @@
 // Wordy: a fresh Word document. Aptos (or Calibri, Helvetica), blue
 // headings, 1-inch margins on US Letter.
 
-#import "style.typ": custom-color, custom-font, custom-size
+#import "style.typ": custom-color, custom-footer, custom-font, custom-size
 
 #let body-font = custom-font("bodyFont", ("Aptos", "Calibri", "Helvetica Neue", "Helvetica", "Libertinus Serif"))
 #let heading-font = custom-font("headingFont", ("Aptos Display", "Aptos", "Calibri Light", "Helvetica Neue", "Helvetica"))
@@ -25,7 +25,7 @@
     numbering: "1",
     // At the body size, but no bigger than 18pt: at a large custom size the
     // number would run off the page.
-    footer: context align(center, text(size: calc.min(text.size, 18pt), counter(page).display())),
+    footer: custom-footer(context align(center, text(size: calc.min(text.size, 18pt), counter(page).display()))),
     header: if get("header") != "" { align(right, text(size: 9pt, fill: luma(110), get("header"))) },
   )
   set text(font: body-font, size: custom-size("fontSize", 11pt), fill: ink, lang: "en")

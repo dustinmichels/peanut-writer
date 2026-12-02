@@ -3,7 +3,7 @@
 // bold at (nearly) body size, the third level bold italic. A bold title,
 // a one-line byline and a centered page number.
 
-#import "style.typ": custom-color, custom-font, custom-size, ruled
+#import "style.typ": custom-color, custom-footer, custom-font, custom-size, ruled
 
 #let font = custom-font("bodyFont", ("Times New Roman", "Times", "Libertinus Serif"))
 #let heading-font = custom-font("headingFont", font)
@@ -26,7 +26,7 @@
     paper: "us-letter",
     margin: 1in,
     header: if get("header") != "" { align(right, text(size: 9pt, get("header"))) },
-    footer: context align(center, text(size: 9pt, counter(page).display())),
+    footer: custom-footer(context align(center, text(size: 9pt, counter(page).display()))),
   )
   set text(font: font, size: size, fill: ink, lang: "en")
   set par(leading: 0.55em, spacing: 0.75em)

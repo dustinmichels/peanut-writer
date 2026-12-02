@@ -3,7 +3,7 @@
 // with an accent bar, block quotes as note callouts, a running header with
 // the title and project over a hairline.
 
-#import "style.typ": custom-color, custom-font, custom-size
+#import "style.typ": custom-color, custom-footer, custom-font, custom-size
 
 #let font = custom-font("bodyFont", ("PT Sans", "Helvetica Neue", "Arial", "Libertinus Sans", "DejaVu Sans"))
 #let heading-font = custom-font("headingFont", font)
@@ -32,7 +32,7 @@
       v(-3pt)
       line(length: 100%, stroke: 0.4pt + luma(205))
     },
-    footer: context align(right, text(font: font, size: 8pt, fill: gray, counter(page).display())),
+    footer: custom-footer(context align(right, text(font: font, size: 8pt, fill: gray, counter(page).display()))),
   )
   set text(font: font, size: custom-size("fontSize", 10.5pt), fill: ink, lang: "en")
   set par(leading: 0.72em, spacing: 1.15em)

@@ -14,6 +14,13 @@
 
 #let custom-size(key, size) = if key in style { style.at(key) * 1pt } else { size }
 
+// The page footer a custom template picks (templates.Footers), or the
+// template's own. For the template's set page: set in the body, after its
+// title, it would start a new page.
+#let custom-footer(footer) = if "footer" not in style { footer } else if style.footer == "page" {
+  context align(center, text(size: 9pt, counter(page).display()))
+}
+
 // A tiny peanut: two overlapping blobs.
 #let peanut(size: 8pt, fill: custom-color("accentColor", rgb("#D99E82"))) = box(baseline: 15%, stack(
   dir: ttb,
@@ -33,15 +40,12 @@
 // that draws the heading itself; none when it isn't numbered.
 #let heading-number(it) = if it.numbering != none [#counter(heading).display(it.numbering)#h(0.4em)]
 
-// custom-look sets the body's bullets, line spacing, heading numbers and the
-// page footer as a custom template changes them, over the template's own
-// (main.typ applies it after the template).
+// custom-look sets the body's bullets, line spacing and heading numbers as a
+// custom template changes them, over the template's own (main.typ applies it
+// after the template).
 #let custom-look(body) = {
   set list(marker: [#style.at("bullet", default: "")]) if "bullet" in style
   set heading(numbering: if style.headingNumbers != "none" { style.headingNumbers }) if "headingNumbers" in style
-  set page(footer: if style.footer == "page" {
-    context align(center, text(size: 9pt, counter(page).display()))
-  }) if "footer" in style
   if "lineSpacing" in style {
     // As Word: about 1.2em from line to line, single spaced. Leading is the
     // gap under a line's baseline down to the next one's cap height (~0.7em).

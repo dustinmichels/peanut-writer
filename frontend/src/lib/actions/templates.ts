@@ -138,12 +138,14 @@ export async function editTemplate(id: string) {
   await run("Edit template", () => DocService.EditTemplate(id));
 }
 
-// deleteTemplate asks, then deletes one of the user's templates. A document
-// using it goes back to Classic.
-export async function deleteTemplate(id: string) {
-  if (!(await run("Delete template", () => DocService.DeleteTemplate(id)))) return;
+// deleteTemplate asks, then deletes one of the user's templates, and reports
+// whether it did. A document using it goes back to Classic (with history
+// false, as an edit undo skips).
+export async function deleteTemplate(id: string, history = true) {
+  if (!(await run("Delete template", () => DocService.DeleteTemplate(id)))) return false;
   await refreshTemplates();
-  if (state.template === id) setTemplate("classic");
+  if (state.template === id) setTemplate("classic", history);
+  return true;
 }
 
 export async function shareTemplate(id: string) {

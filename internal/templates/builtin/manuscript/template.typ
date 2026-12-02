@@ -2,7 +2,7 @@
 // double spaced, half-inch paragraph indents, bold centered top-level
 // headings and a page number at the top right.
 
-#import "style.typ": custom-color, custom-font, custom-size, ruled
+#import "style.typ": custom-color, custom-footer, custom-font, custom-size, ruled
 
 #let font = custom-font("bodyFont", ("Times New Roman", "Times", "Libertinus Serif"))
 #let heading-font = custom-font("headingFont", font)
@@ -24,6 +24,7 @@
   set page(
     paper: "us-letter",
     margin: 1in,
+    footer: custom-footer(none),
     // At the body size, but no bigger than 18pt: at a large custom size the
     // running head would run off the page.
     header: context {

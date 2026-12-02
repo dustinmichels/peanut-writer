@@ -1,7 +1,7 @@
 // Report: a polished business report. Serif body, sans headings, a teal
 // accent, numbered sections, a running header and "Page n of N".
 
-#import "style.typ": custom-color, custom-font, custom-size
+#import "style.typ": custom-color, custom-footer, custom-font, custom-size
 
 #let teal = custom-color("accentColor", rgb("#0F6E6E"))
 #let heading-color = custom-color("headingColor", rgb("#0F6E6E"))
@@ -30,10 +30,10 @@
         line(length: 100%, stroke: 0.5pt + luma(200))
       }
     },
-    footer: context {
+    footer: custom-footer(context {
       set text(font: sans, size: 8.5pt, fill: luma(110))
       grid(columns: (1fr, auto), get("header"), [Page #counter(page).display() of #counter(page).final().first()])
-    },
+    }),
   )
   set text(font: serif, size: custom-size("fontSize", 11pt), fill: ink, lang: "en")
   set par(leading: 0.75em, spacing: 1.2em)

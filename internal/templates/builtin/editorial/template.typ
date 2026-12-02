@@ -2,7 +2,7 @@
 // headings, a brick-red accent, a big left-aligned headline with a kicker
 // rule, pull-quote block quotes and a running footer.
 
-#import "style.typ": custom-color, custom-font, custom-size, heading-number
+#import "style.typ": custom-color, custom-footer, custom-font, custom-size, heading-number
 
 #let serif = custom-font("bodyFont", ("Iowan Old Style", "Charter", "Georgia", "Libertinus Serif"))
 #let sans = custom-font("headingFont", ("Avenir Next", "Avenir", "Helvetica Neue", "Libertinus Sans", "DejaVu Sans"))
@@ -24,7 +24,7 @@
   set page(
     paper: "us-letter",
     margin: (x: 1.15in, top: 1in, bottom: 1.1in),
-    footer: context {
+    footer: custom-footer(context {
       set text(font: sans, size: 8pt, fill: quiet, tracking: 0.06em)
       grid(
         columns: (auto, 1fr, auto),
@@ -33,7 +33,7 @@
         upper(get("title")),
         upper(get("header")),
       )
-    },
+    }),
   )
   set text(font: serif, size: custom-size("fontSize", 11pt), fill: ink, lang: "en")
   set par(leading: 0.78em, spacing: 1.1em)

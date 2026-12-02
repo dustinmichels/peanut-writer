@@ -3,7 +3,7 @@
 // navy rules, a summary set off by a bar, short bold headings and a footer
 // with the subject and "Page n of N".
 
-#import "style.typ": custom-color, custom-font, custom-size
+#import "style.typ": custom-color, custom-footer, custom-font, custom-size
 
 #let font = custom-font("bodyFont", ("Helvetica Neue", "Helvetica", "Arial", "Libertinus Sans", "DejaVu Sans"))
 #let heading-font = custom-font("headingFont", font)
@@ -27,12 +27,12 @@
   set page(
     paper: "us-letter",
     margin: (x: 1in, top: 0.9in, bottom: 1in),
-    footer: context {
+    footer: custom-footer(context {
       set text(font: font, size: 8pt, fill: gray)
       line(length: 100%, stroke: 0.4pt + luma(210))
       v(-2pt)
       grid(columns: (1fr, auto), get("title"), [Page #counter(page).display() of #counter(page).final().first()])
-    },
+    }),
   )
   set text(font: font, size: custom-size("fontSize", 10.5pt), fill: ink, lang: "en")
   set par(leading: 0.7em, spacing: 1.1em)

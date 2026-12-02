@@ -1,19 +1,32 @@
 <script setup lang="ts">
 // DesignsDialog lists every template, and shows the document in the one
 // picked. Done keeps it (one undo step); Cancel goes back to the one it had.
-import { onUnmounted, shallowRef, watch } from "vue";
+import { computed, onUnmounted, shallowRef, watch } from "vue";
+import { FolderOpen, Trash2 } from "lucide-vue-next";
 import Modal from "@/components/ui/Modal.vue";
 import { useTemplatePreviews } from "@/composables/useTemplatePreviews";
-import { setTemplate } from "@/lib/actions";
+import { deleteTemplate, editTemplate, setTemplate } from "@/lib/actions";
 import { docTemplates, state } from "@/lib/store";
 
 const emit = defineEmits<{ close: [] }>();
 
-const before = state.template;
+let before = state.template;
 const preview = useTemplatePreviews(() => docTemplates.value);
+
+// "custom" is the document's own template: not in the templates folder.
+const groups = computed(() => [
+  { label: "Built-in", list: docTemplates.value.filter((t) => t.builtin && t.id !== "custom") },
+  { label: "Custom", list: docTemplates.value.filter((t) => !t.builtin || t.id === "custom") },
+]);
 
 // Trying one is no edit of its own: undo skips it.
 const pick = (id: string) => id !== state.template && setTemplate(id, false);
+
+async function remove(id: string) {
+  // Classic replaces it untracked; Done records whatever's left picked.
+  if (!(await deleteTemplate(id, false))) return;
+  if (before === id) before = "classic";
+}
 
 function cancel() {
   if (state.template !== before) setTemplate(before, false);
@@ -50,24 +63,50 @@ onUnmounted(() => pages.value.forEach((p) => URL.revokeObjectURL(p.url)));
 <template>
   <Modal title="Designs" wide @close="cancel" @submit="done">
     <div class="split">
-      <ul>
-        <li v-for="t in docTemplates" :key="t.id">
-          <button
-            type="button"
-            :class="{ active: state.template === t.id }"
-            :title="t.description || t.name"
-            @click="pick(t.id)"
-          >
-            <div class="thumb">
-              <img v-if="preview(t)" :src="preview(t)" alt="" />
-            </div>
-            <span class="about">
-              <b>{{ t.name }}</b>
-              <small>{{ t.description }}</small>
-            </span>
-          </button>
-        </li>
-      </ul>
+      <div class="list">
+        <template v-for="g in groups" :key="g.label">
+          <h4 v-if="g.list.length">{{ g.label }}</h4>
+          <ul>
+            <li v-for="t in g.list" :key="t.id">
+              <button
+                type="button"
+                class="pick"
+                :class="{ active: state.template === t.id }"
+                :title="t.description || t.name"
+                @click="pick(t.id)"
+              >
+                <div class="thumb">
+                  <img v-if="preview(t)" :src="preview(t)" alt="" />
+                </div>
+                <span class="about">
+                  <b>{{ t.name }}</b>
+                  <small>{{ t.description }}</small>
+                </span>
+              </button>
+              <span v-if="!t.builtin && t.id !== 'custom'" class="actions">
+                <button
+                  type="button"
+                  class="btn icon"
+                  title="Show in Finder"
+                  aria-label="Show in Finder"
+                  @click="editTemplate(t.id)"
+                >
+                  <FolderOpen :size="14" />
+                </button>
+                <button
+                  type="button"
+                  class="btn icon danger"
+                  title="Delete"
+                  aria-label="Delete"
+                  @click="remove(t.id)"
+                >
+                  <Trash2 :size="14" />
+                </button>
+              </span>
+            </li>
+          </ul>
+        </template>
+      </div>
       <div class="pages" :class="{ busy: state.rendering }">
         <p v-if="state.renderError" class="error">{{ state.renderError }}</p>
         <img
@@ -93,16 +132,32 @@ onUnmounted(() => pages.value.forEach((p) => URL.revokeObjectURL(p.url)));
   gap: 14px;
   height: min(560px, calc(100vh - 200px));
 }
+.list {
+  overflow: auto;
+}
+h4 {
+  margin: 10px 8px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+h4:first-child {
+  margin-top: 0;
+}
 ul {
   display: flex;
   flex-direction: column;
   gap: 2px;
   margin: 0;
   padding: 0;
-  overflow: auto;
   list-style: none;
 }
-li button {
+li {
+  position: relative;
+}
+.pick {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -113,12 +168,25 @@ li button {
   background: transparent;
   text-align: left;
 }
-li button:hover {
+.pick:hover {
   background: var(--hover);
 }
-li button.active {
+.pick.active {
   background: var(--active);
   border-color: rgba(193, 105, 79, 0.35);
+}
+.actions {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: flex;
+  gap: 2px;
+  transform: translateY(-50%);
+  opacity: 0;
+}
+li:hover .actions,
+.actions:focus-within {
+  opacity: 1;
 }
 .thumb {
   flex: none;

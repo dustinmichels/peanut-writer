@@ -3,7 +3,7 @@
 // page under a "Chapter n" label, a small-caps running head and centered
 // folios. A bronze accent marks labels, rules and links.
 
-#import "style.typ": custom-color, custom-font, custom-size, heading-number, ruled
+#import "style.typ": custom-color, custom-footer, custom-font, custom-size, heading-number, ruled
 
 #let font = custom-font("bodyFont", ("Palatino", "Palatino Linotype", "Book Antiqua", "Libertinus Serif"))
 #let heading-font = custom-font("headingFont", font)
@@ -38,9 +38,9 @@
       let running = if get("header") != "" { get("header") } else { get("title") }
       align(center, text(size: 8.5pt, fill: muted, tracking: 0.14em, upper(running)))
     },
-    footer: context if not (has-title-page and here().page() == 1) {
+    footer: custom-footer(context if not (has-title-page and here().page() == 1) {
       align(center, text(size: 9pt, fill: muted, counter(page).display()))
-    },
+    }),
   )
   set text(font: font, size: custom-size("fontSize", 11pt), fill: ink, lang: "en", number-type: "old-style")
   set par(justify: true, leading: 0.72em, spacing: 0.72em, first-line-indent: 1.4em)

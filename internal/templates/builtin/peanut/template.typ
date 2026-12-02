@@ -1,7 +1,7 @@
 // Peanut: warm and friendly. Rounded sans type, roasted-peanut browns, cream
 // table headers, and a little peanut here and there.
 
-#import "style.typ": custom-color, custom-font, custom-size, heading-number, peanut, style
+#import "style.typ": custom-color, custom-footer, custom-font, custom-size, heading-number, peanut, style
 
 #let shell = custom-color("accentColor", rgb("#D99E82"))
 #let roast = rgb("#8B5528")
@@ -26,9 +26,9 @@
     paper: "us-letter",
     margin: 1in,
     header: if get("header") != "" { align(right, text(size: 9pt, fill: roast, get("header"))) },
-    footer: context align(center, text(size: 9pt, fill: roast)[
+    footer: custom-footer(context align(center, text(size: 9pt, fill: roast)[
       #peanut(size: 7pt) #h(3pt) #counter(page).display()
-    ]),
+    ])),
   )
   set text(font: font, size: custom-size("fontSize", 11pt), fill: ink, lang: "en")
   set par(leading: 0.8em, spacing: 1.25em)

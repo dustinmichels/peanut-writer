@@ -198,6 +198,35 @@ func TestCustomLook(t *testing.T) {
 	}
 }
 
+// A custom footer is set with the template's page, not after its title,
+// where it would push the body onto a new page.
+func TestCustomFooterKeepsPages(t *testing.T) {
+	ty, err := Find()
+	if err != nil {
+		t.Skip(err)
+	}
+	d := doc.Parse("---\ntitle: T\nauthor: A\n---\n\nText.\n", t.TempDir())
+	ctx := context.Background()
+	for _, tpl := range templates.List() {
+		if !tpl.Builtin {
+			continue
+		}
+		before, _, err := ty.Preview(ctx, d, tpl)
+		if err != nil {
+			t.Fatalf("%s: %v", tpl.ID, err)
+		}
+		for _, footer := range []string{"page", "none"} {
+			after, _, err := ty.Preview(ctx, d, templates.Custom{Base: tpl.ID, Style: templates.Style{Footer: footer}}.Template())
+			if err != nil {
+				t.Fatalf("%s %s: %v", tpl.ID, footer, err)
+			}
+			if len(after) != len(before) {
+				t.Errorf("%s footer %s: %d pages, the template has %d", tpl.ID, footer, len(after), len(before))
+			}
+		}
+	}
+}
+
 // Math mitex can't read shows as LaTeX, with a warning naming it, rather
 // than stopping the preview or PDF; the rest of the math is still drawn,
 // and a reference to the unreadable equation still has its number.

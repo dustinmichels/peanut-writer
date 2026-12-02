@@ -1,7 +1,7 @@
 // Minimal: quiet Swiss-style sans. Black and grays only, generous white
 // space, hairline rules, page numbers at the bottom right.
 
-#import "style.typ": custom-color, custom-font, custom-size
+#import "style.typ": custom-color, custom-footer, custom-font, custom-size
 
 #let font = custom-font("bodyFont", ("Helvetica Neue", "Helvetica", "Arial", "Libertinus Sans", "DejaVu Sans"))
 #let heading-font = custom-font("headingFont", font)
@@ -23,10 +23,10 @@
   set page(
     paper: "us-letter",
     margin: (x: 1.1in, top: 1.1in, bottom: 1.1in),
-    footer: context {
+    footer: custom-footer(context {
       set text(font: font, size: 8.5pt, fill: gray)
       grid(columns: (1fr, auto), get("header"), counter(page).display())
-    },
+    }),
   )
   set text(font: font, size: custom-size("fontSize", 10.5pt), fill: ink, lang: "en")
   set par(leading: 0.8em, spacing: 1.3em)

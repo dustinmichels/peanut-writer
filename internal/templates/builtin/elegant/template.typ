@@ -1,7 +1,7 @@
 // Elegant: a finely set book page. Old-style serif, justified text with
 // indents, small-caps headings, a centered title and a deep claret accent.
 
-#import "style.typ": custom-color, custom-font, custom-size, heading-number, ruled
+#import "style.typ": custom-color, custom-footer, custom-font, custom-size, heading-number, ruled
 
 #let font = custom-font("bodyFont", ("Hoefler Text", "EB Garamond", "Garamond", "Baskerville", "Palatino", "Libertinus Serif"))
 #let heading-font = custom-font("headingFont", font)
@@ -25,7 +25,7 @@
     header: if get("header") != "" {
       align(center, smallcaps(all: true, text(size: 9pt, tracking: 0.08em, fill: claret, get("header"))))
     },
-    footer: context align(center, text(size: 9.5pt, fill: claret)[— #counter(page).display() —]),
+    footer: custom-footer(context align(center, text(size: 9.5pt, fill: claret)[— #counter(page).display() —])),
   )
   set text(font: font, size: custom-size("fontSize", 11.5pt), fill: ink, lang: "en", number-type: "old-style")
   set par(justify: true, leading: 0.7em, spacing: 0.7em, first-line-indent: 1.5em)

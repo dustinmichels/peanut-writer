@@ -2,7 +2,7 @@
 // roman and italic headings in a pine green, the template's one accent, which
 // also marks table and quote rules, links and caption labels.
 
-#import "style.typ": custom-color, custom-font, custom-size, ruled
+#import "style.typ": custom-color, custom-footer, custom-font, custom-size, ruled
 
 #let font = custom-font("bodyFont", ("Georgia", "Charter", "Libertinus Serif"))
 #let heading-font = custom-font("headingFont", font)
@@ -28,7 +28,7 @@
     paper: "us-letter",
     margin: 1in,
     header: if get("header") != "" { align(right, text(size: 9pt, style: "italic", fill: muted, get("header"))) },
-    footer: context align(center, text(size: 9pt, fill: muted, counter(page).display())),
+    footer: custom-footer(context align(center, text(size: 9pt, fill: muted, counter(page).display()))),
   )
   set text(font: font, size: custom-size("fontSize", 11pt), fill: ink, lang: "en", number-type: "old-style")
   set par(leading: 0.78em, spacing: 1.05em)

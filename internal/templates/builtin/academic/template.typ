@@ -2,7 +2,7 @@
 // sections, justified paragraphs with first-line indents, a centered title,
 // booktabs-style tables.
 
-#import "style.typ": custom-color, custom-font, custom-size, ruled
+#import "style.typ": custom-color, custom-footer, custom-font, custom-size, ruled
 
 #let body-font = custom-font("bodyFont", ("New Computer Modern",))
 #let heading-font = custom-font("headingFont", body-font)
@@ -26,7 +26,7 @@
     numbering: "1",
     // At the body size, but no bigger than 18pt: at a large custom size the
     // number would run off the page.
-    footer: context align(center, text(size: calc.min(text.size, 18pt), counter(page).display())),
+    footer: custom-footer(context align(center, text(size: calc.min(text.size, 18pt), counter(page).display()))),
     header: if get("header") != "" { align(center, text(size: 9pt, smallcaps(get("header")))) },
   )
   set text(font: body-font, size: custom-size("fontSize", 11pt), fill: ink, lang: "en")

@@ -14,6 +14,8 @@
 - Hovering a figure or table in the editor shows a red **×** to delete it; it asks first, listing the
   cross-references in the text that would be left pointing to nothing (click one to go there, its sentence
   briefly highlighted).
+- The **Designs** dialog (Design → See More) lists built-in and custom templates apart, with icons on your own to
+  show one in Finder or delete it.
 
 ## 2026-11-30
 
