@@ -6,7 +6,7 @@ import { itemsField } from "@/lib/editor/fields";
 import { startMove } from "@/lib/editor/move";
 import type { Handlers } from "@/lib/editor/types";
 import { type CaptionPart, captionNodes, captionParts } from "./caption";
-import { gripIcon } from "./icons";
+import { deleteButton, gripIcon } from "./icons";
 
 // TableBar stands in for a table's Markdown: it names the table, opens it
 // for editing and draws it below.
@@ -64,7 +64,7 @@ export class TableBar extends WidgetType {
     grip.title = "Drag to move";
     grip.append(gripIcon());
     grip.onpointerdown = (e) => startMove(view, root, grip, e, current);
-    bar.append(grip, badge, cap, edit);
+    bar.append(grip, badge, cap, edit, deleteButton("Delete table", current, this.handlers));
 
     root.className = "pw-table";
     const grid = document.createElement("table");

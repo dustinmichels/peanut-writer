@@ -242,3 +242,22 @@ func TestSavedCustomTemplateKeepsItsChanges(t *testing.T) {
 		t.Error("saved without a name")
 	}
 }
+
+// Heading numbers in the web page match Typst's: the last symbol repeats for
+// deeper levels, letters go on past Z.
+func TestHeadingNumber(t *testing.T) {
+	for _, c := range []struct {
+		pattern string
+		counts  []int
+		want    string
+	}{
+		{"", []int{2, 1}, "2.1"},
+		{"I.A.1", []int{14, 2, 3}, "XIV.B.3"},
+		{"I.1", []int{4, 9, 1}, "IV.9.1"},
+		{"A.1", []int{28}, "AB"},
+	} {
+		if got := (DocxStyle{HeadingNumbers: c.pattern}).HeadingNumber(c.counts); got != c.want {
+			t.Errorf("%q %v: got %q, want %q", c.pattern, c.counts, got, c.want)
+		}
+	}
+}

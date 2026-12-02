@@ -1,6 +1,7 @@
 // Moving the cursor and scrolling the editor to a place in the document.
 
-import { EditorView } from "@codemirror/view";
+import { StateEffect, StateField } from "@codemirror/state";
+import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
 
 // goTo puts the cursor at pos and scrolls it to the middle of the editor.
 export function goTo(view: EditorView, pos: number) {
@@ -9,6 +10,34 @@ export function goTo(view: EditorView, pos: number) {
     effects: EditorView.scrollIntoView(pos, { y: "center" }),
   });
   view.focus();
+}
+
+// A stretch of text highlighted for a moment (its CSS fades it out), or none.
+const setFlash = StateEffect.define<{ from: number; to: number } | null>();
+const flashMark = Decoration.mark({ class: "pw-flash" });
+export const flashField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(d, tr) {
+    d = d.map(tr.changes);
+    for (const e of tr.effects) {
+      if (e.is(setFlash)) {
+        const r = e.value;
+        d = r && r.to > r.from ? Decoration.set(flashMark.range(r.from, r.to)) : Decoration.none;
+      }
+    }
+    return d;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+let flashTimer: number | undefined;
+
+// goToFlash is goTo, highlighting from–to briefly.
+export function goToFlash(view: EditorView, pos: number, from: number, to: number) {
+  goTo(view, pos);
+  window.clearTimeout(flashTimer);
+  view.dispatch({ effects: setFlash.of({ from, to }) });
+  // As long as .pw-flash's animation.
+  flashTimer = window.setTimeout(() => view.dispatch({ effects: setFlash.of(null) }), 1800);
 }
 
 // How far below the editor's top revealLine puts a line.

@@ -26,6 +26,7 @@
     "captionItalic": false,
     "accentColor": "111111",
     "tableHeaderFill": "",
-    "pageNumbers": true
+    "pageNumbers": true,
+    "bullet": "–"
   }
 }

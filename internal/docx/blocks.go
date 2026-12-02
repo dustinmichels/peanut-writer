@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"peanut-writer/internal/doc"
+	"peanut-writer/internal/templates"
 )
 
 // para writes a paragraph in style (none for Normal) with further paragraph
@@ -92,6 +93,9 @@ func (w *writer) block(b *doc.Block) {
 			return
 		}
 		runs := w.inlines(b.Inlines, runProps{})
+		if w.st.HeadingIcon != "" {
+			runs = w.run(templates.IconText(w.st.HeadingIcon)+" ", runProps{}) + runs
+		}
 		if name := w.headings[b]; name != "" {
 			w.bookmarkID++
 			runs = fmt.Sprintf(`<w:bookmarkStart w:id="%d" w:name="%s"/>%s<w:bookmarkEnd w:id="%[1]d"/>`, w.bookmarkID, name, runs)

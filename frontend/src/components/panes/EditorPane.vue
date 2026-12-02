@@ -46,6 +46,7 @@ onMounted(() => {
     {
       editFigure: (item) => (state.dialog = { kind: "figure", item }),
       editTable: (item) => (state.dialog = { kind: "table", item }),
+      deleteItem: (item) => (state.dialog = { kind: "deleteItem", item }),
       editEquation: (eq) => (state.dialog = { kind: "equation", eq }),
       editProperties: () => (state.dialog = { kind: "properties" }),
       editRef: (at) => (state.dialog = { kind: "crossref", at }),

@@ -3,6 +3,7 @@
 // over it.
 import FigureDialog from "./FigureDialog.vue";
 import TableDialog from "./TableDialog.vue";
+import DeleteItemDialog from "./DeleteItemDialog.vue";
 import EquationDialog from "./EquationDialog.vue";
 import PasteTableDialog from "./PasteTableDialog.vue";
 import CrossRefDialog from "./CrossRefDialog.vue";
@@ -50,6 +51,11 @@ function closeCheatSheet() {
       :cols="state.dialog.cols"
       :rows="state.dialog.rows"
       :table="state.dialog.table"
+      @close="close"
+    />
+    <DeleteItemDialog
+      v-else-if="state.dialog.kind === 'deleteItem'"
+      :item="state.dialog.item"
       @close="close"
     />
     <EquationDialog

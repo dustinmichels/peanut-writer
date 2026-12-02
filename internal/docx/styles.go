@@ -227,6 +227,9 @@ func (w *writer) numbering() string {
 	var b strings.Builder
 	b.WriteString(xmlHeader + `<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">`)
 	bullets := []string{"•", "◦", "▪"}
+	if w.st.Bullet != "" {
+		bullets = []string{w.st.Bullet}
+	}
 	b.WriteString(`<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>`)
 	for l := range 9 {
 		fmt.Fprintf(&b, `<w:lvl w:ilvl="%d"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="%s"/><w:lvlJc w:val="left"/>`+
@@ -241,8 +244,8 @@ func (w *writer) numbering() string {
 				text += "."
 			}
 			text += fmt.Sprintf("%%%d", l+1)
-			fmt.Fprintf(&b, `<w:lvl w:ilvl="%d"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:pStyle w:val="Heading%d"/><w:suff w:val="tab"/>`+
-				`<w:lvlText w:val="%s"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="0" w:firstLine="0"/></w:pPr></w:lvl>`, l, l+1, text)
+			fmt.Fprintf(&b, `<w:lvl w:ilvl="%d"><w:start w:val="1"/><w:numFmt w:val="%s"/><w:pStyle w:val="Heading%d"/><w:suff w:val="tab"/>`+
+				`<w:lvlText w:val="%s"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="0" w:firstLine="0"/></w:pPr></w:lvl>`, l, w.st.HeadingNumFmt(l), l+1, text)
 		}
 		b.WriteString(`</w:abstractNum>`)
 	}

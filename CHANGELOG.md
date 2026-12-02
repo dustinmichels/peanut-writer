@@ -5,6 +5,15 @@
 - **Long tables continue onto the next page** with their header row repeated. Before, the templates that rule tables
   above and below (Classic, Academic, Basic, Book, Elegant, Journal, Manuscript) ran them off the bottom of the page,
   over the page number.
+- **Customize** starts from the template selected in the Design gallery, and adds **Layout** choices: line spacing
+  (single, 1.5, double), list bullets, an icon before headings (such as Peanut's peanut, or None), heading numbers
+  (none, 1.1, I.A.1…) and the footer (page number alone, or none), in the preview, PDF, Word and web page. Bullets
+  and icons show the template's own; Word and web exports now use each template's bullet (and Peanut's peanut) too.
+- In the editor, citations and cross-references ("Figure 2") sit tighter, with a faint underline, and a comma or
+  full stop after one no longer wraps onto the next line by itself.
+- Hovering a figure or table in the editor shows a red **×** to delete it; it asks first, listing the
+  cross-references in the text that would be left pointing to nothing (click one to go there, its sentence
+  briefly highlighted).
 
 ## 2026-11-30
 

@@ -60,13 +60,68 @@
   font-weight: 650;
   border-bottom: 1.5px solid var(--border-strong);
 }
+/* A sentence gone to from a dialog: highlighted, then fading out. */
+.pw-flash {
+  border-radius: 3px;
+  animation: pw-flash 1.8s ease-out forwards;
+}
+@keyframes pw-flash {
+  0%,
+  30% {
+    background: var(--highlight);
+  }
+  100% {
+    background: transparent;
+  }
+}
+/* Pictures show smaller than on the page; the preview and the figure dialog
+   show them full size. */
 .pw-figure {
+  position: relative;
   margin: 0;
   padding: 10px;
   border-radius: 12px;
   background: var(--panel);
   border: 1px solid var(--border);
   text-align: center;
+}
+/* The × deleting a figure or table: top right, on hover. */
+.pw-delete {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0 0 2px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--danger);
+  color: white;
+  font-family: var(--ui);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.pw-tablebar .pw-delete {
+  position: static;
+  flex: none;
+}
+.pw-figure:hover > .pw-delete,
+.pw-table:hover .pw-delete {
+  opacity: 1;
+}
+.pw-delete:hover {
+  filter: brightness(0.9);
+}
+.pw-figure.moving .pw-delete,
+.pw-figure.resizing .pw-delete {
+  opacity: 0;
 }
 .pw-figure.left {
   text-align: left;
@@ -84,7 +139,7 @@
 .pw-figure-frame img {
   display: block;
   width: 100%;
-  max-height: 340px;
+  max-height: 260px;
   object-fit: contain;
   border-radius: 6px;
 }
@@ -217,7 +272,7 @@
   align-items: center;
 }
 .pw-figure-grid img {
-  max-height: 240px;
+  max-height: 180px;
 }
 .pw-figure-cell.missing {
   padding: 16px 6px;
@@ -303,9 +358,10 @@
   font-weight: 650;
   color: var(--roast);
   background: var(--cream);
-  border-radius: 6px;
-  padding: 1px 6px;
-  margin: 0 1px;
+  border-radius: 5px;
+  padding: 1px 3px;
+  text-decoration: underline 1px color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 2px;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -315,6 +371,9 @@
 .pw-ref.broken {
   color: var(--danger);
   background: #fbe3dc;
+}
+.pw-nowrap {
+  white-space: nowrap;
 }
 .cm-editor .pw-footnote-ref {
   font-size: 0.75em;

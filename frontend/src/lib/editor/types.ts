@@ -7,6 +7,8 @@ import type { DisplayEquation, Item, RefAt } from "@/lib/markdown";
 export interface Handlers {
   editFigure(item: Item): void;
   editTable(item: Item): void;
+  // A figure's or table's × was clicked: ask before deleting it.
+  deleteItem(item: Item): void;
   editEquation(eq: DisplayEquation): void;
   editProperties(): void;
   editRef(at: RefAt): void;

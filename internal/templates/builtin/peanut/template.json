@@ -25,6 +25,8 @@
     "captionItalic": false,
     "accentColor": "C1694F",
     "tableHeaderFill": "F6E3CC",
-    "pageNumbers": true
+    "pageNumbers": true,
+    "bullet": "●",
+    "headingIcon": "peanut"
   }
 }

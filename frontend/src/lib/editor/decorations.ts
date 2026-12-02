@@ -27,6 +27,7 @@ import {
 import {
   crossRefs,
   footnotesField,
+  glued,
   frontMatterEnd,
   itemsField,
   showMarkdown,
@@ -160,6 +161,8 @@ function buildDecorations(state: EditorState, handlers: Handlers): Decos {
     if (out(r.from)) continue;
     const target = labels.get(r.label);
     const text = target ? `${kindName[target.kind]} ${target.number}` : `?? ${r.label}`;
+    const g = glued(doc, r.from, r.to);
+    if (g) ranges.push({ from: g.from, to: g.to, deco: g.value });
     ranges.push({
       from: r.from,
       to: r.to,

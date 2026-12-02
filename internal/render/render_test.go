@@ -165,6 +165,39 @@ func TestParagraphsSwitch(t *testing.T) {
 	}
 }
 
+// A custom template's line spacing, bullets, heading icon and heading numbers
+// work over every built-in template, and show.
+func TestCustomLook(t *testing.T) {
+	ty, err := Find()
+	if err != nil {
+		t.Skip(err)
+	}
+	d := doc.Parse("# One\n\nFirst paragraph, long enough to wrap onto a second line of the page, so its spacing shows.\n\n- a\n  - b\n\n## Two\n", t.TempDir())
+	ctx := context.Background()
+	for _, tpl := range templates.List() {
+		if !tpl.Builtin {
+			continue
+		}
+		before, _, err := ty.Preview(ctx, d, tpl)
+		if err != nil {
+			t.Fatalf("%s: %v", tpl.ID, err)
+		}
+		looks := []templates.Style{{LineSpacing: 2}, {Bullet: "★"}, {HeadingIcon: "peanut"}, {HeadingIcon: "❧"}, {HeadingNumbers: "I.A.1"}}
+		if tpl.ID == "peanut" { // None drops the peanut's own icon; the footer's goes too
+			looks = append(looks, templates.Style{HeadingIcon: "none"}, templates.Style{Footer: "page"}, templates.Style{Footer: "none"})
+		}
+		for _, st := range looks {
+			after, _, err := ty.Preview(ctx, d, templates.Custom{Base: tpl.ID, Style: st}.Template())
+			if err != nil {
+				t.Fatalf("%s %+v: %v", tpl.ID, st, err)
+			}
+			if before[0].SVG == after[0].SVG {
+				t.Errorf("%s %+v: looks the same as the template", tpl.ID, st)
+			}
+		}
+	}
+}
+
 // Math mitex can't read shows as LaTeX, with a warning naming it, rather
 // than stopping the preview or PDF; the rest of the math is still drawn,
 // and a reference to the unreadable equation still has its number.

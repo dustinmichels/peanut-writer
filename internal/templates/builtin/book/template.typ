@@ -3,7 +3,7 @@
 // page under a "Chapter n" label, a small-caps running head and centered
 // folios. A bronze accent marks labels, rules and links.
 
-#import "style.typ": custom-color, custom-font, custom-size, ruled
+#import "style.typ": custom-color, custom-font, custom-size, heading-number, ruled
 
 #let font = custom-font("bodyFont", ("Palatino", "Palatino Linotype", "Book Antiqua", "Libertinus Serif"))
 #let heading-font = custom-font("headingFont", font)
@@ -63,7 +63,7 @@
   show heading.where(level: 3): it => block(above: 1.6em, below: 0.7em, sticky: true, text(
     size: 10pt,
     tracking: 0.08em,
-    smallcaps(it.body),
+    smallcaps[#heading-number(it)#it.body],
   ))
 
   set figure.caption(separator: [. ])

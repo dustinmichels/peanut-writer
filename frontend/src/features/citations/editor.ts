@@ -20,6 +20,7 @@ import type { SyntaxNode } from "@lezer/common";
 import { watch } from "vue";
 import {
   citeLabel,
+  glued,
   citeView,
   codeNodes,
   frontMatterEnd,
@@ -231,6 +232,8 @@ function citeDecorations(state: EditorState): DecorationSet {
     // A plugin can't replace across lines: one broken over two stays as written.
     if (out(c.from) || !citable(state, c.from) || state.doc.lineAt(c.from).to < c.to) continue;
     const { text, ok } = citeText(c);
+    const g = glued(state.doc, c.from, c.to);
+    if (g) b.add(g.from, g.to, g.value);
     b.add(c.from, c.to, Decoration.replace({ widget: new CiteWidget(text, ok) }));
   }
   return b.finish();

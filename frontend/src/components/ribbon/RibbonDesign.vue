@@ -19,7 +19,7 @@ import { state } from "@/lib/store";
         big
         :icon="Palette"
         label="Customize"
-        title="Change this document's fonts and colors"
+        title="Change this document's fonts, colors, spacing, bullets and heading icons"
         :active="state.customizing"
         @click="customizeTemplate"
       />

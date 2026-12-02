@@ -89,9 +89,10 @@ export function CustomTemplate(): $CancellablePromise<templates$0.Template | nul
 
 /**
  * CustomizeTemplate gives the open document its own template, based on the
- * template base with nothing changed yet, unless it has one already, and
- * returns it. It's kept beside the document (an untitled one's once it's
- * saved).
+ * template base with nothing changed yet, and returns it. One it has already
+ * is kept when base is it (CustomID) or its base; otherwise it's replaced, as
+ * the document has moved on to base. It's kept beside the document (an
+ * untitled one's once it's saved).
  */
 export function CustomizeTemplate(base: string): $CancellablePromise<templates$0.Template> {
     return $Call.ByID(611863700, base);

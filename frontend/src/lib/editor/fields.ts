@@ -197,6 +197,14 @@ export function citeLabel(el: HTMLElement, text: string) {
   el.title = text;
 }
 
+// Punctuation right after an inline widget (a citation, "Figure 2") stays on
+// its line: CodeMirror's caret buffers around the widget let it wrap alone.
+const nowrap = Decoration.mark({ class: "pw-nowrap", inclusiveStart: true });
+export function glued(doc: Text, from: number, to: number) {
+  const p = /^[.,;:!?)\]}”’»]+/.exec(doc.sliceString(to, to + 4));
+  return p ? nowrap.range(from, to + p[0].length) : null;
+}
+
 // redraw asks for the decorations to be drawn again: what they show (the
 // references, say) changed outside the document.
 export const redraw = StateEffect.define<null>();

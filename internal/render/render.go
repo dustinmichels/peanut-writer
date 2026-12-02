@@ -42,13 +42,16 @@ var mitex embed.FS
 const timeout = 60 * time.Second
 
 // main.typ: the template's show rule over the rendered body, with overlong
-// words (in the body or the template's title and header) broken, and the
-// body's paragraphs as front matter asks.
+// words (in the body or the template's title and header) broken, a custom
+// template's bullets, line spacing and heading numbers, and the body's
+// paragraphs as front matter asks.
 const mainTyp = `#import "peanut.typ": overlong, paragraphs, render
+#import "style.typ": custom-look
 #import "template.typ": template
 #let doc = json("doc.json")
 #show: overlong
 #show: template.with(doc.meta)
+#show: custom-look
 #show: paragraphs.with(doc.meta)
 #render(doc)
 `

@@ -4,6 +4,7 @@
 
 // LaTeX math is read by mitex (bundled, so nothing is downloaded).
 #import "mitex/lib.typ": mimath
+#import "style.typ": heading-icon
 
 #let _align(a) = if a == "left" { left } else if a == "center" { center } else if a == "right" { right } else { auto }
 
@@ -161,9 +162,11 @@
   else if t == "heading" {
     if note { strong(all(n.at("inlines", default: ()))) } else {
       // The heading's mark is in its text, where the outline pane looks for
-      // it; boxed, as a bare place would split the number from the text.
+      // it; boxed, as a bare place would split the number from the text. A
+      // custom template's icon is left out of the outline's copy.
       let mark = _mark(n.at("line", default: 0))
-      heading(level: n.level, [#if mark != none { box(mark) }#all(n.at("inlines", default: ()))])
+      let icon = if heading-icon != none { context if not _in_outline.get() { heading-icon } }
+      heading(level: n.level, [#if mark != none { box(mark) }#icon#all(n.at("inlines", default: ()))])
     }
   }
   else if t == "list" {

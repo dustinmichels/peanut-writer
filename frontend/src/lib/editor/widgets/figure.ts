@@ -15,7 +15,7 @@ import { startMove } from "@/lib/editor/move";
 import type { Handlers } from "@/lib/editor/types";
 import { block } from "./block";
 import { type CaptionPart, captionNodes } from "./caption";
-import { gripIcon } from "./icons";
+import { deleteButton, gripIcon } from "./icons";
 
 // Pictures by reference, for the open document (replaceDoc clears it).
 export const imageCache = new Map<string, Promise<string>>();
@@ -234,7 +234,7 @@ export class FigureWidget extends WidgetType {
     edit.onmousedown = (e) => e.preventDefault();
     edit.onclick = open;
     cap.append(edit);
-    el.append(frame, cap);
+    el.append(frame, cap, deleteButton("Delete figure", current, this.handlers));
     return block(el, "pw-figure-block");
   }
   ignoreEvent() {

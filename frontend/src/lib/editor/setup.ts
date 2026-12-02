@@ -29,6 +29,7 @@ import { followFootnotes, followLabels, guardProperties } from "./filters";
 import { focusField, focusGuard, focusKeymap } from "./focus";
 import { hiddenKeymap, hiddenMarks, settleCursor } from "./hidden";
 import { highlight } from "./highlight";
+import { flashField } from "./reveal";
 import { math } from "./math";
 import { showExtension, showSlot, theme } from "./theme";
 import type { Handlers } from "./types";
@@ -98,6 +99,7 @@ export function createEditor(
     settleCursor,
     guardProperties,
     focusField,
+    flashField,
     followLabels,
     followFootnotes,
     // Last, so its filter runs first (filters run last to first).

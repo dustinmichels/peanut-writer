@@ -1,7 +1,7 @@
 // Elegant: a finely set book page. Old-style serif, justified text with
 // indents, small-caps headings, a centered title and a deep claret accent.
 
-#import "style.typ": custom-color, custom-font, custom-size, ruled
+#import "style.typ": custom-color, custom-font, custom-size, heading-number, ruled
 
 #let font = custom-font("bodyFont", ("Hoefler Text", "EB Garamond", "Garamond", "Baskerville", "Palatino", "Libertinus Serif"))
 #let heading-font = custom-font("headingFont", font)
@@ -34,11 +34,11 @@
   show heading: set block(above: 1.8em, below: 1em)
   show heading.where(level: 1): it => block(above: 2.2em, below: 1.2em, width: 100%, align(center, stack(
     spacing: 0.6em,
-    smallcaps(all: true, text(size: 15pt, tracking: 0.08em, it.body)),
+    smallcaps(all: true, text(size: 15pt, tracking: 0.08em)[#heading-number(it)#it.body]),
     line(length: 0.4in, stroke: 0.5pt + claret),
   )))
   show heading.where(level: 2): set text(size: 13pt, style: "italic")
-  show heading.where(level: 3): it => block(above: 1.4em, below: 0.8em, smallcaps(all: true, text(size: 11pt, tracking: 0.06em, it.body)))
+  show heading.where(level: 3): it => block(above: 1.4em, below: 0.8em, smallcaps(all: true, text(size: 11pt, tracking: 0.06em)[#heading-number(it)#it.body]))
 
   set figure.caption(separator: [. ])
   show figure.caption: it => text(size: 10pt, fill: caption-color)[

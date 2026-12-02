@@ -127,11 +127,7 @@ func (w *writer) collectHeadings(bs []doc.Block) {
 					for j := level; j < 3; j++ {
 						counts[j] = 0
 					}
-					parts := make([]string, level)
-					for j := range level {
-						parts[j] = strconv.Itoa(counts[j])
-					}
-					h.number = strings.Join(parts, ".")
+					h.number = w.st.HeadingNumber(counts[:level])
 				}
 				w.headings[b] = h
 				w.placed[h.id] = true
@@ -911,6 +907,9 @@ func (w *writer) css() string {
 		p("h%d { font-size: %spt; }", level, num(size))
 	}
 	p(".num { margin-right: 0.25em; }")
+	if st.HeadingIcon != "" {
+		p("article > :is(h1, h2, h3, h4, h5, h6)::before { content: %q; }", templates.IconText(st.HeadingIcon)+" ")
+	}
 
 	titleSize := st.TitleSize
 	if titleSize <= 0 {
@@ -939,6 +938,10 @@ func (w *writer) css() string {
 	p("hr { border: 0; border-top: 1px solid #%s; margin: 1.5em 0; }", accent)
 	p("ul, ol { margin: 0 0 %spt; padding-left: 1.6em; }", num(max(st.SpaceAfter, 6)))
 	p("li > p { margin-bottom: 0.4em; }")
+	if st.Bullet != "" {
+		p("ul > li::marker { content: %q; }", st.Bullet+"  ")
+		p(".toc li::marker { content: none; }") // the contents isn't a list to the reader
+	}
 
 	captionSize := st.CaptionSize
 	if captionSize <= 0 {

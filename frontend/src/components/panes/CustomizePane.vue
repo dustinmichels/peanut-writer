@@ -38,6 +38,29 @@ const colorFields: { key: ColorKey; label: string }[] = [
   { key: "tableHeaderFill", label: "Table header" },
 ];
 const sizes = [9, 9.5, 10, 10.5, 11, 11.5, 12, 13, 14, 16];
+// As templates.LineSpacings, Bullets, HeadingIcons, HeadingNumbers and Footers, which the backend checks.
+const spacings = [
+  { value: 1, label: "Single" },
+  { value: 1.5, label: "1.5" },
+  { value: 2, label: "Double" },
+];
+const bullets = ["•", "◦", "▪", "■", "●", "–", "➤", "✓", "★"];
+const icons = [
+  { value: "none", label: "None" },
+  { value: "peanut", label: "🥜 Peanut" },
+  ...["§", "❧", "◆", "▸", "★", "✦"].map((i) => ({ value: i, label: i })),
+];
+const numberings = [
+  { value: "none", label: "None" },
+  { value: "1.1", label: "1, 1.1, 1.1.1" },
+  { value: "I.1", label: "I, I.1, I.1.1" },
+  { value: "I.A.1", label: "I, I.A, I.A.1" },
+  { value: "A.1", label: "A, A.1, A.1.1" },
+];
+const footers = [
+  { value: "page", label: "Page number" },
+  { value: "none", label: "None" },
+];
 
 // The changes, edited here; saved (and the preview redrawn) shortly after each.
 const style = reactive<Style>({ ...state.custom?.style });
@@ -93,6 +116,19 @@ function set<K extends keyof Style>(k: K, v: Style[K] | undefined) {
   if (v === undefined || v === "" || v === 0) delete style[k];
   else style[k] = v;
   changed();
+}
+
+// The base's bullet and heading icon, shown as the unchanged choice ("" in
+// DocxStyle is Word's • ◦ ▪, and no icon).
+const baseBullet = computed(() => baseStyle.value?.bullet ?? "");
+const baseIcon = computed(() => baseStyle.value?.headingIcon || "none");
+const bulletLabel = computed(() => `Template's (${baseBullet.value || "• ◦ ▪"})`);
+const iconLabel = computed(
+  () => `Template's (${icons.find((i) => i.value === baseIcon.value)?.label ?? baseIcon.value})`,
+);
+// A change back to the base's own value keeps the base's.
+function setLook(k: "bullet" | "headingIcon", v: string, base: string) {
+  set(k, v === base ? undefined : v);
 }
 
 // <input type=color> wants #rrggbb; the template keeps RRGGBB.
@@ -152,6 +188,66 @@ const fileHint = computed(() =>
           >
             <option :value="0">Template's ({{ baseStyle?.fontSize }} pt)</option>
             <option v-for="s in sizes" :key="s" :value="s">{{ s }} pt</option>
+          </select>
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Layout</legend>
+        <label class="row">
+          <span>Line spacing</span>
+          <select
+            :value="style.lineSpacing ?? 0"
+            @change="set('lineSpacing', Number(($event.target as HTMLSelectElement).value))"
+          >
+            <option :value="0">Template's ({{ baseStyle?.lineSpacing || 1 }})</option>
+            <option v-for="s in spacings" :key="s.value" :value="s.value">{{ s.label }}</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Bullets</span>
+          <select
+            :value="style.bullet === baseBullet ? '' : (style.bullet ?? '')"
+            @change="setLook('bullet', ($event.target as HTMLSelectElement).value, baseBullet)"
+          >
+            <option value="">{{ bulletLabel }}</option>
+            <template v-for="b in bullets" :key="b">
+              <option v-if="b !== baseBullet" :value="b">{{ b }}</option>
+            </template>
+          </select>
+        </label>
+        <label class="row">
+          <span>Heading icon</span>
+          <select
+            :value="style.headingIcon === baseIcon ? '' : (style.headingIcon ?? '')"
+            @change="setLook('headingIcon', ($event.target as HTMLSelectElement).value, baseIcon)"
+          >
+            <option value="">{{ iconLabel }}</option>
+            <template v-for="i in icons" :key="i.value">
+              <option v-if="i.value !== baseIcon" :value="i.value">{{ i.label }}</option>
+            </template>
+          </select>
+        </label>
+        <label class="row">
+          <span>Heading numbers</span>
+          <select
+            :value="style.headingNumbers ?? ''"
+            @change="set('headingNumbers', ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="">
+              Template's ({{ baseStyle?.numberedHeadings ? "1, 1.1, 1.1.1" : "none" }})
+            </option>
+            <option v-for="n in numberings" :key="n.value" :value="n.value">{{ n.label }}</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Footer</span>
+          <select
+            :value="style.footer ?? ''"
+            @change="set('footer', ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="">Template's ({{ baseStyle?.pageNumbers ? "page number" : "none" }})</option>
+            <option v-for="f in footers" :key="f.value" :value="f.value">{{ f.label }}</option>
           </select>
         </label>
       </fieldset>

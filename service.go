@@ -1531,16 +1531,17 @@ func (s *DocService) CustomTemplate() (*templates.Template, error) {
 }
 
 // CustomizeTemplate gives the open document its own template, based on the
-// template base with nothing changed yet, unless it has one already, and
-// returns it. It's kept beside the document (an untitled one's once it's
-// saved).
+// template base with nothing changed yet, and returns it. One it has already
+// is kept when base is it (CustomID) or its base; otherwise it's replaced, as
+// the document has moved on to base. It's kept beside the document (an
+// untitled one's once it's saved).
 func (s *DocService) CustomizeTemplate(base string) (templates.Template, error) {
 	p := s.openPath()
 	c, err := s.readCustom(p)
 	if err != nil {
 		return templates.Template{}, err
 	}
-	if c == nil {
+	if c == nil || (base != templates.CustomID && templates.Get(base).ID != c.Base) {
 		c = &templates.Custom{Base: templates.Get(base).ID}
 		if err := s.writeCustom(p, c); err != nil {
 			return templates.Template{}, err

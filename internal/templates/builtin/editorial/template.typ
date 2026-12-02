@@ -2,7 +2,7 @@
 // headings, a brick-red accent, a big left-aligned headline with a kicker
 // rule, pull-quote block quotes and a running footer.
 
-#import "style.typ": custom-color, custom-font, custom-size
+#import "style.typ": custom-color, custom-font, custom-size, heading-number
 
 #let serif = custom-font("bodyFont", ("Iowan Old Style", "Charter", "Georgia", "Libertinus Serif"))
 #let sans = custom-font("headingFont", ("Avenir Next", "Avenir", "Helvetica Neue", "Libertinus Sans", "DejaVu Sans"))
@@ -47,7 +47,7 @@
     weight: "bold",
     fill: accent,
     tracking: 0.12em,
-    upper(it.body),
+    upper[#heading-number(it)#it.body],
   ))
 
   set figure.caption(separator: [ ])

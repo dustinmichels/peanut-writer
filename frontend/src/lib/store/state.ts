@@ -17,6 +17,7 @@ import type { Toast } from "./toasts";
 export type Dialog =
   | { kind: "figure"; item: Item }
   | { kind: "table"; item?: Item; cols?: number; rows?: number; table?: Table }
+  | { kind: "deleteItem"; item: Item } // a figure or table, to confirm deleting
   // An equation to edit, or (none) a new one, maybe of the lines in replace.
   | { kind: "equation"; eq?: DisplayEquation; tex?: string; replace?: { from: number; to: number } }
   | { kind: "pasteTable" }

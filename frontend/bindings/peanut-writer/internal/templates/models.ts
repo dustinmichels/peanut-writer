@@ -102,11 +102,26 @@ export interface DocxStyle {
      * centered in the footer
      */
     "pageNumbers": boolean;
+
+    /**
+     * every list level's marker; "" for • ◦ ▪
+     */
+    "bullet"?: string;
+
+    /**
+     * before each heading (see IconText); "" for none
+     */
+    "headingIcon"?: string;
+
+    /**
+     * with NumberedHeadings, the style: one of HeadingNumbers; "" for 1.1
+     */
+    "headingNumbers"?: string;
 }
 
 /**
- * Style is the fonts and colors a document's custom template changes in the
- * template it's based on; "" and 0 keep the base's. Colors are RRGGBB.
+ * Style is the fonts, colors and look a document's custom template changes
+ * in the template it's based on; "" and 0 keep the base's. Colors are RRGGBB.
  * 
  * It reaches Word through DocxStyle, and Typst as style.json beside the
  * template, which the built-in templates read through style.typ.
@@ -138,6 +153,31 @@ export interface Style {
      */
     "accentColor"?: string;
     "tableHeaderFill"?: string;
+
+    /**
+     * multiple of single spacing: one of LineSpacings
+     */
+    "lineSpacing"?: number;
+
+    /**
+     * every list level's marker: one of Bullets
+     */
+    "bullet"?: string;
+
+    /**
+     * before each heading: one of HeadingIcons; "none" for none
+     */
+    "headingIcon"?: string;
+
+    /**
+     * one of HeadingNumbers
+     */
+    "headingNumbers"?: string;
+
+    /**
+     * one of Footers
+     */
+    "footer"?: string;
 }
 
 /**

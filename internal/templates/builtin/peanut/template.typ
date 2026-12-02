@@ -1,7 +1,7 @@
 // Peanut: warm and friendly. Rounded sans type, roasted-peanut browns, cream
 // table headers, and a little peanut here and there.
 
-#import "style.typ": custom-color, custom-font, custom-size
+#import "style.typ": custom-color, custom-font, custom-size, heading-number, peanut, style
 
 #let shell = custom-color("accentColor", rgb("#D99E82"))
 #let roast = rgb("#8B5528")
@@ -15,14 +15,6 @@
 #let font = custom-font("bodyFont", ("Avenir Next", "Nunito", "Helvetica Neue", "Libertinus Sans", "DejaVu Sans"))
 #let heading-font = custom-font("headingFont", font)
 #let mono-font = custom-font("monoFont", ("Menlo", "DejaVu Sans Mono"))
-
-// A tiny peanut: two overlapping blobs.
-#let peanut(size: 8pt) = box(baseline: 15%, stack(
-  dir: ttb,
-  spacing: -size * 0.32,
-  ellipse(width: size * 0.82, height: size * 0.86, fill: shell),
-  ellipse(width: size * 0.95, height: size, fill: shell),
-))
 
 #let template(meta, body) = {
   let get(k) = meta.at(k, default: "")
@@ -43,9 +35,10 @@
 
   show heading: set text(font: heading-font, fill: heading-color, weight: "bold")
   show heading: set block(above: 1.6em, below: 0.75em)
+  // A custom template's heading icon takes the peanut's place.
   show heading.where(level: 1): it => block(above: 1.8em, below: 0.9em)[
     #set text(size: 20pt)
-    #peanut(size: 13pt) #h(4pt) #it.body
+    #if "headingIcon" not in style [#peanut(size: 13pt) #h(4pt) ]#heading-number(it)#it.body
   ]
   show heading.where(level: 2): set text(size: 15pt)
   show heading.where(level: 3): set text(size: 12.5pt, fill: custom-color("headingColor", skin))

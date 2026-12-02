@@ -47,13 +47,14 @@ const ownLine = /^\s{0,3}(?:#|\||```|~~~|\$\$)/;
 const excerptMax = 200;
 
 // sentenceAround is the sentence holding from–to in text, as written on one
-// line: its text before from and after to. It stays within the paragraph, or
-// the table cell, and is cut short (with “…”) when it runs long.
+// line: its text before from and after to, and where it starts and ends in
+// text. It stays within the paragraph, or the table cell, and is cut short
+// (with “…”) when it runs long.
 export function sentenceAround(
   text: string,
   from: number,
   to: number,
-): { before: string; after: string } {
+): { before: string; after: string; start: number; end: number } {
   const lineStart = (pos: number) => text.lastIndexOf("\n", pos - 1) + 1;
   const lineEnd = (pos: number) => {
     const i = text.indexOf("\n", pos);
@@ -92,12 +93,14 @@ export function sentenceAround(
       break;
     }
   }
-  let before = text.slice(start, from).replace(/\s+/g, " ").trimStart();
+  // Without the spaces after a stop that begins it.
+  while (start < from && /\s/.test(text[start])) start++;
+  let before = text.slice(start, from).replace(/\s+/g, " ");
   let after = text.slice(to, end).replace(/\s+/g, " ").trimEnd();
   if (before.length > excerptMax)
     before = "…" + before.slice(before.indexOf(" ", before.length - excerptMax) + 1);
   if (after.length > excerptMax) after = after.slice(0, after.lastIndexOf(" ", excerptMax)) + "…";
-  return { before, after };
+  return { before, after, start, end };
 }
 
 // readable is Markdown as it reads: cross-references as refText has them,

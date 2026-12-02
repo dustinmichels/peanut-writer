@@ -14,6 +14,46 @@
 
 #let custom-size(key, size) = if key in style { style.at(key) * 1pt } else { size }
 
+// A tiny peanut: two overlapping blobs.
+#let peanut(size: 8pt, fill: custom-color("accentColor", rgb("#D99E82"))) = box(baseline: 15%, stack(
+  dir: ttb,
+  spacing: -size * 0.32,
+  ellipse(width: size * 0.82, height: size * 0.86, fill: fill),
+  ellipse(width: size * 0.95, height: size, fill: fill),
+))
+
+// What a custom template puts before each heading's text (see
+// templates.HeadingIcons); none for nothing.
+#let heading-icon = if "headingIcon" in style and style.headingIcon != "none" {
+  let icon = style.headingIcon
+  [#if icon == "peanut" { peanut(size: 0.7em) } else { icon }#h(0.3em)]
+}
+
+// heading-number is a heading's number and a gap, for a template's show rule
+// that draws the heading itself; none when it isn't numbered.
+#let heading-number(it) = if it.numbering != none [#counter(heading).display(it.numbering)#h(0.4em)]
+
+// custom-look sets the body's bullets, line spacing, heading numbers and the
+// page footer as a custom template changes them, over the template's own
+// (main.typ applies it after the template).
+#let custom-look(body) = {
+  set list(marker: [#style.at("bullet", default: "")]) if "bullet" in style
+  set heading(numbering: if style.headingNumbers != "none" { style.headingNumbers }) if "headingNumbers" in style
+  set page(footer: if style.footer == "page" {
+    context align(center, text(size: 9pt, counter(page).display()))
+  }) if "footer" in style
+  if "lineSpacing" in style {
+    // As Word: about 1.2em from line to line, single spaced. Leading is the
+    // gap under a line's baseline down to the next one's cap height (~0.7em).
+    let leading = (1.2 * style.lineSpacing - 0.7) * 1em
+    context {
+      // Paragraphs keep the gap they had beyond a line's.
+      set par(leading: leading, spacing: par.spacing - par.leading + leading)
+      body
+    }
+  } else { body }
+}
+
 // A table drawn with rules above and below (`show table: ruled((top: …))`). A
 // block as wide as the table, not a box, so a long one continues on the next
 // page, its rules drawn on each.

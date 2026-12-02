@@ -33,11 +33,15 @@ command per template too.
 
 ## Customizing one document
 
-**Design → Customize** gives the open document its own copy of its template. The editor becomes a panel of choices:
+**Design → Customize** gives the open document its own copy of the template selected in the gallery (picking another
+template there and customizing again starts afresh from that one). The editor becomes a panel of choices:
 
-- **Template**: the one it's based on. Changing it keeps your font and color changes.
+- **Template**: the one it's based on. Changing it keeps your changes.
 - **Fonts**: body, heading and code fonts, and the body size. Each font is shown in itself; type to find one. _No
   preview_ marks a font Typst has but the app can't draw (such as those built into Typst).
+- **Layout**: line spacing (single, 1.5 or double), the bullet for every list level, an icon before each heading
+  (a peanut, §, ❧, ◆, ▸, ★ or ✦; in Peanut it replaces the peanut on top-level headings), heading numbers (none,
+  1.1, I.1, I.A.1 or A.1), and the footer (the template's, the page number alone, or none; Peanut's has a peanut).
 - **Colors**: text, headings, title, captions, accent and table headers.
 
 The preview follows each change, and every change applies to the whole document. **Done** goes back to the editor;

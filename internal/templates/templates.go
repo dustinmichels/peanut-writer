@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -66,8 +67,8 @@ type Template struct {
 // its base's own.
 func (t Template) TypstStyle() Style { return t.Style.over(t.baseStyle) }
 
-// Style is the fonts and colors a document's custom template changes in the
-// template it's based on; "" and 0 keep the base's. Colors are RRGGBB.
+// Style is the fonts, colors and look a document's custom template changes
+// in the template it's based on; "" and 0 keep the base's. Colors are RRGGBB.
 //
 // It reaches Word through DocxStyle, and Typst as style.json beside the
 // template, which the built-in templates read through style.typ.
@@ -82,6 +83,34 @@ type Style struct {
 	CaptionColor    string  `json:"captionColor,omitempty"`
 	AccentColor     string  `json:"accentColor,omitempty"` // rules and table borders
 	TableHeaderFill string  `json:"tableHeaderFill,omitempty"`
+	LineSpacing     float64 `json:"lineSpacing,omitempty"`    // multiple of single spacing: one of LineSpacings
+	Bullet          string  `json:"bullet,omitempty"`         // every list level's marker: one of Bullets
+	HeadingIcon     string  `json:"headingIcon,omitempty"`    // before each heading: one of HeadingIcons; "none" for none
+	HeadingNumbers  string  `json:"headingNumbers,omitempty"` // one of HeadingNumbers
+	Footer          string  `json:"footer,omitempty"`         // one of Footers
+}
+
+// The choices a Style's look has (the Customize pane offers the same). Kept
+// to a few: bullets and icons go into Word's XML as they are.
+var (
+	LineSpacings = []float64{1, 1.5, 2}
+	Bullets      = []string{"•", "◦", "▪", "■", "●", "–", "➤", "✓", "★"}
+	HeadingIcons = []string{"none", "peanut", "§", "❧", "◆", "▸", "★", "✦"}
+	// HeadingNumbers are Typst numbering patterns: each level's counting
+	// symbol, the last repeating for deeper levels. "none" numbers none.
+	HeadingNumbers = []string{"none", "1.1", "I.1", "I.A.1", "A.1"}
+	// Footers: "page" is the page number alone, centered, in place of the
+	// template's own footer (such as Peanut's peanut); "none" is no footer.
+	Footers = []string{"none", "page"}
+)
+
+// IconText is a heading icon as text, for Word and the web page: the peanut
+// is drawn only in Typst.
+func IconText(icon string) string {
+	if icon == "peanut" {
+		return "🥜"
+	}
+	return icon
 }
 
 // over is s with b's values where s keeps the base's.
@@ -97,11 +126,16 @@ func (s Style) over(b Style) Style {
 		CaptionColor:    cmp.Or(s.CaptionColor, b.CaptionColor),
 		AccentColor:     cmp.Or(s.AccentColor, b.AccentColor),
 		TableHeaderFill: cmp.Or(s.TableHeaderFill, b.TableHeaderFill),
+		LineSpacing:     cmp.Or(s.LineSpacing, b.LineSpacing),
+		Bullet:          cmp.Or(s.Bullet, b.Bullet),
+		HeadingIcon:     cmp.Or(s.HeadingIcon, b.HeadingIcon),
+		HeadingNumbers:  cmp.Or(s.HeadingNumbers, b.HeadingNumbers),
+		Footer:          cmp.Or(s.Footer, b.Footer),
 	}
 }
 
 // Custom is a document's own template: the template it's based on, with
-// some fonts and colors changed. It's kept beside the document (see
+// some fonts, colors and look changed. It's kept beside the document (see
 // ReadCustom) and named in its front matter by CustomID.
 type Custom struct {
 	Base  string `json:"base"`
@@ -127,6 +161,23 @@ func (c Custom) Template() Template {
 	d.CaptionColor = cmp.Or(s.CaptionColor, d.CaptionColor)
 	d.AccentColor = cmp.Or(s.AccentColor, d.AccentColor)
 	d.TableHeaderFill = cmp.Or(s.TableHeaderFill, d.TableHeaderFill)
+	d.LineSpacing = cmp.Or(s.LineSpacing, d.LineSpacing)
+	d.Bullet = cmp.Or(s.Bullet, d.Bullet)
+	if s.HeadingIcon == "none" {
+		d.HeadingIcon = ""
+	} else {
+		d.HeadingIcon = cmp.Or(s.HeadingIcon, d.HeadingIcon)
+	}
+	switch s.HeadingNumbers {
+	case "":
+	case "none":
+		d.NumberedHeadings = false
+	default:
+		d.NumberedHeadings, d.HeadingNumbers = true, s.HeadingNumbers
+	}
+	if s.Footer != "" {
+		d.PageNumbers = s.Footer == "page"
+	}
 	return t
 }
 
@@ -170,6 +221,21 @@ func (s *Style) Check() error {
 			return fmt.Errorf("%q isn't a color: use RRGGBB", *c)
 		}
 	}
+	if s.LineSpacing != 0 && !slices.Contains(LineSpacings, s.LineSpacing) {
+		return fmt.Errorf("a line spacing of %g isn't one of %v", s.LineSpacing, LineSpacings)
+	}
+	if s.Bullet != "" && !slices.Contains(Bullets, s.Bullet) {
+		return fmt.Errorf("%q isn't a bullet: use one of %s", s.Bullet, strings.Join(Bullets, " "))
+	}
+	if s.HeadingIcon != "" && !slices.Contains(HeadingIcons, s.HeadingIcon) {
+		return fmt.Errorf("%q isn't a heading icon: use one of %s", s.HeadingIcon, strings.Join(HeadingIcons, " "))
+	}
+	if s.HeadingNumbers != "" && !slices.Contains(HeadingNumbers, s.HeadingNumbers) {
+		return fmt.Errorf("%q isn't a heading numbering: use one of %s", s.HeadingNumbers, strings.Join(HeadingNumbers, " "))
+	}
+	if s.Footer != "" && !slices.Contains(Footers, s.Footer) {
+		return fmt.Errorf("%q isn't a footer: use one of %s", s.Footer, strings.Join(Footers, " "))
+	}
 	return nil
 }
 
@@ -207,32 +273,87 @@ func WriteCustom(p string, c *Custom) error {
 
 // DocxStyle is how a template looks in Word. Colors are RRGGBB.
 type DocxStyle struct {
-	Paper            string    `json:"paper"`            // "letter" or "a4"
-	Margin           float64   `json:"margin"`           // inches, every side
-	Columns          int       `json:"columns"`          // text columns below the title block; 0 or 1 for one
-	BodyFont         string    `json:"bodyFont"`         //
-	HeadingFont      string    `json:"headingFont"`      // headings and the title
-	MonoFont         string    `json:"monoFont"`         // code
-	FontSize         float64   `json:"fontSize"`         // body text, points
-	LineSpacing      float64   `json:"lineSpacing"`      // multiple of single spacing
-	SpaceAfter       float64   `json:"spaceAfter"`       // points after each paragraph
-	FirstLineIndent  float64   `json:"firstLineIndent"`  // inches; 0 for none
-	Justify          bool      `json:"justify"`          //
-	TextColor        string    `json:"textColor"`        //
-	HeadingColor     string    `json:"headingColor"`     //
-	HeadingSizes     []float64 `json:"headingSizes"`     // points for levels 1–3; deeper levels use the last
-	HeadingBold      bool      `json:"headingBold"`      //
-	NumberedHeadings bool      `json:"numberedHeadings"` // 1, 1.1, 1.1.1
-	TitleSize        float64   `json:"titleSize"`        // points
-	TitleColor       string    `json:"titleColor"`       //
-	TitleAlign       string    `json:"titleAlign"`       // "left" or "center"
-	TitleRule        bool      `json:"titleRule"`        // a hairline under the title and byline
-	CaptionSize      float64   `json:"captionSize"`      // points
-	CaptionColor     string    `json:"captionColor"`     //
-	CaptionItalic    bool      `json:"captionItalic"`    //
-	AccentColor      string    `json:"accentColor"`      // rules and table borders
-	TableHeaderFill  string    `json:"tableHeaderFill"`  // "" for none
-	PageNumbers      bool      `json:"pageNumbers"`      // centered in the footer
+	Paper            string    `json:"paper"`                    // "letter" or "a4"
+	Margin           float64   `json:"margin"`                   // inches, every side
+	Columns          int       `json:"columns"`                  // text columns below the title block; 0 or 1 for one
+	BodyFont         string    `json:"bodyFont"`                 //
+	HeadingFont      string    `json:"headingFont"`              // headings and the title
+	MonoFont         string    `json:"monoFont"`                 // code
+	FontSize         float64   `json:"fontSize"`                 // body text, points
+	LineSpacing      float64   `json:"lineSpacing"`              // multiple of single spacing
+	SpaceAfter       float64   `json:"spaceAfter"`               // points after each paragraph
+	FirstLineIndent  float64   `json:"firstLineIndent"`          // inches; 0 for none
+	Justify          bool      `json:"justify"`                  //
+	TextColor        string    `json:"textColor"`                //
+	HeadingColor     string    `json:"headingColor"`             //
+	HeadingSizes     []float64 `json:"headingSizes"`             // points for levels 1–3; deeper levels use the last
+	HeadingBold      bool      `json:"headingBold"`              //
+	NumberedHeadings bool      `json:"numberedHeadings"`         // 1, 1.1, 1.1.1
+	TitleSize        float64   `json:"titleSize"`                // points
+	TitleColor       string    `json:"titleColor"`               //
+	TitleAlign       string    `json:"titleAlign"`               // "left" or "center"
+	TitleRule        bool      `json:"titleRule"`                // a hairline under the title and byline
+	CaptionSize      float64   `json:"captionSize"`              // points
+	CaptionColor     string    `json:"captionColor"`             //
+	CaptionItalic    bool      `json:"captionItalic"`            //
+	AccentColor      string    `json:"accentColor"`              // rules and table borders
+	TableHeaderFill  string    `json:"tableHeaderFill"`          // "" for none
+	PageNumbers      bool      `json:"pageNumbers"`              // centered in the footer
+	Bullet           string    `json:"bullet,omitempty"`         // every list level's marker; "" for • ◦ ▪
+	HeadingIcon      string    `json:"headingIcon,omitempty"`    // before each heading (see IconText); "" for none
+	HeadingNumbers   string    `json:"headingNumbers,omitempty"` // with NumberedHeadings, the style: one of HeadingNumbers; "" for 1.1
+}
+
+// headingSymbol is the counting symbol of heading level l (from 0).
+func (st DocxStyle) headingSymbol(l int) byte {
+	syms := strings.ReplaceAll(cmp.Or(st.HeadingNumbers, "1.1"), ".", "")
+	return syms[min(l, len(syms)-1)]
+}
+
+// HeadingNumFmt is Word's numFmt for heading level l (from 0).
+func (st DocxStyle) HeadingNumFmt(l int) string {
+	switch st.headingSymbol(l) {
+	case 'I':
+		return "upperRoman"
+	case 'A':
+		return "upperLetter"
+	}
+	return "decimal"
+}
+
+// HeadingNumber is a heading's number from the counts of levels 1 to its own,
+// as Typst writes it: 2.1, II.A.1.
+func (st DocxStyle) HeadingNumber(counts []int) string {
+	parts := make([]string, len(counts))
+	for l, n := range counts {
+		parts[l] = strconv.Itoa(n)
+		if n < 1 {
+			continue
+		}
+		switch st.headingSymbol(l) {
+		case 'I':
+			parts[l] = roman(n)
+		case 'A':
+			parts[l] = ""
+			for ; n > 0; n = (n - 1) / 26 {
+				parts[l] = string(rune('A'+(n-1)%26)) + parts[l]
+			}
+		}
+	}
+	return strings.Join(parts, ".")
+}
+
+func roman(n int) string {
+	var b strings.Builder
+	for _, r := range []struct {
+		v int
+		s string
+	}{{1000, "M"}, {900, "CM"}, {500, "D"}, {400, "CD"}, {100, "C"}, {90, "XC"}, {50, "L"}, {40, "XL"}, {10, "X"}, {9, "IX"}, {5, "V"}, {4, "IV"}, {1, "I"}} {
+		for ; n >= r.v; n -= r.v {
+			b.WriteString(r.s)
+		}
+	}
+	return b.String()
 }
 
 // WithParagraphs is st with its paragraphs set apart the way front matter's
