@@ -14,8 +14,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -91,8 +93,10 @@ var viewable = map[string]bool{
 
 // OpenFile opens the file the reference of key links to (its `file` field;
 // a relative path is from the document's folder) in its app, or shows it in
-// Finder if it isn't a kind of document.
-func (s *Service) OpenFile(key string) error {
+// Finder if it isn't a kind of document. A file in My Library's Zotero
+// storage opens in Zotero's reader, at the page labelled page ("245", "ix")
+// if it has one, unless Zotero can't take it.
+func (s *Service) OpenFile(key, page string) error {
 	b, p, err := s.read()
 	if err != nil {
 		return err
@@ -114,6 +118,19 @@ func (s *Service) OpenFile(key string) error {
 		return err
 	}
 	open := !info.IsDir() && viewable[strings.ToLower(filepath.Ext(f))]
+	if u := zoteroLink(list[i], f); u != "" && runtime.GOOS != "windows" {
+		if n := labelledPage(f, page); n > 0 {
+			u += "?page=" + strconv.Itoa(n)
+		}
+		opener := "xdg-open"
+		if runtime.GOOS == "darwin" {
+			opener = "open"
+		}
+		// Fails when no app takes zotero:// links; the file opens as any other then.
+		if exec.Command(opener, u).Run() == nil {
+			return nil
+		}
+	}
 	var cmd *exec.Cmd
 	switch {
 	case runtime.GOOS == "darwin" && open:
@@ -135,6 +152,51 @@ func (s *Service) OpenFile(key string) error {
 	go cmd.Wait()
 	return nil
 }
+
+// zoteroReads are the kinds of file Zotero's reader opens.
+var zoteroReads = map[string]bool{".pdf": true, ".epub": true, ".html": true, ".htm": true}
+
+// zoteroLink is the zotero:// link opening f, the file of r, in Zotero's
+// reader; "" if f isn't an attachment in My Library's storage
+// (Zotero/storage/<attachment key>/name). A group's link needs its group ID,
+// which Better BibTeX's export doesn't give.
+func zoteroLink(r refs.Reference, f string) string {
+	dir := filepath.Dir(f)
+	key := filepath.Base(dir)
+	if r.Zotero != "My Library" || !zoteroReads[strings.ToLower(filepath.Ext(f))] ||
+		filepath.Base(filepath.Dir(dir)) != "storage" || !attachmentKey.MatchString(key) {
+		return ""
+	}
+	return "zotero://open-pdf/library/items/" + key
+}
+
+var attachmentKey = regexp.MustCompile(`^[A-Z0-9]{8}$`)
+
+// labelledPage is where in the PDF f (from 1) the page labelled label stands:
+// Zotero's link takes that, while a citation gives the page as printed
+// ("245" of an article starting at 240 is the file's 6th). 0 if none is.
+// shortcut: macOS only (PDFKit reads the labels); elsewhere opens at the start.
+func labelledPage(f, label string) int {
+	if label == "" || runtime.GOOS != "darwin" || strings.ToLower(filepath.Ext(f)) != ".pdf" {
+		return 0
+	}
+	out, err := exec.Command("osascript", "-l", "JavaScript", "-e", pageScript, f, label).Output()
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(string(out)))
+	return n
+}
+
+// pageScript prints where (from 1) the PDF argv[0] has the page labelled
+// argv[1]; a PDF without labels numbers its pages from 1.
+const pageScript = `ObjC.import("PDFKit");
+function run(argv) {
+  const d = $.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(argv[0]));
+  if (d.isNil()) return "0";
+  for (let i = 0; i < d.pageCount; i++) if (d.pageAtIndex(i).label.js === argv[1]) return String(i + 1);
+  return "0";
+}`
 
 // fromZotero is b, entries exported from Zotero's library (its name; ""
 // for My Library), each marked as copied from it.

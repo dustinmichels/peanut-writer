@@ -90,10 +90,12 @@ export function Lookup(id: string): $CancellablePromise<refs$0.Reference> {
 /**
  * OpenFile opens the file the reference of key links to (its `file` field;
  * a relative path is from the document's folder) in its app, or shows it in
- * Finder if it isn't a kind of document.
+ * Finder if it isn't a kind of document. A file in My Library's Zotero
+ * storage opens in Zotero's reader, at the page labelled page ("245", "ix")
+ * if it has one, unless Zotero can't take it.
  */
-export function OpenFile(key: string): $CancellablePromise<void> {
-    return $Call.ByID(2750296188, key);
+export function OpenFile(key: string, page: string): $CancellablePromise<void> {
+    return $Call.ByID(2750296188, key, page);
 }
 
 /**

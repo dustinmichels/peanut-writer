@@ -17,10 +17,12 @@ export const website = (r: Reference) => (/^https?:\/\//i.test(r.url) ? r.url : 
 
 export const openWebsite = (url: string) => Browser.OpenURL(url);
 
-// openSourceFile opens the file the reference of key links to.
-export async function openSourceFile(key: string) {
+// openSourceFile opens the file the reference of key links to, at the page
+// a citation's locator starts at ("p. 4", "pp. 4–7", "p. ix"), if it has one.
+export async function openSourceFile(key: string, locator = "") {
+  const page = /^(?:pp?\.?|pages?)?\s*(\d+|[ivxlcdm]+)\b/i.exec(locator.trim())?.[1] ?? "";
   try {
-    await Service.OpenFile(key);
+    await Service.OpenFile(key, page);
   } catch (e) {
     toast(`Open file: ${errorText(e)}`, "error");
   }

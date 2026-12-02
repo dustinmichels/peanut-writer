@@ -32,3 +32,24 @@ func TestFromZotero(t *testing.T) {
 		t.Errorf("%d %s fields, want 1:\n%s", n, refs.ZoteroField, b)
 	}
 }
+
+// Only My Library's stored attachments open in Zotero: a group's needs an ID
+// the export lacks, and a file elsewhere has no attachment key.
+func TestZoteroLink(t *testing.T) {
+	mine := refs.Reference{Zotero: "My Library"}
+	for _, c := range []struct {
+		r    refs.Reference
+		f    string
+		want string
+	}{
+		{mine, "/u/Zotero/storage/AB12CD34/x.PDF", "zotero://open-pdf/library/items/AB12CD34"},
+		{refs.Reference{Zotero: "Lab"}, "/u/Zotero/storage/AB12CD34/x.pdf", ""},
+		{refs.Reference{}, "/u/Zotero/storage/AB12CD34/x.pdf", ""},
+		{mine, "/u/Papers/AB12CD34/x.pdf", ""},
+		{mine, "/u/Zotero/storage/AB12CD34/x.docx", ""},
+	} {
+		if got := zoteroLink(c.r, c.f); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.f, got, c.want)
+		}
+	}
+}

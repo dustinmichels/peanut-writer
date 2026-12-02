@@ -83,16 +83,16 @@ function citedAt(state: EditorState, pos: number) {
     if (pos < from || pos > line.from + c.to) continue;
     // A locator holds no `@`, so the citation's `@`s start its keys in order.
     const text = line.text.slice(c.from, c.to);
-    let best: { key: string; from: number; to: number } | null = null;
+    let best: { key: string; locator: string; from: number; to: number } | null = null;
     let bestDist = Infinity;
     let at = -1;
-    for (const key of c.keys) {
+    for (const [i, key] of c.keys.entries()) {
       at = text.indexOf("@", at + 1);
       const kFrom = from + at;
       const kTo = kFrom + 1 + key.length;
       const dist = pos < kFrom ? kFrom - pos : pos > kTo ? pos - kTo : 0;
       if (dist < bestDist) {
-        best = { key, from: kFrom, to: kTo };
+        best = { key, locator: c.locators[i], from: kFrom, to: kTo };
         bestDist = dist;
       }
     }
@@ -109,7 +109,7 @@ function tipButton(label: string, act: () => void) {
   return b;
 }
 
-function tipDom(key: string) {
+function tipDom(key: string, locator: string) {
   const dom = document.createElement("div");
   dom.className = "pw-cite-tip";
   const text = document.createElement("div");
@@ -126,7 +126,7 @@ function tipDom(key: string) {
     acts.append(tipButton("Edit", () => openCitations({ edit: key })));
     const url = website(r);
     if (url) acts.append(tipButton("Website", () => openWebsite(url)));
-    if (r.file) acts.append(tipButton("Open file", () => openSourceFile(key)));
+    if (r.file) acts.append(tipButton("Open file", () => openSourceFile(key, locator)));
   } else {
     text.className = "pw-cite-tip-missing";
     text.textContent = "Not in this document's references";
@@ -179,7 +179,7 @@ export const citationHover: Extension = [
       pos: hit.from,
       end: hit.to,
       above: true,
-      create: () => ({ dom: tipDom(hit.key) }),
+      create: () => ({ dom: tipDom(hit.key, hit.locator) }),
     };
   }),
   tipTheme,
