@@ -196,8 +196,9 @@ export function ImportTemplate(): $CancellablePromise<string> {
 }
 
 /**
- * LoadBackup asks, then replaces the saved document's text with that of its
- * backup at path (a Backup's Path), after backing the document up.
+ * LoadBackup asks, then replaces the saved document's text and references
+ * with those of its backup at path (a Backup's Path), after backing the
+ * document up, and puts back the pictures it shows that are gone.
  */
 export function LoadBackup(path: string): $CancellablePromise<$models.DocInfo> {
     return $Call.ByID(1923796929, path);
@@ -278,6 +279,15 @@ export function RecentFiles(): $CancellablePromise<$models.RecentFile[] | null> 
  */
 export function RemoveCustomTemplate(): $CancellablePromise<string> {
     return $Call.ByID(3377224598);
+}
+
+/**
+ * RenameImages renames image files the document refers to (by reference, to
+ * a new file name in the same folder, keeping the file's extension) and
+ * returns their new references by old. It checks them all before renaming any.
+ */
+export function RenameImages(names: { [_ in string]?: string } | null): $CancellablePromise<{ [_ in string]?: string } | null> {
+    return $Call.ByID(2465690535, names);
 }
 
 /**
@@ -438,6 +448,25 @@ export function TemplatePreview(id: string): $CancellablePromise<string> {
  */
 export function Templates(): $CancellablePromise<templates$0.Template[] | null> {
     return $Call.ByID(1919557398);
+}
+
+/**
+ * TrashImages moves the pictures of names (as UnusedImages lists them) to
+ * the Trash.
+ */
+export function TrashImages(names: string[] | null): $CancellablePromise<void> {
+    return $Call.ByID(2474043653, names);
+}
+
+/**
+ * UnusedImages are the pictures in the document's images folder that
+ * content doesn't show, nor any other document in its folder, nor a named
+ * version (it uses the same folder): their paths relative to the document
+ * ("images/a.png"). Backups don't count: one made since a picture was
+ * removed nearly always shows it, and backups keep their own copies.
+ */
+export function UnusedImages(content: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(3734199711, content);
 }
 
 /**

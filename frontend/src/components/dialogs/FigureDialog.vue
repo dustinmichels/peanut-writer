@@ -23,6 +23,7 @@ import {
   addPictures,
   applyFigure,
   deleteBlock,
+  renamePictures,
   replacePicture,
 } from "@/lib/actions";
 import { crossRefs, goTo } from "@/lib/editor";
@@ -48,6 +49,17 @@ const autoWidth = ref(!props.item.width);
 const width = ref(props.item.width || 70);
 const position = ref<Position>(props.item.position ?? "");
 const previews = reactive(new Map<string, string>());
+// Each picture file's name, split at its extension, and a new name typed for it.
+const files = computed(() =>
+  [...new Set(pictures.value.map((p) => p.src))].map((src) => {
+    const name = src.slice(src.lastIndexOf("/") + 1);
+    const dot = name.lastIndexOf(".");
+    return dot > 0
+      ? { src, stem: name.slice(0, dot), ext: name.slice(dot) }
+      : { src, stem: name, ext: "" };
+  }),
+);
+const newNames = reactive(new Map<string, string>());
 // A new figure's label follows its caption until it's edited by hand.
 const labelTouched = ref(!!props.item.label);
 
@@ -119,9 +131,19 @@ function move(i: number, by: number) {
   [ps[i], ps[i + by]] = [ps[i + by], ps[i]];
 }
 
-// apply writes the figure; with caret (an offset into the caption), the
-// editor's cursor goes there.
-function apply(caret?: number) {
+// apply renames any picture files given new names, then writes the figure;
+// with caret (an offset into the caption), the editor's cursor goes there.
+// false if the files couldn't be renamed.
+async function apply(caret?: number): Promise<boolean> {
+  const names = new Map<string, string>();
+  for (const { src, stem, ext } of files.value) {
+    const n = newNames.get(src)?.trim();
+    if (n && n !== stem) names.set(src, n + ext);
+  }
+  const renamed = await renamePictures(names);
+  if (!renamed) return false;
+  newNames.clear();
+  pictures.value = pictures.value.map((p) => ({ ...p, src: renamed.get(p.src) ?? p.src }));
   applyFigure(
     props.item,
     {
@@ -133,12 +155,13 @@ function apply(caret?: number) {
       columns: columns.value,
     },
     caret,
+    renamed,
   );
+  return true;
 }
 
-function submit() {
-  apply();
-  emit("close");
+async function submit() {
+  if (await apply()) emit("close");
 }
 
 function remove() {
@@ -207,6 +230,19 @@ function remove() {
           >Shown under the {{ grid ? "pictures" : "picture" }} as “Figure {{ item.number }}: …”.
           *Italic* and **bold** work here.</CaptionField
         >
+        <div class="field">
+          {{ files.length > 1 ? "File names" : "File name" }}
+          <div v-for="f in files" :key="f.src" class="file">
+            <input
+              :value="newNames.get(f.src) ?? f.stem"
+              :disabled="previews.get(f.src) === ''"
+              spellcheck="false"
+              @input="newNames.set(f.src, ($event.target as HTMLInputElement).value)"
+            />
+            <span class="ext">{{ f.ext }}</span>
+          </div>
+          <span class="hint">Renames the file in the document's folder, wherever it's shown.</span>
+        </div>
         <div class="cols">
           <label class="field">
             Reference name
@@ -517,5 +553,17 @@ function remove() {
 }
 .group button.on {
   background: var(--active);
+}
+.file {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.file input {
+  flex: 1;
+}
+.ext {
+  color: var(--muted);
+  font-weight: 400;
 }
 </style>

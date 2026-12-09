@@ -15,6 +15,10 @@ import (
 
 const appName = "Peanut Writer"
 
+// appID keys the single-instance lock; testing.go changes it for the
+// side-by-side test copy.
+var appID = "com.dustinmichels.peanutwriter"
+
 // The built editor, embedded into the binary.
 //
 //go:embed all:frontend/dist
@@ -48,7 +52,7 @@ func main() {
 		FileAssociations: []string{packageExt},
 		ShouldQuit:       docs.shouldClose,
 		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID: "com.dustinmichels.peanutwriter",
+			UniqueID: appID,
 			// A second launch (from the command line: Finder sends files to
 			// this one) shows this window, opening the document it was given.
 			OnSecondInstanceLaunch: func(d application.SecondInstanceData) {

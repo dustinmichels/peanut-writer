@@ -183,7 +183,8 @@ const unescapeAlt = (s: string) => outsideLiteral(s, (p) => p.replace(/\\([\]\\[
 
 // figureOf reads a paragraph holding only an image and maybe an attribute
 // block, or a grid: two or more images apart only by white space, then a
-// `Figure:` caption, straight after the last image or on a line of its own.
+// `Figure:` caption (on the last picture's line too, as formatters that
+// join lines leave it).
 function figureOf(p: Paragraph): Omit<Item, "number"> | null {
   const text = p.lines.map((l) => l.text).join("\n");
   const first = p.lines[0];
@@ -209,14 +210,12 @@ function figureOf(p: Paragraph): Omit<Item, "number"> | null {
   }
   const pictures: Picture[] = [];
   let pos = 0;
-  let gap = "";
   for (let m; (imageAt.lastIndex = pos), (m = imageAt.exec(hidden));) {
     pictures.push({ src: imageSrc(m, text), alt: unescapeAlt(group(m, text, 1)!) });
-    gap = imageGap.exec(text.slice(imageAt.lastIndex))![0];
-    pos = imageAt.lastIndex + gap.length;
+    pos = imageAt.lastIndex + imageGap.exec(text.slice(imageAt.lastIndex))![0].length;
   }
   const rest = text.slice(pos);
-  if (pictures.length < 2 || !figureCaption.test(rest) || (gap && !gap.includes("\n"))) {
+  if (pictures.length < 2 || !figureCaption.test(rest)) {
     return null;
   }
   let caption = rest.replace(figureCaption, "");

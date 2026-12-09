@@ -11,6 +11,7 @@ import { setMeta } from "@/lib/actions";
 import { type Citation, citationMarkdown } from "@/lib/markdown";
 import { editor, errorText, state, toast } from "@/lib/store";
 import { type Intent, referencesChanged, refs, syncsZotero, zoteroSync } from "./store";
+import { describe } from "./text";
 
 // website is the web page a reference links to, if its URL is one.
 export const website = (r: Reference) => (/^https?:\/\//i.test(r.url) ? r.url : "");
@@ -118,4 +119,37 @@ export async function updateSources() {
   );
   const audit = await auditSources(zoteroSync.value);
   if (audit) openCitations({ audit });
+}
+
+// cleanUpSources lists the references the document doesn't cite, to delete
+// them from its .bib file.
+export async function cleanUpSources() {
+  let list;
+  try {
+    list = await Service.UnusedReferences(state.content);
+  } catch (e) {
+    toast(`Unused sources: ${errorText(e)}`, "error");
+    return;
+  }
+  if (!list.length) {
+    toast("The document cites every source in its references.", "success");
+    return;
+  }
+  state.dialog = {
+    kind: "cleanup",
+    title: "Unused sources",
+    lead: `The document doesn't cite these sources. Deleting them takes them out of its references (its .bib file)${syncsZotero.value ? "; Zotero keeps its copies" : ""}.`,
+    confirm: "Delete",
+    items: list.map((r) => ({ id: r.key, label: `@${r.key}`, detail: describe(r) })),
+    remove: async (keys) => {
+      try {
+        await Service.DeleteReferences(keys);
+      } catch (e) {
+        toast(`Unused sources: ${errorText(e)}`, "error");
+        return;
+      }
+      await referencesChanged();
+      toast(`Deleted ${keys.length} ${keys.length === 1 ? "source" : "sources"}.`, "success");
+    },
+  };
 }

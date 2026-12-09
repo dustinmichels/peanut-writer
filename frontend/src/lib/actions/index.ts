@@ -22,6 +22,7 @@ export {
   showPackageContents,
   syncFiles,
 } from "./export";
+export { cleanUpPictures } from "./cleanup";
 export { menu } from "./menu";
 export {
   addPictureFiles,
@@ -32,6 +33,7 @@ export {
   deleteBlock,
   insertImageFiles,
   insertImages,
+  renamePictures,
   replacePicture,
 } from "./pictures";
 export { docsUrl, repoUrl } from "./run";

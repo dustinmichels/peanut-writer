@@ -120,3 +120,34 @@ func TestFillProperties(t *testing.T) {
 		}
 	}
 }
+
+// Renaming pictures checks them all first: one that would overwrite a file
+// leaves every file as it was. The extension stays, and a reference keeps its folder.
+func TestRenameImages(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "images"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"a.png", "b.png", "c.jpg"} {
+		if err := os.WriteFile(filepath.Join(dir, "images", n), []byte(n), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &DocService{dir: dir}
+	if _, err := s.RenameImages(map[string]string{"images/c.jpg": "x", "images/a.png": "b"}); err == nil {
+		t.Fatal("renamed a.png over b.png")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "images", "c.jpg")); err != nil {
+		t.Fatal("c.jpg renamed though another rename failed")
+	}
+	got, err := s.RenameImages(map[string]string{"images/a.png": "cat", "images/c.jpg": "dog.jpg"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["images/a.png"] != "images/cat.png" || got["images/c.jpg"] != "images/dog.jpg" {
+		t.Errorf("RenameImages = %v", got)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "images", "cat.png")); string(b) != "a.png" {
+		t.Errorf("cat.png = %q", b)
+	}
+}

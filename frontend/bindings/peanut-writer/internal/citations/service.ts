@@ -63,6 +63,14 @@ export function DeleteReference(key: string): $CancellablePromise<void> {
 }
 
 /**
+ * DeleteReferences takes the references of keys out of the open document's
+ * references.
+ */
+export function DeleteReferences(keys: string[] | null): $CancellablePromise<void> {
+    return $Call.ByID(2063051875, keys);
+}
+
+/**
  * Import adds the references of text at the indexes pick (as PreviewImport
  * lists them) to the open document's references.
  */
@@ -130,6 +138,14 @@ export function SaveReference(old: string, r: refs$0.Reference): $CancellablePro
  */
 export function SearchSources(query: string, $in: zotero$0.Collection | null): $CancellablePromise<zotero$0.Source[] | null> {
     return $Call.ByID(201919164, query, $in);
+}
+
+/**
+ * UnusedReferences are the open document's references content doesn't
+ * cite, in order.
+ */
+export function UnusedReferences(content: string): $CancellablePromise<refs$0.Reference[] | null> {
+    return $Call.ByID(1521479694, content);
 }
 
 /**

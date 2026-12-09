@@ -240,6 +240,34 @@ func (s *Service) DeleteReference(key string) error {
 	return write(p, refs.Delete(b, key))
 }
 
+// UnusedReferences are the open document's references content doesn't
+// cite, in order.
+func (s *Service) UnusedReferences(content string) ([]refs.Reference, error) {
+	b, _, err := s.read()
+	if err != nil {
+		return nil, err
+	}
+	cited := citedKeys(content)
+	return slices.DeleteFunc(refs.List(b), func(r refs.Reference) bool {
+		_, ok := slices.BinarySearch(cited, r.Key)
+		return ok
+	}), nil
+}
+
+// DeleteReferences takes the references of keys out of the open document's
+// references.
+func (s *Service) DeleteReferences(keys []string) error {
+	b, p, err := s.read()
+	if err != nil {
+		return err
+	}
+	keep := bib.Keys(b)
+	for _, k := range keys {
+		delete(keep, k)
+	}
+	return write(p, bib.Merge(b, nil, keep))
+}
+
 // Lookup fetches the details of the source a DOI or ISBN names, as a new
 // reference to review before saving. It needs the internet.
 func (s *Service) Lookup(id string) (refs.Reference, error) {

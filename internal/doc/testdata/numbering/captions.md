@@ -25,10 +25,10 @@ over two lines {#fig:grid2 width=80% align=left}
 
 ![](a.png)![](b.png)Figure: Straight after the last picture {#fig:tight}
 
-![](a.png) ![](b.png) Figure: after a space, this is a paragraph
+![](a.png) ![](b.png) Figure: After a space, as joined lines leave it {#fig:joined columns=2}
 
 ![](a.png)
-![](b.png) Figure: and so is this
+![](b.png) Figure: and on the last picture's line
 
 ![](a.png)
 ![](b.png)

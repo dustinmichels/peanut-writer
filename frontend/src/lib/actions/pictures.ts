@@ -1,11 +1,13 @@
 // pictures.ts adds, replaces and removes figures.
 
+import type { ChangeSpec } from "@codemirror/state";
 import { DocService } from "@bindings/peanut-writer";
 import { insertBlock, itemsField } from "@/lib/editor";
 import {
   type FigureSpec,
   figureCaret,
   figureMarkdown,
+  figureSpec,
   type Item,
   uniqueLabel,
 } from "@/lib/markdown";
@@ -105,16 +107,51 @@ export async function addPictureFiles(paths: string[]): Promise<string[]> {
   return srcs;
 }
 
+// renamePictures renames picture files (new file names by src); the new srcs
+// by old, or undefined if they couldn't be renamed.
+export async function renamePictures(
+  names: Map<string, string>,
+): Promise<Map<string, string> | undefined> {
+  if (!names.size) return new Map();
+  const refs = await run("Rename picture", () =>
+    DocService.RenameImages(Object.fromEntries(names)),
+  );
+  return refs ? new Map(Object.entries(refs) as [string, string][]) : undefined;
+}
+
 // applyFigure writes f in place of item's figure; with caret (an offset into
-// f's caption), the cursor goes there, for a footnote or citation.
-export function applyFigure(item: Item, f: FigureSpec, caret?: number) {
+// f's caption), the cursor goes there, for a footnote or citation. Other
+// figures showing a picture in renamed (new srcs by old) follow it.
+export function applyFigure(
+  item: Item,
+  f: FigureSpec,
+  caret?: number,
+  renamed = new Map<string, string>(),
+) {
   const v = view();
   const items = v.state.field(itemsField);
   const label = refLabel("fig", f.label) || uniqueLabel("fig", f.caption, items, item.label);
   const spec = { ...f, label };
+  const changes: ChangeSpec[] = [{ from: item.from, to: item.to, insert: figureMarkdown(spec) }];
+  for (const it of items) {
+    if (it.kind !== "figure" || it.from === item.from) continue;
+    if (!it.pictures?.some((p) => renamed.has(p.src))) continue;
+    const pictures = it.pictures.map((p) => ({ ...p, src: renamed.get(p.src) ?? p.src }));
+    changes.push({
+      from: it.from,
+      to: it.to,
+      // Inside a list or quote, new lines carry its markers.
+      insert: figureMarkdown({ ...figureSpec(it), pictures }).replaceAll(
+        "\n",
+        "\n" + (it.prefix ?? ""),
+      ),
+    });
+  }
+  const set = v.state.changes(changes);
+  const start = set.mapPos(item.from, -1);
   v.dispatch({
-    changes: { from: item.from, to: item.to, insert: figureMarkdown(spec) },
-    selection: caret === undefined ? undefined : { anchor: item.from + figureCaret(spec, caret) },
+    changes: set,
+    selection: caret === undefined ? undefined : { anchor: start + figureCaret(spec, caret) },
     userEvent: "input",
   });
   v.focus();

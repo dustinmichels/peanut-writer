@@ -26,9 +26,14 @@ untitled document is saved.
 
 ## Backups
 
-The document's text is copied into a timestamped folder in `backups/` when it's opened, every 10 minutes, and when it's
-closed or replaced, each time only if it changed. The newest 10 are kept. Pictures aren't copied; the backups use the
-document's own `images/`.
+The document is copied into a timestamped folder in `backups/` when it's opened, every 10 minutes, and when it's closed
+or replaced, each time only if its text or references changed. A backup holds the text, the references (`Name.bib`)
+and the pictures the text shows, in its own `images/`, so it still works after a picture is deleted. Opening one puts
+back its references and any of its pictures that are gone. The newest 4 are kept, plus the last one of each of the 3
+days before.
+
+Backups take little space: a picture that hasn't changed since the last backup is the same file on disk (a hard link),
+and on a Mac's own disk (APFS) a new copy is a clone that takes no space until one of them changes.
 
 ## Versions
 
@@ -50,6 +55,16 @@ files. The ribbon's **Versions** tab lists the 5 newest versions and the 5 newes
 
 Opening a version replaces the document's text, customized template and settings; opening a backup replaces only the
 text. Both ask first, and the text they replace goes into backups.
+
+## Cleaning up
+
+The ribbon's **Cleanup** tab finds what the document no longer uses, and lists it to pick from before anything goes:
+
+- **Unused Pictures**: files in `images/` that neither the document (as it is in the editor, saved or not) nor any
+  other document or version in its folder shows. Backups don't count, since a recent one nearly always still shows a
+  picture you just took out. They're moved to the Trash, so you can put them back.
+- **Unused Sources**: references in `Name.bib` the document doesn't cite. They're deleted from `Name.bib`; Zotero keeps
+  its own copies.
 
 ## Export
 

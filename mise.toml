@@ -27,6 +27,23 @@ run = "wails3 build"
 description = "Package a production build (.app on macOS, with Typst inside)"
 run = "wails3 package"
 
+[tasks."install:testing"]
+description = "Package this checkout and install it as /Applications/Peanut Testing.app, which runs beside an installed Peanut Writer (shares its settings and templates)"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+wails3 task package EXTRA_TAGS=testing
+app="/Applications/Peanut Testing.app"
+rm -rf "$app"
+cp -R bin/peanut-writer.app "$app"
+plist="$app/Contents/Info.plist"
+plutil -replace CFBundleIdentifier -string com.dustinmichels.peanutwriter.testing "$plist"
+plutil -replace CFBundleName -string "Peanut Testing" "$plist"
+codesign --force --deep --sign - "$app"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
+echo "installed $app"
+'''
+
 [tasks.cleanup]
 description = "Delete build output (bin/, frontend/dist, .task, .wails) and forget stale app bundles in Launch Services. Afterwards `go build .` fails (main.go embeds frontend/dist) until the next `mise run build` or `dev`"
 run = '''

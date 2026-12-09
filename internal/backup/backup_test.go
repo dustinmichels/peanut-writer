@@ -14,18 +14,18 @@ func TestWriteKeepsNewestPerDocument(t *testing.T) {
 	draft := filepath.Join(dir, "notes-draft.md")
 	start := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
 
-	if err := Write(draft, "draft", start); err != nil {
+	if err := Write(draft, Snapshot{Text: "draft"}, start); err != nil {
 		t.Fatal(err)
 	}
-	for i := range Keep + 2 {
-		if err := Write(notes, "v", start.Add(time.Duration(i)*time.Minute)); err != nil {
+	for i := range Recent + 2 {
+		if err := Write(notes, Snapshot{Text: "v"}, start.Add(time.Duration(i)*time.Minute)); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	got := list(notes)
-	if len(got) != Keep || got[0].name != "2026-11-10T09-02-00+0000" {
-		t.Fatalf("notes backups = %v, want the newest %d from 09-02", got, Keep)
+	if len(got) != Recent || got[0].name != "2026-11-10T09-02-00+0000" {
+		t.Fatalf("notes backups = %v, want the newest %d from 09-02", got, Recent)
 	}
 	if _, err := os.Stat(filepath.Join(stampDir(notes, "2026-11-10T09-01-00+0000"), "notes.md")); !os.IsNotExist(err) {
 		t.Errorf("pruned backup still there: %v", err)
@@ -56,10 +56,10 @@ func TestListOrdersByInstant(t *testing.T) {
 	}
 	edt := time.Date(2026, 11, 1, 5, 30, 0, 0, time.UTC).In(ny) // 1:30 EDT
 	est := time.Date(2026, 11, 1, 6, 10, 0, 0, time.UTC).In(ny) // 1:10 EST, 40 minutes on
-	if err := Write(notes, "first", edt); err != nil {
+	if err := Write(notes, Snapshot{Text: "first"}, edt); err != nil {
 		t.Fatal(err)
 	}
-	if err := Write(notes, "second", est); err != nil {
+	if err := Write(notes, Snapshot{Text: "second"}, est); err != nil {
 		t.Fatal(err)
 	}
 	var got []string
@@ -73,7 +73,7 @@ func TestListOrdersByInstant(t *testing.T) {
 	if !slices.Equal(got, []string{"second", "first", "legacy"}) {
 		t.Errorf("backups = %q, want newest first", got)
 	}
-	if Changed(notes, "second") {
+	if Changed(notes, Snapshot{Text: "second"}) {
 		t.Error("Changed compared against an older backup than the newest")
 	}
 }
@@ -82,7 +82,7 @@ func TestWriteKeepsBackupsOfTheSameSecond(t *testing.T) {
 	notes := filepath.Join(t.TempDir(), "notes.md")
 	at := time.Date(2026, 11, 10, 9, 0, 0, 0, time.Local)
 	for i, content := range []string{"first", "second"} {
-		if err := Write(notes, content, at.Add(time.Duration(i)*100*time.Millisecond)); err != nil {
+		if err := Write(notes, Snapshot{Text: content}, at.Add(time.Duration(i)*100*time.Millisecond)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -105,16 +105,16 @@ func TestWriteKeepsBackupsOfTheSameSecond(t *testing.T) {
 func TestWriteKeepsBackupAfterClockGoesBack(t *testing.T) {
 	notes := filepath.Join(t.TempDir(), "notes.md")
 	now := time.Date(2026, 11, 10, 9, 0, 0, 0, time.Local)
-	for i := range Keep {
-		if err := Write(notes, "from the future", now.AddDate(100, 0, i)); err != nil {
+	for i := range Recent + Days {
+		if err := Write(notes, Snapshot{Text: "from the future"}, now.AddDate(100, 0, i)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := Write(notes, "now", now); err != nil {
+	if err := Write(notes, Snapshot{Text: "now"}, now); err != nil {
 		t.Fatal(err)
 	}
 	bs := List(notes)
-	if len(bs) != Keep || Changed(notes, "now") {
+	if len(bs) != Recent+Days || Changed(notes, Snapshot{Text: "now"}) {
 		t.Errorf("the newest of %d backups isn't the one just made", len(bs))
 	}
 	if saved := time.UnixMilli(bs[0].Saved); saved.After(time.Now()) {
@@ -139,7 +139,7 @@ func TestListKeepsDocumentsOfOneNameApart(t *testing.T) {
 	if err := os.WriteFile(txt, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := Write(txt, "txt", at.Add(time.Minute)); err != nil {
+	if err := Write(txt, Snapshot{Text: "txt"}, at.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	texts := func(p string) []string {
@@ -159,7 +159,7 @@ func TestListKeepsDocumentsOfOneNameApart(t *testing.T) {
 	if err := os.WriteFile(md, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := Write(md, "md", at.Add(time.Minute)); err != nil {
+	if err := Write(md, Snapshot{Text: "md"}, at.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if got := texts(txt); !slices.Equal(got, []string{"txt"}) {
@@ -167,5 +167,75 @@ func TestListKeepsDocumentsOfOneNameApart(t *testing.T) {
 	}
 	if got := texts(md); !slices.Equal(got, []string{"md", "old txt"}) {
 		t.Errorf("notes.md backups = %q, want its own and the old one", got)
+	}
+}
+
+// A backup keeps its own references and pictures: restoring it puts back a
+// picture deleted since, never over one that's there. An unchanged picture
+// costs nothing again: it's the previous backup's file.
+func TestBackupKeepsReferencesAndPictures(t *testing.T) {
+	dir := t.TempDir()
+	notes := filepath.Join(dir, "notes.md")
+	pic := filepath.Join(dir, "images", "a.png")
+	if err := os.MkdirAll(filepath.Dir(pic), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pic, []byte("picture"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 11, 10, 9, 0, 0, 0, time.Local)
+	snap := Snapshot{Text: "![](images/a.png)", Bib: []byte("@book{a,}"), Pictures: []string{pic}}
+	if err := Write(notes, snap, at); err != nil {
+		t.Fatal(err)
+	}
+	if Changed(notes, snap) || !Changed(notes, Snapshot{Text: snap.Text}) {
+		t.Error("Changed doesn't compare references")
+	}
+	snap.Text += "\nmore"
+	if err := Write(notes, snap, at.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	bs := List(notes)
+	first, err := os.Stat(filepath.Join(filepath.Dir(bs[1].Path), "images", "a.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := os.Stat(filepath.Join(filepath.Dir(bs[0].Path), "images", "a.png"))
+	if err != nil || !os.SameFile(first, second) {
+		t.Errorf("unchanged picture copied again: %v", err)
+	}
+
+	if err := os.Remove(pic); err != nil {
+		t.Fatal(err)
+	}
+	text, bib, err := Restore(notes, bs[1].Path)
+	if err != nil || string(text) != "![](images/a.png)" || string(bib) != "@book{a,}" {
+		t.Fatalf("Restore = %q, %q, %v", text, bib, err)
+	}
+	if b, err := os.ReadFile(pic); err != nil || string(b) != "picture" {
+		t.Errorf("picture not put back: %q, %v", b, err)
+	}
+}
+
+// Before the newest Recent, only the last backup of each of Days earlier
+// days is kept.
+func TestWriteKeepsOnePerEarlierDay(t *testing.T) {
+	notes := filepath.Join(t.TempDir(), "notes.md")
+	start := time.Date(2026, 11, 1, 9, 0, 0, 0, time.Local)
+	for day := range Days + 2 {
+		for i := range 3 {
+			at := start.AddDate(0, 0, day).Add(time.Duration(i) * time.Hour)
+			if err := Write(notes, Snapshot{Text: at.String()}, at); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	var got []string
+	for _, s := range list(notes) {
+		got = append(got, s.at.Local().Format("02 15"))
+	}
+	want := []string{"01 11", "02 11", "03 11", "04 11", "05 09", "05 10", "05 11"}
+	if !slices.Equal(got, want) {
+		t.Errorf("kept %v, want %v", got, want)
 	}
 }

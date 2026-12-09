@@ -36,7 +36,17 @@ export type Dialog =
   | { kind: "templates" }
   | { kind: "designs" } // every template, with the document in the one picked
   | { kind: "saveTemplate" }
-  | { kind: "commands" };
+  | { kind: "commands" }
+  | ({ kind: "cleanup" } & Cleanup);
+
+// Cleanup lists files or references nothing uses, to pick which go.
+export type Cleanup = {
+  title: string;
+  lead: string;
+  confirm: string; // the button that removes the picked ones
+  items: { id: string; label: string; detail?: string; thumb?: string }[];
+  remove: (ids: string[]) => Promise<unknown>;
+};
 
 export const state = reactive({
   path: "",

@@ -2,6 +2,7 @@
 // The ribbon: its tabs, on the wooden ledge Peanut walks along, and the panel
 // of the open tab, which a second click on the tab collapses.
 import { defineAsyncComponent, ref } from "vue";
+import RibbonCleanup from "./RibbonCleanup.vue";
 import RibbonDesign from "./RibbonDesign.vue";
 import RibbonFile from "./RibbonFile.vue";
 import RibbonHome from "./RibbonHome.vue";
@@ -21,6 +22,7 @@ const tabs = [
   { id: "notes", label: "Citations & Footnotes" },
   { id: "design", label: "Design" },
   { id: "versions", label: "Versions" },
+  { id: "cleanup", label: "Cleanup" },
   { id: "view", label: "View" },
 ] as const;
 type Tab = (typeof tabs)[number]["id"];
@@ -64,6 +66,7 @@ const PeanutBuddy = defineAsyncComponent(() => import("@/peanut/PeanutBuddy.vue"
       <RibbonNotes v-if="tab === 'notes'" />
       <RibbonDesign v-if="tab === 'design'" />
       <RibbonVersions v-if="tab === 'versions'" />
+      <RibbonCleanup v-if="tab === 'cleanup'" />
       <RibbonView v-if="tab === 'view'" />
     </div>
   </nav>

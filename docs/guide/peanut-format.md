@@ -8,7 +8,7 @@ Quarterly Update.peanut/
 ├── Quarterly Update.template.json   the style, if you customized it
 ├── Quarterly Update.settings.json   its settings, if any
 ├── images/                          its pictures
-├── backups/                         automatic backups of the text
+├── backups/                         automatic backups (text, references, pictures)
 └── versions/                        named versions you saved
 ```
 

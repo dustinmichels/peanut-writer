@@ -154,6 +154,19 @@ func TestFootnoteMarkedInsideItself(t *testing.T) {
 	}
 }
 
+// Bare links are links, in the body and in notes, as `<url>` ones are.
+func TestBareLinks(t *testing.T) {
+	d := Parse("See https://a.org and <https://b.org>.[^1]\n\n[^1]: At https://c.org/x?y=1.\n", "")
+	in := d.Blocks[0].Inlines
+	if in[1].Type != InlineLink || in[1].URL != "https://a.org" || in[3].Type != InlineLink || in[3].URL != "https://b.org" {
+		t.Errorf("body = %+v", in)
+	}
+	note := in[len(in)-1].Blocks[0].Inlines
+	if len(note) != 3 || note[1].Type != InlineLink || note[1].URL != "https://c.org/x?y=1" || note[2].Text != "." {
+		t.Errorf("note = %+v", note)
+	}
+}
+
 // Link and picture targets are read with their escapes and entities undone,
 // as goldmark's own HTML has them.
 func TestDestinationsUnescaped(t *testing.T) {

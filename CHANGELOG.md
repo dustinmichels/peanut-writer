@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-09
+
+- New built-in template **Peanut Lite**: Peanut's look without the peanut icons.
+- The figure dialog can **rename a picture's file**; other figures showing the same file follow.
+- New **Cleanup** ribbon tab: moves pictures nothing uses to the Trash, and deletes references the document doesn't cite.
+- **Backups keep their own references and pictures**, so deleting a picture no longer breaks them, and opening one
+  restores both. Fewer are kept (the newest 4, plus the last of each of the 3 days before), and unchanged pictures
+  cost no extra space.
+- A bare web address or email anywhere in the text becomes a clickable link in the PDF, Word file and web page.
+
 ## 2026-12-02
 
 - Editing the open document's Markdown in another app shows up in the editor within a second. If you also have

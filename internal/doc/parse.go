@@ -29,6 +29,7 @@ var markdown = goldmark.New(goldmark.WithExtensions(
 	extension.Table,
 	extension.Strikethrough,
 	extension.Footnote,
+	extension.Linkify, // bare links
 	extension.NewTypographer(extension.WithTypographicSubstitutions(map[extension.TypographicPunctuation]string{
 		extension.LeftSingleQuote:  "‘",
 		extension.RightSingleQuote: "’",
@@ -490,6 +491,8 @@ func (p *parser) figure(n ast.Node) (Block, bool) {
 
 // grid reads a paragraph of two or more images ending in a `Figure:`
 // caption (and an optional attribute block): pictures sharing one caption.
+// The caption may follow the last picture on its line, as formatters that
+// join lines leave it.
 func (p *parser) grid(n ast.Node) (Block, bool) {
 	var imgs []*ast.Image
 	c := n.FirstChild()
@@ -508,6 +511,9 @@ func (p *parser) grid(n ast.Node) (Block, bool) {
 		caption = p.inline(caption, c)
 	}
 	caption = splitRefs(splitCites(mergeText(caption)))
+	if len(caption) > 0 && caption[0].Type == InlineText {
+		caption[0].Text = strings.TrimLeft(caption[0].Text, " \t")
+	}
 	if len(caption) == 0 || caption[0].Type != InlineText || !figureCaptionRe.MatchString(caption[0].Text) {
 		return Block{}, false
 	}

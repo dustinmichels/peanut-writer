@@ -9,6 +9,7 @@ mise install       # go, bun, wails3, typst, oxfmt
 mise run dev       # the app with hot reload
 mise run build     # bin/peanut-writer
 mise run package   # bin/peanut-writer.app, with typst and oxfmt inside
+mise run install:testing # this checkout as /Applications/Peanut Testing.app, beside the release
 mise run release:package # signed, notarized Peanut-Writer.dmg and .zip in bin/release
 mise run release   # tag and publish a release (see Releasing)
 mise run test      # Go tests, and the editor's (bun test)

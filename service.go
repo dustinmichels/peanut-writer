@@ -459,14 +459,24 @@ func copyStarter(dir string) (string, error) {
 // OpenDocument asks for a document (a package, or a Markdown file) and opens
 // it.
 func (s *DocService) OpenDocument() (DocInfo, error) {
-	p, err := s.app.Dialog.OpenFile().
+	d := s.app.Dialog.OpenFile().
 		SetTitle("Open").
-		AddFilter("Documents", "*"+packageExt+";*.md;*.markdown;*.txt").
 		CanChooseFiles(true).
-		AttachToWindow(s.window).
-		PromptForSingleSelection()
+		AttachToWindow(s.window)
+	// On macOS Wails turns "*.peanut" into a plain-data file type, which a
+	// package isn't, so the filter greys out every .peanut; the extension is
+	// checked after the pick instead.
+	if runtime.GOOS != "darwin" {
+		d.AddFilter("Documents", "*"+packageExt+";*.md;*.markdown;*.txt")
+	}
+	p, err := d.PromptForSingleSelection()
 	if err != nil || p == "" {
 		return DocInfo{Canceled: true}, err
+	}
+	switch strings.ToLower(filepath.Ext(filepath.Clean(p))) {
+	case packageExt, ".md", ".markdown", ".txt":
+	default:
+		return DocInfo{}, fmt.Errorf("%s isn't a Peanut Writer, Markdown or text document", filepath.Base(p))
 	}
 	return s.OpenPath(p)
 }
@@ -706,8 +716,9 @@ func (s *DocService) backupLater(p string) {
 	s.backups.Go(func() { s.backupFailed(s.backup(p)) })
 }
 
-// backup copies the saved file at p into a timestamped backups folder beside
-// it, unless it hasn't changed since its last backup.
+// backup copies the saved file at p, its references and the pictures it
+// shows into a timestamped backups folder beside it, unless its text and
+// references haven't changed since its last backup.
 func (s *DocService) backup(p string) error {
 	if p == "" {
 		return nil
@@ -718,11 +729,19 @@ func (s *DocService) backup(p string) error {
 	if err != nil {
 		return err
 	}
-	content := string(b)
-	if !backup.Changed(p, content) {
+	snap := backup.Snapshot{Text: string(b)}
+	if snap.Bib, err = os.ReadFile(bibPath(p, "")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if !backup.Changed(p, snap) {
 		return nil
 	}
-	if err := backup.Write(p, content, time.Now()); err != nil {
+	for _, src := range imageSrcs(snap.Text, filepath.Dir(p)) {
+		if src != "" {
+			snap.Pictures = append(snap.Pictures, src)
+		}
+	}
+	if err := backup.Write(p, snap, time.Now()); err != nil {
 		return err
 	}
 	if s.app != nil {
@@ -793,22 +812,28 @@ func safeFileName(s string) string {
 	return s
 }
 
-// copyImages copies the images content refers to (in from: see
-// doc.ImagePath), in any Markdown form the document reads (inline,
-// reference-style, `<…>` or escaped paths), from one folder to another,
-// keeping any that are already there.
-func copyImages(content, from, to string) error {
-	if from == to {
-		return nil
-	}
+// imageSrcs are the absolute paths of the images content (whose pictures
+// are in dir) shows, in any Markdown form the document reads (inline,
+// reference-style, `<…>` or escaped paths); "" for those it can't find.
+func imageSrcs(content, dir string) []string {
 	var srcs []string
-	doc.Walk(doc.Parse(content, from).Blocks, func(b *doc.Block) {
+	doc.Walk(doc.Parse(content, dir).Blocks, func(b *doc.Block) {
 		srcs = append(srcs, b.Src)
 		for _, p := range b.Pictures {
 			srcs = append(srcs, p.Src)
 		}
 	}, func(x *doc.Inline) { srcs = append(srcs, x.Src) })
-	for _, src := range srcs {
+	return srcs
+}
+
+// copyImages copies the images content refers to (in from: see
+// doc.ImagePath) from one folder to another, keeping any that are already
+// there.
+func copyImages(content, from, to string) error {
+	if from == to {
+		return nil
+	}
+	for _, src := range imageSrcs(content, from) {
 		if src == "" {
 			continue // not an image, or missing before, missing after
 		}
@@ -958,6 +983,127 @@ func (s *DocService) storeImage(name string, b []byte) (string, error) {
 		}
 		return "images/" + file, nil
 	}
+}
+
+// RenameImages renames image files the document refers to (by reference, to
+// a new file name in the same folder, keeping the file's extension) and
+// returns their new references by old. It checks them all before renaming any.
+func (s *DocService) RenameImages(names map[string]string) (map[string]string, error) {
+	s.mu.Lock()
+	dir := s.dir
+	s.mu.Unlock()
+	type move struct{ from, to string }
+	var moves []move
+	refs := map[string]string{}
+	taken := map[string]bool{}
+	for ref, name := range names {
+		p := doc.ImagePath(dir, ref)
+		if p == "" {
+			return nil, fmt.Errorf("can't find %s in the document's folder", ref)
+		}
+		name = strings.TrimSpace(name)
+		if name == "" || strings.ContainsAny(name, `/\:`) || strings.HasPrefix(name, ".") {
+			return nil, fmt.Errorf("%q can't be a file name", name)
+		}
+		if ext := filepath.Ext(p); !strings.EqualFold(filepath.Ext(name), ext) {
+			name += ext
+		}
+		to := filepath.Join(filepath.Dir(p), name)
+		if to == p {
+			continue
+		}
+		// Case-insensitive, as on macOS and Windows: a change of case only is
+		// the same file, and two pictures can't take names differing only so.
+		key := strings.ToLower(to)
+		if taken[key] {
+			return nil, fmt.Errorf("two pictures can't both be named %s", name)
+		}
+		taken[key] = true
+		if _, err := os.Lstat(to); err == nil && !strings.EqualFold(to, p) {
+			return nil, fmt.Errorf("there's already a file named %s", name)
+		}
+		moves = append(moves, move{p, to})
+		refs[ref] = ref[:strings.LastIndex(ref, "/")+1] + name
+	}
+	for _, m := range moves {
+		if err := os.Rename(m.from, m.to); err != nil {
+			return nil, err
+		}
+	}
+	return refs, nil
+}
+
+// UnusedImages are the pictures in the document's images folder that
+// content doesn't show, nor any other document in its folder, nor a named
+// version (it uses the same folder): their paths relative to the document
+// ("images/a.png"). Backups don't count: one made since a picture was
+// removed nearly always shows it, and backups keep their own copies.
+func (s *DocService) UnusedImages(content string) ([]string, error) {
+	s.mu.Lock()
+	dir, cur := s.dir, s.path
+	s.mu.Unlock()
+	images := filepath.Join(dir, "images")
+	entries, err := os.ReadDir(images)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	srcs := imageSrcs(content, dir)
+	var others []string
+	for _, pattern := range []string{"*.md", filepath.Join(versions.Folder, "*", "*.md")} {
+		m, _ := filepath.Glob(filepath.Join(dir, pattern)) // only a bad pattern fails
+		others = append(others, m...)
+	}
+	for _, p := range others {
+		if cur != "" && sameFile(p, cur) {
+			continue // content is what it holds now
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return nil, err
+		}
+		srcs = append(srcs, imageSrcs(string(b), dir)...)
+	}
+	// Compared as files: macOS ignores case in names, and a reference can
+	// go through a symlink.
+	var used []os.FileInfo
+	for _, src := range srcs {
+		if fi, err := os.Stat(src); src != "" && err == nil {
+			used = append(used, fi)
+		}
+	}
+	var unused []string
+	for _, e := range entries {
+		if e.IsDir() || !imageExts[strings.ToLower(filepath.Ext(e.Name()))] {
+			continue
+		}
+		fi, err := os.Stat(filepath.Join(images, e.Name()))
+		if err != nil || slices.ContainsFunc(used, func(u os.FileInfo) bool { return os.SameFile(u, fi) }) {
+			continue
+		}
+		unused = append(unused, "images/"+e.Name())
+	}
+	return unused, nil
+}
+
+// TrashImages moves the pictures of names (as UnusedImages lists them) to
+// the Trash.
+func (s *DocService) TrashImages(names []string) error {
+	s.mu.Lock()
+	dir := s.dir
+	s.mu.Unlock()
+	for _, n := range names {
+		rel := filepath.FromSlash(n)
+		if !filepath.IsLocal(rel) || filepath.Dir(rel) != "images" {
+			return fmt.Errorf("%s isn't in the images folder", n)
+		}
+		if err := trash(filepath.Join(dir, rel)); err != nil {
+			return fmt.Errorf("moving %s to the Trash: %w", n, err)
+		}
+	}
+	return nil
 }
 
 // ImageURL returns an image the document refers to as a data URL, for the
@@ -1297,8 +1443,9 @@ func (s *DocService) LoadVersion(name string) (DocInfo, error) {
 	return DocInfo{Path: p, Name: docName(p), Content: withoutBOM(content)}, nil
 }
 
-// LoadBackup asks, then replaces the saved document's text with that of its
-// backup at path (a Backup's Path), after backing the document up.
+// LoadBackup asks, then replaces the saved document's text and references
+// with those of its backup at path (a Backup's Path), after backing the
+// document up, and puts back the pictures it shows that are gone.
 func (s *DocService) LoadBackup(path string) (DocInfo, error) {
 	p := s.openPath()
 	if p == "" {
@@ -1315,11 +1462,11 @@ func (s *DocService) LoadBackup(path string) (DocInfo, error) {
 		return DocInfo{}, errors.New("that backup no longer exists")
 	}
 	at := time.UnixMilli(found.Saved).Format("Jan 2, 2006 at 3:04 PM")
-	if !s.confirmOpenVersion(fmt.Sprintf("The backup from %s replaces the document's text. The current text is kept in backups.", at)) {
+	if !s.confirmOpenVersion(fmt.Sprintf("The backup from %s replaces the document's text and references, and puts back pictures it shows that are gone. The current text is kept in backups.", at)) {
 		return DocInfo{Canceled: true}, nil
 	}
 	// Read before backing up: the new backup may prune this one.
-	content, err := os.ReadFile(found.Path)
+	content, bib, err := backup.Restore(p, found.Path)
 	if err != nil {
 		return DocInfo{}, err
 	}
@@ -1328,6 +1475,12 @@ func (s *DocService) LoadBackup(path string) (DocInfo, error) {
 	}
 	if err := atomicfile.Write(p, content, 0o644); err != nil {
 		return DocInfo{}, err
+	}
+	// shortcut: a backup holding no references (made before backups kept them) leaves the document's as they are.
+	if bib != nil {
+		if err := atomicfile.Write(bibPath(p, ""), bib, 0o644); err != nil {
+			return DocInfo{}, err
+		}
 	}
 	s.SetDirty(false)
 	return DocInfo{Path: p, Name: docName(p), Content: withoutBOM(string(content))}, nil
