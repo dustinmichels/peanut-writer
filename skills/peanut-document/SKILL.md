@@ -28,7 +28,8 @@ Name.peanut/
 
 A plain `Name.md` outside a package works too, with `Name.bib` and `images/` beside it. A `peanOUT/` folder beside the
 document holds synced PDF/Word copies; leave it alone. New document: make `Name.peanut/`, write `Name.md`, add
-`images/` and `Name.bib` only if used.
+`images/` and `Name.bib` only if used. In a git repo, `.gitignore` should list `peanOUT/` and `backups/` (generated,
+not source).
 
 ## Front matter
 
