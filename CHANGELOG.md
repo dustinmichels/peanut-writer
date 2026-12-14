@@ -2,6 +2,8 @@
 
 ## 2026-12-14
 
+- **The preview keeps up with typing**: Typst stays running between edits and recompiles only what changed, so a
+  keystroke shows in the preview in about 0.3s, down from 0.6s (and in 0.4s on a 144-page document, down from 1.8s).
 - The preview's pages are served by the app as images instead of being sent with each render, so long documents no
   longer push megabytes through the editor on every edit.
 

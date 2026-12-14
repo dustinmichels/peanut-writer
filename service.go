@@ -791,6 +791,9 @@ func (s *DocService) ServiceShutdown() error {
 	if s.cancel != nil {
 		s.cancel()
 	}
+	if s.typst != nil {
+		s.typst.Close()
+	}
 	return nil
 }
 
@@ -1181,7 +1184,7 @@ func (s *DocService) Render(content string) RenderResult {
 	if err != nil {
 		return RenderResult{Outline: d.Outline(), Error: err.Error(), Template: templates.CustomID}
 	}
-	pages, warnings, err := s.typst.Preview(ctx, d, tpl)
+	pages, warnings, err := s.typst.LivePreview(ctx, d, tpl)
 	if p := templates.Problem(d.Meta.Template); p != "" {
 		warnings = append(warnings, p)
 	}

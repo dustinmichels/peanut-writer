@@ -2,52 +2,83 @@
 
 `- [!] Means someone is currently working on this todo task`
 
-The preview takes 290ms (4 pages) to 800ms (141 pages) per edit. Almost all of that is Typst: a new process for
-each render, every system font scanned again, nothing kept between runs. Parsing takes under 15ms, and the editor
-already redraws only what's on screen. With Typst kept running (`typst watch`), the same edit recompiles in
-10–20ms. Measured 2026-12-13 on a 4–141 page document (`starter/welcome.md` repeated, Classic template).
+## Where it stands (2026-12-14)
 
-## Clear wins
+Measured in the app (server-mode build in WebKit, Playwright): from a keystroke to the preview showing it, on the
+welcome guide (4 pages) and on 40 copies of it (144 pages). "Before" is `ff4608a`, the commit before this work.
 
-- [x] **Send preview pages by URL.** Serve each page at `/preview/<key>.svg` through the Wails asset handler, and
-      return only the keys from `DocService.Render`. This drops the megabytes of escaped JSON sent over IPC and the
-      Blob URLs in `preview.ts`.
-- [ ] **One workspace per document.** Keep the temp folder and rewrite only `doc.json` and changed images, instead of
-      `MkdirTemp` plus copying mitex on every keystroke. Small (6–12ms), but it needs a lock and stale-output cleanup,
-      and the sidecar removes the workspace anyway: skip unless the sidecar stalls.
-- [ ] **Typst sidecar in Rust (`peanut-typstd`)**, built on the `typst`, `typst-svg` and `typst-kit` crates, started
-      once and talked to over stdin/stdout. Shipped in the .app beside `typst` (a universal build via `lipo`).
-  - [ ] Spike first. A long-lived World that compiles a real Peanut document (`peanut.typ`, mitex, template,
-        `doc.json`) and is timed on edits. The win depends on reaching the 10–20ms `typst watch` shows. The mitex
-        plugin and the template must stay cached between edits.
-  - [ ] Hold sources in memory, and read images straight from the document's folder (`workspace` and `linkInto` go
-        away).
-  - [ ] Key pages by frame hash, not SVG hash, so a page that only moved keeps its key. Turn only changed pages into
-        SVG.
-  - [ ] Read marks and links from the frames, replacing `takeMarks`. Scroll sync must work exactly as before.
-  - [ ] Check bad math in memory, replacing `findBadMath` and `failing`, which spawn Typst again for each bad line.
-  - [ ] Move PDF export, template previews and `cite.go` onto the sidecar. Drop the bundled `typst` CLI if nothing
-        else uses it.
-- [ ] **Shorter delay before rendering.** Once renders take about 20ms, cut `scheduleRender`'s 280ms to about 50ms.
-      Only after the sidecar lands.
+| | Before | Now |
+| --- | --- | --- |
+| Keystroke → preview, 4 pages | 560ms | 279ms |
+| Keystroke → preview, 144 pages | 1824ms | 386ms |
+| Render reply, 4 pages | 370 KB | 2.3 KB |
+| Render reply, 144 pages | 474 KB | 103 KB |
+| Memory, 144 pages (app + Typst) | 98 MB | 59 MB + 335 MB `typst watch` |
+| Memory, 4 pages (app + Typst) | 28 MB | 28 MB + 46 MB `typst watch` |
+| First preview after opening | ~1.0s | ~1.0–1.3s |
 
-## Investigate first
+`BenchmarkPreview` (`go test ./internal/render -bench Preview`) times the backend part of an edit:
 
-- [x] **Font path.** Not worth it. Scanning `/System/Library/Fonts`, `/Library/Fonts` and `~/Library/Fonts` finds
-      the same fonts as the system scan, in the same time (~65ms). The earlier speedup came from dropping system
-      fonts altogether, which changes how templates look. The scan's ~65ms per render goes away only with the
-      sidecar.
-- [ ] **Measure what wasn't measured:** app startup, WebKit's time to paint SVG pages, scroll-sync cost, and memory
-      with 140+ pages. The last two ideas below depend on these numbers.
-- [ ] **Glyph dedupe.** Glyph symbols are about 60% of each page's SVG. Sharing one set of definitions needs
-      inline SVG, which costs DOM. Only worth it if the paint measurement says SVG size hurts.
-- [ ] **Render only pages near the viewport.** Turn visible ±2 pages into SVG now and the rest when idle. Only if
-      long documents are still slow after the sidecar.
-- [ ] **PNG pages via `typst-render`.** Only if WebKit's SVG painting turns out to be the bottleneck. The cost is
-      CPU per page, and the text can't be selected.
-- [ ] **typst.ts (Typst as WASM in the webview)** instead of the sidecar. Worth it only if the preview becomes
-      interactive (clicking in it to edit). Downsides: it can't see system fonts, it's 1.5–3× slower than native,
-      and it's a second copy of Typst beside PDF export. Decide before building the sidecar, not after.
+| Document | Cold (`typst compile`) | Live (`typst watch`) |
+| --- | --- | --- |
+| 4 pages | 212ms | 166ms |
+| 36 pages | 359ms | 154ms |
+| 141 pages | 770ms | 214ms |
+
+About 100ms of each live edit is the watch waiting for file events to settle: the floor without Rust.
+
+## Done
+
+- [x] **Send preview pages by URL.** Pages are served at `/preview/<key>.svg`; the render reply carries keys, sizes and
+      marks only (370 KB → 2.3 KB a render on the welcome guide).
+- [x] **One workspace per document.** Part of the live preview: one workspace, rewritten only where it changed.
+- [x] **Keep `typst watch` running** (`internal/render/live.go`, `Typst.LivePreview`). One watch per app, kept
+      across documents, started with the first preview.
+  - [x] Each edit writes `doc.json` and a revision number to `rev.json`. `main.typ` draws the revision as an
+        invisible link that `readPage` takes out again, so the edit's compile is the one whose pages carry its
+        revision. The set of files Typst watches stays the same, because the watch drops events while it changes
+        that set. If no compile comes, `rev.json` is written again every 300ms.
+  - [x] Page count: the watch writes the pages of each compile to a named pipe (`--deps`, JSON). Those are exactly
+        the document's pages, so stale files from a longer version are ignored. Only pages whose file changed are
+        read again.
+  - [x] The cold render is the fallback for a failed compile (bad math, unreadable images, a broken template), a
+        watch that dies or goes quiet for 15s, and platforms without named pipes. PDF export and template previews
+        stay cold.
+  - [x] `TestLivePreviewMatchesCold` checks a sequence of edits against the cold preview: same page keys, marks
+        and warnings, a shorter document, new bad math, a template switch. It runs Typst's watch output through
+        the same diagnostics filter, so a change in its log format fails the test.
+  - [x] Restarted when fonts are installed (font folders' mtimes), stopped on quit. `/bin/sh` wraps it so it also
+        stops if the app crashes.
+- [x] **Shorter delay before rendering:** `scheduleRender` waits 100ms, down from 280ms.
+- [x] **Font path.** Not worth it: scanning only the font folders finds the same fonts in the same ~65ms.
+- [x] **Measured what wasn't measured:**
+  - Startup: the start dialog shows about 0.5s after load, the welcome guide's first preview about 1s after that.
+    Unchanged.
+  - Scroll sync: scrolling the editor through 144 pages gives 17ms frames at p50, 24ms at p95, 43ms at worst. Fine.
+  - Paint: the 144-page preview's images are drawn within the keystroke times above. No sign that SVG painting is
+    the bottleneck.
+  - Memory: see the table. The live watch is the new cost: ~335 MB on a 144-page document, because Typst keeps its
+    layout caches.
+
+## Next
+
+- [ ] **The watch's memory on long documents.** 335 MB resident for 144 pages. Options: stop the watch after a
+      minute idle (the next edit pays a cold start, ~1s), or restart it when the document is closed. Measure on
+      real long documents first.
+- [ ] **Pasting a long document is slow.** Inserting 164 KB into the editor took ~31s in WebKit before any render
+      started, with and without this work. It may be how Playwright inserts text. Check with a real paste, and
+      check opening such a file, which takes a different path.
+
+## Only if still needed
+
+- [ ] **Typst sidecar in Rust (`peanut-typstd`).** Would remove the ~100ms the watch waits for file events, and give
+      access to Typst's in-memory document: page keys by frame hash, marks without SVG parsing, click-in-preview to
+      source (`typst-ide`). Cost: a third language, Typst's unstable library API on every upgrade, a slower release
+      build. At 279ms from keystroke to preview it isn't needed for speed.
+- [ ] **Glyph dedupe.** Glyph symbols are about 60% of each page's SVG. Painting doesn't show up as slow, so skip.
+- [ ] **Render only pages near the viewport.** Long documents are at 386ms; skip unless that grows.
+- [ ] **PNG pages via `typst-render`.** Only if SVG painting turns out to be the bottleneck. It doesn't.
+- [ ] **typst.ts (Typst as WASM in the webview).** Only if the preview becomes interactive.
 
 ## Not doing
 

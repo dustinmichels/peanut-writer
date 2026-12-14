@@ -377,7 +377,7 @@ func TestDeepNestingRenders(t *testing.T) {
 		"styled":      strings.Repeat("*a **b ", 30) + "deep text" + strings.Repeat("** b* a", 30),
 	} {
 		d := doc.Parse(src, "")
-		if data, _, err := docJSON(d, t.TempDir(), unreadable{}); err != nil || !bytes.Contains(data, []byte(`deep text"`)) {
+		if data, _, err := docJSON(d, unreadable{}); err != nil || !bytes.Contains(data, []byte(`deep text"`)) {
 			t.Errorf("%s: deepest text lost (%v)", name, err)
 		}
 		if _, _, err := ty.Preview(context.Background(), d, templates.List()[0]); err != nil {

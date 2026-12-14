@@ -17,6 +17,7 @@ type Page struct {
 	Height float64 `json:"height"`
 	Marks  []Mark  `json:"marks"` // in source order
 	Links  []Link  `json:"links"`
+	rev    int     // the live preview's revision drawn on it (see live.go), or 0
 }
 
 // Link is a spot on a page that goes to a source line when clicked: a
@@ -44,10 +45,12 @@ var (
 	transformFn = regexp.MustCompile(`(\w+)\(([^)]*)\)`)
 )
 
-// Marks are invisible links to `peanut:<line>`, links `peanut-goto:<line>`.
+// Marks are invisible links to `peanut:<line>`, links `peanut-goto:<line>`;
+// the live preview's revision is an invisible link to `peanut:rev<n>`.
 const (
 	markHref = "peanut:"
 	linkHref = "peanut-goto:"
+	revHref  = "peanut:rev"
 )
 
 // readPage reads a page Typst drew for the preview. Its marks and links are
@@ -60,22 +63,23 @@ func readPage(svg string) Page {
 		p.Height, _ = strconv.ParseFloat(m[2], 64)
 	}
 	if strings.Contains(svg, `href="peanut`) {
-		svg, p.Marks, p.Links = takeMarks(svg)
+		svg, p.Marks, p.Links, p.rev = takeMarks(svg)
 	}
 	p.SVG = svg
 	p.Key = strconv.FormatUint(maphash.String(keySeed, svg), 36)
 	return p
 }
 
-// takeMarks returns svg without its marks and links, and where they were:
-// each one's origin mapped through its transform and those of the elements
-// around it. Typst's SVG has no comments, text or CDATA, so its tags are all
-// there is to read.
-func takeMarks(svg string) (string, []Mark, []Link) {
+// takeMarks returns svg without its marks, links and revision, where the
+// marks and links were (each one's origin mapped through its transform and
+// those of the elements around it) and the revision. Typst's SVG has no
+// comments, text or CDATA, so its tags are all there is to read.
+func takeMarks(svg string) (string, []Mark, []Link, int) {
 	var b strings.Builder
 	b.Grow(len(svg))
 	var marks []Mark
 	var links []Link
+	rev := 0
 	var transforms []string // the open elements'
 	kept := 0               // svg[:kept] is in b, or left out
 	for i := 0; i < len(svg); {
@@ -109,12 +113,23 @@ func takeMarks(svg string) (string, []Mark, []Link) {
 				w, _ := strconv.ParseFloat(attr(rect, "width"), 64)
 				h, _ := strconv.ParseFloat(attr(rect, "height"), 64)
 				links = append(links, Link{n, x, y, w, h})
+			} else if r, ok := strings.CutPrefix(href, revHref); ok {
+				rev, _ = strconv.Atoi(r)
 			} else if line, ok := strings.CutPrefix(href, markHref); ok {
 				n, _ := strconv.Atoi(line)
 				marks = append(marks, Mark{n, x, y})
 			}
-			b.WriteString(svg[kept:i])
+			cut := i
 			end += closeAt + len("</a>")
+			// The revision's group goes too, so the page is as the cold
+			// preview draws it.
+			if g := strings.LastIndexByte(svg[:i], '<'); strings.HasPrefix(href, revHref) && g >= kept &&
+				strings.HasPrefix(svg[g:], "<g ") && strings.HasPrefix(svg[end:], "</g>") {
+				cut = g
+				end += len("</g>")
+				transforms = transforms[:len(transforms)-1]
+			}
+			b.WriteString(svg[kept:cut])
 			kept = end
 		case strings.HasSuffix(tag, "/>"), strings.HasPrefix(tag, "<?"), strings.HasPrefix(tag, "<!"):
 		default:
@@ -123,7 +138,7 @@ func takeMarks(svg string) (string, []Mark, []Link) {
 		i = end
 	}
 	b.WriteString(svg[kept:])
-	return b.String(), marks, links
+	return b.String(), marks, links, rev
 }
 
 func ourHref(h string) bool { return strings.HasPrefix(h, markHref) || strings.HasPrefix(h, linkHref) }

@@ -27,8 +27,9 @@ export function clearPreview() {
 }
 
 // scheduleRender renders the preview shortly after typing stops, one render
-// at a time, always ending with the latest text.
-export function scheduleRender(delay = 280) {
+// at a time, always ending with the latest text. An edit compiles in about
+// 130ms (DocService.Render keeps Typst running), so the wait can be short.
+export function scheduleRender(delay = 100) {
   clearTimeout(renderTimer);
   renderTimer = setTimeout(renderNow, delay);
 }

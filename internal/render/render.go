@@ -41,14 +41,18 @@ var mitex embed.FS
 
 const timeout = 60 * time.Second
 
-// main.typ: the template's show rule over the rendered body, with overlong
-// words (in the body or the template's title and header) broken, a custom
-// template's bullets, line spacing and heading numbers, and the body's
-// paragraphs as front matter asks.
-const mainTyp = `#import "peanut.typ": overlong, paragraphs, render
+// mainTyp is main.typ, reading the document from docFile: the template's show
+// rule over the rendered body, with overlong words (in the body or the
+// template's title and header) broken, a custom template's bullets, line
+// spacing and heading numbers, and the body's paragraphs as front matter
+// asks.
+func mainTyp(docFile string) string {
+	return "#let doc = json(" + typstString(docFile) + ")\n" + mainBody
+}
+
+const mainBody = `#import "peanut.typ": overlong, paragraphs, render
 #import "style.typ": custom-look
 #import "template.typ": template
-#let doc = json("doc.json")
 #show: overlong
 #show: template.with(doc.meta)
 #show: custom-look
@@ -67,6 +71,9 @@ type Typst struct {
 
 	mu      sync.Mutex
 	badMath map[string]string // LaTeX mitex can't read, and why: drawn as its source from the first run
+
+	liveMu sync.Mutex
+	live   *live // see LivePreview
 }
 
 // knownBad is the math of ms already found unreadable.
@@ -473,58 +480,83 @@ func (t *Typst) Fonts(ctx context.Context) ([]string, error) {
 	return fonts, nil
 }
 
-// workspace writes main.typ, the renderer, the template, its style (a custom
-// template's changes, read by style.typ), doc.json, mitex and the document's
-// images (in img/, which doc.json refers to them in) to a new temporary
-// folder, and returns it with the images' paths' names there. What's in bad
-// is shown as math's source and missing pictures.
-func (t *Typst) workspace(d *doc.Document, tpl templates.Template, bad unreadable) (string, map[string]string, error) {
+// inputs is what a workspace holds for d with tpl, by name, but main.typ,
+// mitex and the images: the renderer, the template, its style (a custom
+// template's changes, read by style.typ), doc.json and refs.bib. The names
+// in the workspace of the document's images' paths (see docJSON) come too.
+// What's in bad is shown as math's source and missing pictures.
+func inputs(d *doc.Document, tpl templates.Template, bad unreadable) (map[string][]byte, map[string]string, error) {
 	src, err := tpl.Source()
 	if err != nil {
-		return "", nil, fmt.Errorf("template %s: %w", tpl.Name, err)
+		return nil, nil, fmt.Errorf("template %s: %w", tpl.Name, err)
 	}
 	style, err := json.Marshal(tpl.TypstStyle())
 	if err != nil {
-		return "", nil, err
+		return nil, nil, err
 	}
-	dir, err := os.MkdirTemp("", "peanut-render-*")
+	data, images, err := docJSON(d, bad)
 	if err != nil {
-		return "", nil, err
-	}
-	data, images, err := docJSON(d, dir, bad)
-	if err != nil {
-		os.RemoveAll(dir)
-		return "", nil, err
+		return nil, nil, err
 	}
 	files := map[string][]byte{
-		"main.typ": []byte(mainTyp), "peanut.typ": renderer, "template.typ": src,
+		"peanut.typ": renderer, "template.typ": src,
 		"style.typ": styleTyp, "style.json": style, "doc.json": data,
 	}
 	if d.Bibliography != "" {
 		if files["refs.bib"], err = os.ReadFile(d.Bibliography); err != nil {
-			os.RemoveAll(dir)
-			return "", nil, err
+			return nil, nil, err
 		}
+	}
+	return files, images, nil
+}
+
+// workspace writes main.typ, inputs, mitex and the document's images to a
+// new temporary folder, and returns it with the images' paths' names there.
+func (t *Typst) workspace(d *doc.Document, tpl templates.Template, bad unreadable) (string, map[string]string, error) {
+	files, images, err := inputs(d, tpl, bad)
+	if err != nil {
+		return "", nil, err
+	}
+	files["main.typ"] = []byte(mainTyp("doc.json"))
+	dir, err := os.MkdirTemp("", "peanut-render-*")
+	if err != nil {
+		return "", nil, err
 	}
 	for name, b := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), b, 0o600); err != nil {
-			os.RemoveAll(dir)
-			return "", nil, err
+		if err = os.WriteFile(filepath.Join(dir, name), b, 0o600); err != nil {
+			break
 		}
 	}
-	if err := writeMitex(dir); err != nil {
+	if err == nil {
+		err = writeMitex(dir)
+	}
+	for src, name := range images {
+		if err != nil {
+			break
+		}
+		err = placeImage(dir, src, name)
+	}
+	if err != nil {
 		os.RemoveAll(dir)
 		return "", nil, err
 	}
 	return dir, images, nil
 }
 
-// docJSON is d as doc.json in the workspace dir: only the properties the
-// document shows, the math in bad marked so, and its images put in dir/img
-// (but those in bad, shown missing) and referred to there, as Typst reads
-// nothing outside the workspace. The images' paths' names there are
-// returned too.
-func docJSON(d *doc.Document, dir string, bad unreadable) ([]byte, map[string]string, error) {
+// placeImage puts the image at src in the workspace dir as name (see docJSON).
+func placeImage(dir, src, name string) error {
+	dst := filepath.Join(dir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+		return err
+	}
+	return linkInto(src, dst)
+}
+
+// docJSON is d as doc.json: only the properties the document shows, the math
+// in bad marked so, and its images referred to by their names in the
+// workspace, /img/<n>.<ext> (but those in bad, shown missing), as Typst reads
+// nothing outside it. The images' paths' names there are returned too.
+func docJSON(d *doc.Document, bad unreadable) ([]byte, map[string]string, error) {
 	// A deep copy, so d keeps its own paths (Word reads them).
 	b, err := json.Marshal(d)
 	if err != nil {
@@ -541,12 +573,11 @@ func docJSON(d *doc.Document, dir string, bad unreadable) ([]byte, map[string]st
 		skip[m.what] = true
 	}
 	placed := map[string]string{}
-	var failed error
-	// place puts the image at *src in the workspace; one in bad is missing
+	// place names the image at *src in the workspace; one in bad is missing
 	// instead, named in *missing (nil for an inline image, which has no
 	// placeholder).
 	place := func(src, missing *string) {
-		if *src == "" || failed != nil {
+		if *src == "" {
 			return
 		}
 		if skip[*src] {
@@ -558,15 +589,7 @@ func docJSON(d *doc.Document, dir string, bad unreadable) ([]byte, map[string]st
 		}
 		name, ok := placed[*src]
 		if !ok {
-			if err := os.MkdirAll(filepath.Join(dir, "img"), 0o700); err != nil {
-				failed = err
-				return
-			}
 			name = fmt.Sprintf("/img/%d%s", len(placed), strings.ToLower(filepath.Ext(*src)))
-			if err := linkInto(*src, filepath.Join(dir, filepath.FromSlash(name))); err != nil {
-				failed = err
-				return
-			}
 			placed[*src] = name
 		}
 		*src = name
@@ -613,9 +636,6 @@ func docJSON(d *doc.Document, dir string, bad unreadable) ([]byte, map[string]st
 			x.Kind = ""
 		}
 	})
-	if failed != nil {
-		return nil, nil, failed
-	}
 	data, err := json.Marshal(&shown)
 	return data, placed, err
 }
