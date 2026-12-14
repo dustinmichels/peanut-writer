@@ -1,7 +1,7 @@
 // App state shared by the components: the open document, the preview, and
 // what the cursor is on (for the ribbon).
 
-import { computed, reactive, shallowRef, watch } from "vue";
+import { computed, markRaw, reactive, shallowRef, watch } from "vue";
 import type { EditorView } from "@codemirror/view";
 import { DocService } from "@bindings/peanut-writer";
 import type { RecentFile } from "@bindings/peanut-writer/models";
@@ -80,7 +80,7 @@ export const state = reactive({
   template: "classic", // the template the preview used
   custom: null as Template | null, // the document's own template (Design → Customize), if it has one
   customizing: false, // the editor pane shows the document's own template's fonts and colors
-  items: [] as Item[],
+  items: markRaw([] as Item[]),
   words: 0,
 
   marks: new Set<Mark>(),

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { Braces, Import, PanelLeftClose, Pencil, Plus } from "lucide-vue-next";
 import type { Reference } from "@bindings/peanut-writer/internal/refs/models";
 import { goTo } from "@/lib/editor";
@@ -9,8 +9,18 @@ import { openCitations, toggleReferencesPane } from "./actions";
 import { refs, syncsZotero } from "./store";
 import { plain, whoWhen } from "./text";
 
-// The document's citations, read once per change to its text.
-const cites = computed(() => citations(state.content));
+// The document's citations for the counts, read again once typing pauses:
+// in a long document, reading them takes as long as the rest of a keystroke.
+const cites = shallowRef(citations(state.content));
+let citesTimer: ReturnType<typeof setTimeout> | undefined;
+watch(
+  () => state.content,
+  () => {
+    clearTimeout(citesTimer);
+    citesTimer = setTimeout(() => (cites.value = citations(state.content)), 250);
+  },
+);
+onBeforeUnmount(() => clearTimeout(citesTimer));
 
 // How many times each key is cited.
 const counts = computed(() => {
@@ -45,7 +55,8 @@ const shown = computed(() => {
 function next(key: string) {
   const view = editor.value;
   if (!view) return;
-  const at = cites.value.filter((c) => c.keys.includes(key));
+  // Read now: the counts' citations can be a pause behind the text.
+  const at = citations(state.content).filter((c) => c.keys.includes(key));
   if (!at.length) return;
   const head = view.state.selection.main.head;
   goTo(view, (at.find((c) => c.from > head) ?? at[0]).from);

@@ -3,6 +3,7 @@
 
 import { DocService } from "@bindings/peanut-writer";
 import type { DocInfo } from "@bindings/peanut-writer/models";
+import { markRaw } from "vue";
 import { itemsField, replaceDoc } from "@/lib/editor";
 import { scan, wordCount } from "@/lib/markdown";
 import { behindCopies, clearPreview, editor, scheduleRender, state } from "@/lib/store";
@@ -58,7 +59,8 @@ export async function loadCustom() {
 // contentChanged updates what's derived from the text after an edit.
 export function contentChanged(content: string) {
   state.content = content;
-  state.items = editor.value ? editor.value.state.field(itemsField) : scan(content);
+  // Raw: replaced whole on every keystroke, never changed in place, so proxying it is wasted work.
+  state.items = markRaw(editor.value ? editor.value.state.field(itemsField) : scan(content));
   // Counted once typing pauses: in a long document, counting takes as long
   // as the rest of a keystroke.
   clearTimeout(wordsTimer);

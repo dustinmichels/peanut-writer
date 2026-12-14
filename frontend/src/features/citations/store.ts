@@ -2,7 +2,7 @@
 // editor hints show them: read when a document opens, and again whenever the
 // manager changes them.
 
-import { computed, reactive, watch } from "vue";
+import { computed, markRaw, reactive, watch } from "vue";
 import { Service } from "@bindings/peanut-writer/internal/citations";
 import type { Audit } from "@bindings/peanut-writer/internal/citations/models";
 import type { Reference } from "@bindings/peanut-writer/internal/refs/models";
@@ -66,7 +66,8 @@ export async function loadReferences() {
   try {
     const list = (await Service.References()) ?? [];
     if (n !== asked) return;
-    refs.list = list;
+    // Raw: the editor's citation hints read it on every keystroke; it's only ever replaced whole.
+    refs.list = markRaw(list);
     refs.error = "";
   } catch (e) {
     if (n === asked) refs.error = errorText(e);

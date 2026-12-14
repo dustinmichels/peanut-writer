@@ -21,11 +21,16 @@ watch(
   { immediate: true },
 );
 
+// The table's text: a computed string, so an edit elsewhere doesn't parse it again.
+const tableText = computed(() => {
+  const x = props.item;
+  return x.kind === "table" ? state.content.slice(x.tableFrom, x.tableTo) : null;
+});
+
 // The table's top-left corner: enough to tell it by.
 const table = computed(() => {
-  const x = props.item;
-  if (x.kind !== "table") return null;
-  const t = parseTable(state.content.slice(x.tableFrom, x.tableTo));
+  if (tableText.value === null) return null;
+  const t = parseTable(tableText.value);
   return { header: t.header.slice(0, 3), rows: t.rows.slice(0, 3).map((r) => r.slice(0, 3)) };
 });
 

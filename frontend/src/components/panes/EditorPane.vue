@@ -56,7 +56,10 @@ onMounted(() => {
       equationURL,
       changed(s, docChanged) {
         if (docChanged) contentChanged(textOf(s.doc));
-        state.marks = activeMarks(s);
+        // A new Set every time would redraw the ribbon's buttons on each keystroke.
+        const marks = activeMarks(s);
+        if (marks.size !== state.marks.size || [...marks].some((m) => !state.marks.has(m)))
+          state.marks = marks;
         state.block = blockStyleAt(s);
         state.focusedHeading = focusedLines(s)?.first ?? 0;
       },
