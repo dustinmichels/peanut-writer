@@ -38,14 +38,14 @@ yourself, for example `-a claude-code -a codex`. `npx skills update` fetches new
 
 Copy the `skills/peanut-document` folder (keeping its name) into your agent's skills folder:
 
-| Agent          | For every project            | For one project      |
-| -------------- | ---------------------------- | -------------------- |
-| Claude Code    | `~/.claude/skills/`          | `.claude/skills/`    |
-| Codex          | `~/.agents/skills/`          | `.agents/skills/`    |
-| Cursor         | `~/.cursor/skills/`          | `.agents/skills/`    |
-| Gemini CLI     | `~/.gemini/skills/`          | `.agents/skills/`    |
-| GitHub Copilot | `~/.copilot/skills/`         | `.agents/skills/`    |
-| OpenCode       | `~/.config/opencode/skills/` | `.agents/skills/`    |
+| Agent          | For every project            | For one project   |
+| -------------- | ---------------------------- | ----------------- |
+| Claude Code    | `~/.claude/skills/`          | `.claude/skills/` |
+| Codex          | `~/.agents/skills/`          | `.agents/skills/` |
+| Cursor         | `~/.cursor/skills/`          | `.agents/skills/` |
+| Gemini CLI     | `~/.gemini/skills/`          | `.agents/skills/` |
+| GitHub Copilot | `~/.copilot/skills/`         | `.agents/skills/` |
+| OpenCode       | `~/.config/opencode/skills/` | `.agents/skills/` |
 
 For example, for Claude Code:
 

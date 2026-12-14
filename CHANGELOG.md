@@ -6,6 +6,8 @@
   keystroke shows in the preview in about 0.3s, down from 0.6s (and in 0.4s on a 144-page document, down from 1.8s).
 - The preview's pages are served by the app as images instead of being sent with each render, so long documents no
   longer push megabytes through the editor on every edit.
+- The figure dialog can **crop a picture**: drag over it to keep a part, saved as a new `-cropped` file so other
+  figures showing the original keep it whole.
 
 ## 2026-12-13
 

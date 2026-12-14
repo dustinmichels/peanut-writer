@@ -90,7 +90,8 @@ export function selectionChanged(s: EditorState) {
   clearTimeout(selectionTimer);
   const { from, to, empty } = s.selection.main;
   if (empty) state.selectedWords = null;
-  else selectionTimer = setTimeout(() => (state.selectedWords = wordCount(s.sliceDoc(from, to))), 100);
+  else
+    selectionTimer = setTimeout(() => (state.selectedWords = wordCount(s.sliceDoc(from, to))), 100);
 }
 
 // ensureSaved deals with unsaved changes before they'd be lost; false means

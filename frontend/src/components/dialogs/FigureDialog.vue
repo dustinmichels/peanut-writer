@@ -8,6 +8,7 @@ import {
   AlignRight,
   ChevronLeft,
   ChevronRight,
+  Crop,
   ImagePlus,
   ImageUp,
   LocateFixed,
@@ -17,11 +18,13 @@ import {
 import Modal from "@/components/ui/Modal.vue";
 import Excerpt from "@/components/ui/Excerpt.vue";
 import CaptionField from "./CaptionField.vue";
+import CropView from "./CropView.vue";
 import { DocService } from "@bindings/peanut-writer";
 import {
   addPictureFiles,
   addPictures,
   applyFigure,
+  cropPicture,
   deleteBlock,
   renamePictures,
   replacePicture,
@@ -126,6 +129,17 @@ const offDrop = Events.On(
 );
 onBeforeUnmount(offDrop);
 
+// The picture being cropped, by index; SVGs and missing files can't be.
+const cropping = ref<number | null>(null);
+const canCrop = (src: string) => !!previews.get(src) && !/\.svg$/i.test(src);
+
+async function cropped(blob: Blob) {
+  const i = cropping.value!;
+  const s = await cropPicture(pictures.value[i].src, blob);
+  if (s) pictures.value[i] = { ...pictures.value[i], src: s };
+  cropping.value = null;
+}
+
 function move(i: number, by: number) {
   const ps = pictures.value;
   [ps[i], ps[i + by]] = [ps[i + by], ps[i]];
@@ -176,7 +190,17 @@ function remove() {
       <div class="main">
         <!-- Wails adds file-drop-target-active while files are dragged over it. -->
         <div id="figure-drop" class="pic" :class="position" data-file-drop-target>
-          <div class="frame" :style="{ width: autoWidth ? (grid ? '100%' : 'auto') : `${width}%` }">
+          <CropView
+            v-if="cropping !== null"
+            :url="previews.get(pictures[cropping].src)!"
+            @done="cropped"
+            @cancel="cropping = null"
+          />
+          <div
+            v-else
+            class="frame"
+            :style="{ width: autoWidth ? (grid ? '100%' : 'auto') : `${width}%` }"
+          >
             <div
               v-if="grid"
               class="grid"
@@ -205,6 +229,14 @@ function remove() {
                   <button type="button" title="Replace picture" @click="replace(i)">
                     <ImageUp :size="14" />
                   </button>
+                  <button
+                    type="button"
+                    title="Crop picture"
+                    :disabled="!canCrop(p.src)"
+                    @click="cropping = i"
+                  >
+                    <Crop :size="14" />
+                  </button>
                   <button type="button" title="Remove from the grid" @click="pictures.splice(i, 1)">
                     <X :size="14" />
                   </button>
@@ -220,7 +252,9 @@ function remove() {
               <div v-else class="missing">Picture not found: {{ pictures[0].src }}</div>
             </template>
           </div>
-          <p class="drop-hint">Drag pictures here to add them to the figure</p>
+          <p v-if="cropping === null" class="drop-hint">
+            Drag pictures here to add them to the figure
+          </p>
         </div>
         <CaptionField
           ref="captionField"
@@ -342,6 +376,16 @@ function remove() {
       </button>
       <button v-if="!grid" type="button" class="btn" title="Replace picture" @click="replace(0)">
         <ImageUp :size="14" /> Replace…
+      </button>
+      <button
+        v-if="!grid"
+        type="button"
+        class="btn"
+        title="Crop picture"
+        :disabled="!canCrop(pictures[0].src) || cropping !== null"
+        @click="cropping = 0"
+      >
+        <Crop :size="14" /> Crop…
       </button>
       <button
         type="button"

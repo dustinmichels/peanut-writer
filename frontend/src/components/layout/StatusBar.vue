@@ -18,7 +18,9 @@ const pages = computed(() => state.pages.length);
     <span v-if="state.selectedWords !== null">
       {{ state.selectedWords.toLocaleString() }} of {{ state.words.toLocaleString() }} words
     </span>
-    <span v-else>{{ state.words.toLocaleString() }} {{ state.words === 1 ? "word" : "words" }}</span>
+    <span v-else
+      >{{ state.words.toLocaleString() }} {{ state.words === 1 ? "word" : "words" }}</span
+    >
     <span>Template: <b>{{ templateName }}</b></span>
     <span v-if="state.warnings.length" class="warn" @click="showWarnings = !showWarnings">
       <AlertTriangle :size="13" /> {{ state.warnings.length }}

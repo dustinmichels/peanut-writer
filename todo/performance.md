@@ -7,23 +7,23 @@
 Measured in the app (server-mode build in WebKit, Playwright): from a keystroke to the preview showing it, on the
 welcome guide (4 pages) and on 40 copies of it (144 pages). "Before" is `ff4608a`, the commit before this work.
 
-| | Before | Now |
-| --- | --- | --- |
-| Keystroke → preview, 4 pages | 560ms | 279ms |
-| Keystroke → preview, 144 pages | 1824ms | 386ms |
-| Render reply, 4 pages | 370 KB | 2.3 KB |
-| Render reply, 144 pages | 474 KB | 103 KB |
-| Memory, 144 pages (app + Typst) | 98 MB | 59 MB + 335 MB `typst watch` |
-| Memory, 4 pages (app + Typst) | 28 MB | 28 MB + 46 MB `typst watch` |
-| First preview after opening | ~1.0s | ~1.0–1.3s |
+|                                 | Before | Now                          |
+| ------------------------------- | ------ | ---------------------------- |
+| Keystroke → preview, 4 pages    | 560ms  | 279ms                        |
+| Keystroke → preview, 144 pages  | 1824ms | 386ms                        |
+| Render reply, 4 pages           | 370 KB | 2.3 KB                       |
+| Render reply, 144 pages         | 474 KB | 103 KB                       |
+| Memory, 144 pages (app + Typst) | 98 MB  | 59 MB + 335 MB `typst watch` |
+| Memory, 4 pages (app + Typst)   | 28 MB  | 28 MB + 46 MB `typst watch`  |
+| First preview after opening     | ~1.0s  | ~1.0–1.3s                    |
 
 `BenchmarkPreview` (`go test ./internal/render -bench Preview`) times the backend part of an edit:
 
-| Document | Cold (`typst compile`) | Live (`typst watch`) |
-| --- | --- | --- |
-| 4 pages | 212ms | 166ms |
-| 36 pages | 359ms | 154ms |
-| 141 pages | 770ms | 214ms |
+| Document  | Cold (`typst compile`) | Live (`typst watch`) |
+| --------- | ---------------------- | -------------------- |
+| 4 pages   | 212ms                  | 166ms                |
+| 36 pages  | 359ms                  | 154ms                |
+| 141 pages | 770ms                  | 214ms                |
 
 About 100ms of each live edit is the watch waiting for file events to settle: the floor without Rust.
 

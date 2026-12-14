@@ -113,6 +113,7 @@ Table: Mean yield by treatment {#tbl:yield}
 $$
 Y = \beta_0 + \beta_1 N + \varepsilon
 $$ {#eq:model}
+$$
 ```
 
 - The `Table:` caption paragraph comes right after the table; ids start `tbl:`. Long tables break across pages.

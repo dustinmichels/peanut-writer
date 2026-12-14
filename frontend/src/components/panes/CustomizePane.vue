@@ -246,7 +246,9 @@ const fileHint = computed(() =>
             :value="style.footer ?? ''"
             @change="set('footer', ($event.target as HTMLSelectElement).value)"
           >
-            <option value="">Template's ({{ baseStyle?.pageNumbers ? "page number" : "none" }})</option>
+            <option value="">
+              Template's ({{ baseStyle?.pageNumbers ? "page number" : "none" }})
+            </option>
             <option v-for="f in footers" :key="f.value" :value="f.value">{{ f.label }}</option>
           </select>
         </label>

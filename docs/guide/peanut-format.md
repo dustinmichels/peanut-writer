@@ -15,12 +15,12 @@ Quarterly Update.peanut/
 
 No zip, no database, no format of our own: every file is one that other software already reads.
 
-| File            | Format                                                                      | Opens in                                     |
-| --------------- | --------------------------------------------------------------------------- | -------------------------------------------- |
-| `Name.md`       | [Markdown](https://commonmark.org), with a few [extras](../reference/syntax) | Any text editor or Markdown app              |
-| `Name.bib`      | [BibLaTeX](https://ctan.org/pkg/biblatex) (BibTeX)                          | Zotero, JabRef, LaTeX, Pandoc, Typst         |
-| `images/`       | PNG, JPEG, GIF, SVG, WebP                                                   | Any image viewer or editor                   |
-| `*.json`        | JSON                                                                        | Any text editor                              |
+| File       | Format                                                                       | Opens in                             |
+| ---------- | ---------------------------------------------------------------------------- | ------------------------------------ |
+| `Name.md`  | [Markdown](https://commonmark.org), with a few [extras](../reference/syntax) | Any text editor or Markdown app      |
+| `Name.bib` | [BibLaTeX](https://ctan.org/pkg/biblatex) (BibTeX)                           | Zotero, JabRef, LaTeX, Pandoc, Typst |
+| `images/`  | PNG, JPEG, GIF, SVG, WebP                                                    | Any image viewer or editor           |
+| `*.json`   | JSON                                                                         | Any text editor                      |
 
 ## Why plain text
 

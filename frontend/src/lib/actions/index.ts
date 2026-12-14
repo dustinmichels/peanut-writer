@@ -31,6 +31,7 @@ export {
   applyFigure,
   choosePicture,
   choosePictureGrid,
+  cropPicture,
   deleteBlock,
   insertImageFiles,
   insertImages,

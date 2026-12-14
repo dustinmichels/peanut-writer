@@ -15,7 +15,7 @@ import { state } from "@/lib/store";
 import { refLabel } from "./crossrefs";
 import { run, view } from "./run";
 
-function base64(file: File): Promise<string> {
+function base64(file: Blob): Promise<string> {
   const { promise, resolve, reject } = Promise.withResolvers<string>();
   const r = new FileReader();
   r.onload = () => resolve(String(r.result).split(",", 2)[1] ?? "");
@@ -93,6 +93,21 @@ export async function replacePicture(): Promise<string> {
 
 export async function addPictures(): Promise<string[]> {
   return (await run("Add pictures", () => DocService.ChooseImages())) ?? [];
+}
+
+// cropPicture stores blob, a crop of the picture at src, as a new file
+// ("images/photo-cropped.jpg"), leaving the original for other figures; its
+// src, or "" if it couldn't be stored.
+export async function cropPicture(src: string, blob: Blob): Promise<string> {
+  const stem = src
+    .slice(src.lastIndexOf("/") + 1)
+    .replace(/\.[^.]*$/, "")
+    .replace(/-cropped(-\d+)?$/, "");
+  const ext = blob.type.split("/")[1]?.replace("jpeg", "jpg") || "png";
+  const name = `${stem}-cropped.${ext}`;
+  return (
+    (await run("Crop picture", async () => DocService.AddImage(name, await base64(blob)))) ?? ""
+  );
 }
 
 // addPictureFiles copies image files on disk (dropped ones) into the document.
