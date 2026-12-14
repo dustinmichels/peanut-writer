@@ -3,6 +3,7 @@
 
 import { DocService } from "@bindings/peanut-writer";
 import type { DocInfo } from "@bindings/peanut-writer/models";
+import type { EditorState } from "@codemirror/state";
 import { markRaw } from "vue";
 import { itemsField, replaceDoc } from "@/lib/editor";
 import { scan, wordCount } from "@/lib/markdown";
@@ -79,6 +80,17 @@ let wordsTimer: ReturnType<typeof setTimeout> | undefined;
 function countWords() {
   clearTimeout(wordsTimer);
   state.words = wordCount(state.content);
+}
+
+let selectionTimer: ReturnType<typeof setTimeout> | undefined;
+
+// selectionChanged counts the words selected once the selection settles:
+// dragging over a long document would otherwise count on every mouse move.
+export function selectionChanged(s: EditorState) {
+  clearTimeout(selectionTimer);
+  const { from, to, empty } = s.selection.main;
+  if (empty) state.selectedWords = null;
+  else selectionTimer = setTimeout(() => (state.selectedWords = wordCount(s.sliceDoc(from, to))), 100);
 }
 
 // ensureSaved deals with unsaved changes before they'd be lost; false means

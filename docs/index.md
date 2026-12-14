@@ -26,8 +26,12 @@ features:
     link: /guide/style-and-content
   - icon: 📝
     title: Plain text you own
-    details: Your words are saved as plain text that opens in any app, today and in twenty years. Pictures, style and backups travel with it in one package.
+    details: Your words are plain Markdown, your references BibTeX, your pictures ordinary image files. They open in any app, today and in twenty years, and travel together in one package.
     link: /guide/peanut-format
+  - icon: 🤖
+    title: Ready for AI agents
+    details: Plain text means Claude Code, Codex, Cursor and friends can edit your document directly. Install the Peanut skill and they know figures, cross-references and citations too.
+    link: /guide/agents
   - icon: 🔢
     title: Numbers that keep up
     details: Figures, tables and equations number themselves, cross-references follow when things move, and a table of contents writes itself.

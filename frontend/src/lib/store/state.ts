@@ -10,7 +10,7 @@ import type { Heading } from "@bindings/peanut-writer/internal/doc/models";
 import type { Version } from "@bindings/peanut-writer/internal/versions/models";
 import type { Backup } from "@bindings/peanut-writer/internal/backup/models";
 import type { Page } from "@bindings/peanut-writer/internal/render/models";
-import type { BlockStyle, Mark } from "@/lib/editor";
+import type { BlockStyle, LinkAt, Mark } from "@/lib/editor";
 import type { DisplayEquation, Item, RefAt, Table } from "@/lib/markdown";
 import type { Toast } from "./toasts";
 
@@ -24,7 +24,7 @@ export type Dialog =
   | { kind: "crossref"; at?: RefAt }
   | { kind: "citation" }
   | { kind: "referenceSettings" }
-  | { kind: "link"; text: string }
+  | { kind: "link"; at: LinkAt }
   // A new footnote, or (label) the note of a mark that has none.
   | { kind: "footnote"; label?: string }
   | { kind: "footnotes" } // every footnote, beside its mark's sentence
@@ -82,6 +82,7 @@ export const state = reactive({
   customizing: false, // the editor pane shows the document's own template's fonts and colors
   items: markRaw([] as Item[]),
   words: 0,
+  selectedWords: null as number | null, // words in the selection; null when nothing's selected
 
   marks: new Set<Mark>(),
   block: "p" as BlockStyle | "code" | "list",

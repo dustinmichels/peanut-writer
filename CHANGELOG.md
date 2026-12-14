@@ -5,10 +5,14 @@
 - A document with no `#` heading treats `##` as its top level: the contents, heading sizes, section numbers and Word
   styles all start there. A new setting, **Make ## the top-level heading**, has auto format turn `#` into `##` (and
   each deeper heading one level down).
+- **⌘K adds or edits a link**, and clicking a link opens it to change its address or text, or remove it.
+- Selecting text shows its word count in the status bar ("120 of 3,400 words").
 - The table of contents' editor bar picks how many heading levels it lists (`[TOC]{depth=2}`), and clicking an entry
   in the preview goes to its heading.
 - **Faster typing in long documents**: the editor no longer redraws every figure, table, reference and footnote on
   each keystroke, Peanut idles without keeping the window redrawing, and preview pages take less memory.
+- New docs page **Writing with AI agents**: why plain-text documents suit agents, and how to install the
+  peanut-document skill in Claude Code, Codex, Cursor and others.
 
 ## 2026-12-09
 

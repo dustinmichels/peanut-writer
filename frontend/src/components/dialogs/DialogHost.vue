@@ -76,7 +76,7 @@ function closeCheatSheet() {
       :at="state.dialog.at"
       @close="close"
     />
-    <LinkDialog v-else-if="state.dialog.kind === 'link'" :text="state.dialog.text" @close="close" />
+    <LinkDialog v-else-if="state.dialog.kind === 'link'" :at="state.dialog.at" @close="close" />
     <FootnoteDialog
       v-else-if="state.dialog.kind === 'footnote'"
       :label="state.dialog.label"

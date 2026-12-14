@@ -10,6 +10,7 @@ export {
   openDoc,
   openRecent,
   openWelcome,
+  selectionChanged,
   showRecent,
 } from "./documents";
 export { applyEquation, equationURL, newEquation } from "./equations";

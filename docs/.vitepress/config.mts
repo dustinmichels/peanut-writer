@@ -34,6 +34,7 @@ export default defineConfig({
         items: [
           { text: "Style apart from content", link: "/guide/style-and-content" },
           { text: "The .peanut format", link: "/guide/peanut-format" },
+          { text: "Writing with AI agents", link: "/guide/agents" },
         ],
       },
       {

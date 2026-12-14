@@ -4,6 +4,11 @@ A word processor that feels like Word but writes Markdown, with a few good ideas
 equations that number themselves, cross-references that keep up, LaTeX math, footnotes, and a table of contents. You
 type on the left and see the typeset pages on the right. Export to **PDF**, **Word (.docx)** or a **web page (.html)**.
 
+A document is plain text and open standards underneath: Markdown for the words, BibTeX for the references, ordinary
+image files for the pictures. It opens anywhere and lasts, and AI agents can edit it directly; the
+[peanut-document skill](skills/peanut-document) teaches them the extras
+([how to install it](https://dustinmichels.github.io/peanut-writer/guide/agents)).
+
 **Documentation: [dustinmichels.github.io/peanut-writer](https://dustinmichels.github.io/peanut-writer/)**
 
 - [Introduction](https://dustinmichels.github.io/peanut-writer/guide/introduction)

@@ -22,5 +22,6 @@
 | ⇧⌘X          | Strikethrough               |
 | ⇧⌘H          | Highlight                   |
 | ⌥⌘1 – ⌥⌘4    | Heading 1 – 4               |
+| ⌘K           | Add or edit a link          |
 | `@`          | Suggest a cross-reference   |
 | Tab          | Nest a list item            |

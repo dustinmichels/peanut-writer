@@ -666,6 +666,43 @@ export function insertDivider(view: EditorView) {
   insertBlock(view, (start) => (start === 0 || opened ? "***" : "---"));
 }
 
+// LinkAt is what the link dialog changes: the link the selection is in
+// (isLink), else the selection, to make a link of.
+export interface LinkAt {
+  from: number;
+  to: number;
+  text: string; // Markdown, as written
+  url: string;
+  isLink: boolean;
+}
+
+export function linkAt(
+  state: EditorState,
+  from = state.selection.main.from,
+  to = state.selection.main.to,
+): LinkAt {
+  const tree = syntaxTree(state);
+  // Either side, so a cursor just inside or outside either end counts.
+  for (const side of [1, -1] as const) {
+    for (let n: SyntaxNode | null = tree.resolveInner(from, side); n; n = n.parent) {
+      if (n.name !== "Link" || n.from > from || n.to < to) continue;
+      const url = n.getChild("URL");
+      const marks = n.getChildren("LinkMark");
+      if (!url || marks.length < 2) break; // a footnote mark or reference link
+      const u = state.sliceDoc(url.from, url.to).replace(/^<([^]*)>$/, "$1");
+      return {
+        from: n.from,
+        to: n.to,
+        text: state.sliceDoc(marks[0].to, marks[1].from),
+        url: u.replace(/\\([!-/:-@[-`{-~])/g, "$1"),
+        isLink: true,
+      };
+    }
+  }
+  const text = state.sliceDoc(from, to);
+  return { from, to, text, url: /^https?:\/\//.test(text) ? text : "", isLink: false };
+}
+
 export function insertText(view: EditorView, text: string, select = false) {
   const { from, to } = view.state.selection.main;
   view.dispatch({

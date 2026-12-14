@@ -219,7 +219,7 @@ const fixed: Command[] = [
     label: "Paste Table…",
     run: () => (state.dialog = { kind: "pasteTable" }),
   },
-  { id: "link", group: "Insert", label: "Link…", run: editLink },
+  { id: "link", group: "Insert", label: "Link…", shortcut: "⌘K", run: editLink },
   { id: "footnote", group: "Insert", label: "Footnote…", run: newFootnote },
   {
     id: "footnotes",

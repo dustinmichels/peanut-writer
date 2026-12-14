@@ -9,6 +9,7 @@ import {
   insertImageFiles,
   insertImages,
   openRecent,
+  selectionChanged,
   toggleMarkdown,
 } from "@/lib/actions";
 import { citationEditor } from "@/features/citations";
@@ -50,12 +51,14 @@ onMounted(() => {
       editEquation: (eq) => (state.dialog = { kind: "equation", eq }),
       editProperties: () => (state.dialog = { kind: "properties" }),
       editRef: (at) => (state.dialog = { kind: "crossref", at }),
+      editLink: (at) => (state.dialog = { kind: "link", at }),
       editNote: (label) => (state.dialog = { kind: "footnote", label }),
       pasteImages: insertImages,
       imageURL: (src) => DocService.ImageURL(src),
       equationURL,
       changed(s, docChanged) {
         if (docChanged) contentChanged(textOf(s.doc));
+        selectionChanged(s);
         // A new Set every time would redraw the ribbon's buttons on each keystroke.
         const marks = activeMarks(s);
         if (marks.size !== state.marks.size || [...marks].some((m) => !state.marks.has(m)))

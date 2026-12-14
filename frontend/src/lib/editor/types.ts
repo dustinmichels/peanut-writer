@@ -3,6 +3,7 @@
 
 import { EditorState } from "@codemirror/state";
 import type { DisplayEquation, Item, RefAt } from "@/lib/markdown";
+import type { LinkAt } from "./commands";
 
 export interface Handlers {
   editFigure(item: Item): void;
@@ -12,6 +13,8 @@ export interface Handlers {
   editEquation(eq: DisplayEquation): void;
   editProperties(): void;
   editRef(at: RefAt): void;
+  // ⌘K, or a link was clicked: add a link, or change the one there.
+  editLink(at: LinkAt): void;
   // A footnote mark was clicked: open its note to edit (or write, if none).
   editNote(label: string): void;
   // Dropped files arrive through Wails (see EditorPane), not DOM drop events.

@@ -12,7 +12,7 @@ import {
   highlightActiveLine,
   keymap,
 } from "@codemirror/view";
-import { indentListLess, indentListMore, setBlockStyle, toggleMark } from "./commands";
+import { indentListLess, indentListMore, linkAt, setBlockStyle, toggleMark } from "./commands";
 import { refCompletions } from "./completion";
 import { decorations, lineStyles } from "./decorations";
 import {
@@ -60,6 +60,7 @@ export function createEditor(
     { key: "Mod-Alt-3", run: (v) => (setBlockStyle(v, "h3"), true) },
     { key: "Mod-Alt-4", run: (v) => (setBlockStyle(v, "h4"), true) },
     { key: "Mod-Alt-0", run: (v) => (setBlockStyle(v, "p"), true) },
+    { key: "Mod-k", run: (v) => (handlers.editLink(linkAt(v.state)), true) },
     { key: "Tab", run: indentListMore, shift: indentListLess },
   ]);
 
@@ -114,6 +115,17 @@ export function createEditor(
       if (u.docChanged || u.selectionSet || refocused) handlers.changed(u.state, u.docChanged);
     }),
     EditorView.domEventHandlers({
+      // A plain click on a link opens it to edit, as a cross-reference does,
+      // instead of putting the cursor in its text.
+      mousedown(e, view) {
+        if (e.button || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return false;
+        const el = (e.target as Element).closest?.(".pw-link");
+        if (!el) return false;
+        e.preventDefault();
+        const pos = view.posAtDOM(el);
+        handlers.editLink(linkAt(view.state, pos, pos));
+        return true;
+      },
       paste(e, view) {
         const files = [...(e.clipboardData?.files ?? [])].filter((f) =>
           f.type.startsWith("image/"),

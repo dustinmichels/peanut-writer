@@ -17,6 +17,8 @@ export {
   inlineMath,
   insertFootnote,
   insertText,
+  type LinkAt,
+  linkAt,
   noteText,
   type Mark,
   setBlockStyle,

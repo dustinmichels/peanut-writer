@@ -1,7 +1,7 @@
 // text.ts inserts text: links, footnotes and sample text.
 
 import { DocService } from "@bindings/peanut-writer";
-import { insertBlock, itemsField } from "@/lib/editor";
+import { insertBlock, itemsField, linkAt } from "@/lib/editor";
 import { loremLabels, loremMarkdown, loremPictures } from "@/lib/lorem";
 import { scanFootnotes } from "@/lib/markdown";
 import { editor, state } from "@/lib/store";
@@ -26,12 +26,10 @@ export async function insertLoremIpsum() {
   insertBlock(v, loremMarkdown(srcs, suffix));
 }
 
-// editLink asks for a link for the selected text.
+// editLink asks for a link for the selected text, or changes the link it's in.
 export function editLink() {
   const v = editor.value;
-  if (!v) return;
-  const { from, to } = v.state.selection.main;
-  state.dialog = { kind: "link", text: v.state.sliceDoc(from, to) };
+  if (v) state.dialog = { kind: "link", at: linkAt(v.state) };
 }
 
 // newFootnote asks for the text of a footnote to add at the cursor.

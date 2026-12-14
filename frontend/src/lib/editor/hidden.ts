@@ -235,7 +235,7 @@ function buildHidden(view: EditorView): Hidden {
               deco.push(
                 Decoration.mark({
                   class: "pw-link",
-                  attributes: { title },
+                  attributes: { title: `${title}\nClick to edit the link.` },
                 }).range(marks[0].to, marks[1].from),
               );
             }
