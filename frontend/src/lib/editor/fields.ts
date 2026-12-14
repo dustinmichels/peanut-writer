@@ -11,7 +11,7 @@ import {
   StateField,
   type Text,
 } from "@codemirror/state";
-import { Decoration, EditorView, WidgetType } from "@codemirror/view";
+import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNode, Tree } from "@lezer/common";
 import {
   type Citation,
@@ -125,9 +125,54 @@ class BodyHint extends WidgetType {
 export const bodyHint = EditorView.decorations.compute(["doc", frontMatterEnd], (s) => {
   const doc = s.doc;
   const fmEnd = s.field(frontMatterEnd);
-  if (doc.lineAt(doc.length).from < fmEnd || doc.sliceString(fmEnd).trim()) return Decoration.none;
+  if (doc.lineAt(doc.length).from < fmEnd) return Decoration.none;
+  // Stops at the first word: a long document isn't copied for each keystroke.
+  for (const it = doc.iterRange(fmEnd); !it.next().done;)
+    if (/\S/.test(it.value)) return Decoration.none;
   return Decoration.set(Decoration.widget({ widget: new BodyHint(), side: 1 }).range(doc.length));
 });
+
+// Characters that can start or end code, math, HTML, a figure, table, label,
+// caption, footnote, citation or cross-reference, or join lines.
+const markup = /[\n\r`$~<>\\[\]@^|{}:]/;
+// Text before an edit that makes its line more than a block's markers
+// (`1.`, `-`, `>`, `#`, indentation), which typing after could change.
+const content = /[^\s\d\-*+>#=_.)]/;
+
+// plainEdit is whether changes only typed or deleted plain text inside a
+// line, after some of its text: what can't change the blocks, code, math,
+// figures, tables, footnotes, citations or references, so decorations of
+// those can be moved along rather than built again (unless it touches one,
+// see touches).
+export function plainEdit(changes: ChangeSet, before: Text, after: Text): boolean {
+  let plain = true;
+  changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
+    if (!plain) return;
+    const line = after.lineAt(fromB);
+    plain =
+      toA - fromA <= 500 &&
+      toB <= line.to &&
+      !markup.test(before.sliceString(fromA, toA)) &&
+      !markup.test(inserted.toString()) &&
+      content.test(after.sliceString(line.from, fromB)) &&
+      // An `@` the edit put after a space or took a letter from.
+      after.sliceString(toB, toB + 1) !== "@";
+  });
+  return plain;
+}
+
+// touches is whether changes reach any of decos (ends included).
+export function touches(decos: DecorationSet, changes: ChangeSet): boolean {
+  let hit = false;
+  changes.iterChangedRanges((fromA, toA) => {
+    if (!hit) decos.between(fromA, toA, () => ((hit = true), false));
+  });
+  return hit;
+}
+
+// parsedTo is how far the syntax tree reaches: decorations told code by it
+// are built again as it reaches further (see crossRefs).
+export const parsedTo = (state: EditorState) => syntaxTree(state).length;
 
 // startSelection puts the cursor under the properties of a document with no
 // text yet, where its first words go.

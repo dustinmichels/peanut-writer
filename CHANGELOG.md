@@ -4,6 +4,8 @@
 
 - The table of contents' editor bar picks how many heading levels it lists (`[TOC]{depth=2}`), and clicking an entry
   in the preview goes to its heading.
+- **Faster typing in long documents**: the editor no longer redraws every figure, table, reference and footnote on
+  each keystroke, Peanut idles without keeping the window redrawing, and preview pages take less memory.
 
 ## 2026-12-09
 

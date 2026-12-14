@@ -97,18 +97,35 @@ export function createPeanutStage(
   const start = performance.now();
   let last = start;
   let frame = 0;
+  let nap: ReturnType<typeof setTimeout> | undefined;
   const mouth = new THREE.Vector3();
   // He's drawn at the full frame rate while walking, jamming, inspecting or
   // hanging, and for as long as any other move takes: a bounce or a blink,
   // or SETTLE_MS.
   const on = { walking: false, jamming: false, inspecting: false, hanging: false };
   let settledAt = start + SETTLE_MS;
-  const stir = (ms = SETTLE_MS) => (settledAt = Math.max(settledAt, performance.now() + ms));
+  const stir = (ms = SETTLE_MS) => {
+    settledAt = Math.max(settledAt, performance.now() + ms);
+    if (nap !== undefined) wake();
+  };
+  const lively = (now: number) =>
+    now < settledAt || on.walking || on.jamming || on.inspecting || on.hanging;
+
+  // Idle, he waits out the frames between his own with a timer rather than
+  // asking for every one, which would keep the page drawing them all.
+  function next(now: number) {
+    if (lively(now)) frame = requestAnimationFrame(loop);
+    else nap = setTimeout(wake, Math.max(0, last + IDLE_FRAME_MS - now - 4));
+  }
+  function wake() {
+    clearTimeout(nap);
+    nap = undefined;
+    cancelAnimationFrame(frame);
+    if (!document.hidden) frame = requestAnimationFrame(loop);
+  }
 
   function loop(now: number) {
-    frame = requestAnimationFrame(loop);
-    const lively = now < settledAt || on.walking || on.jamming || on.inspecting || on.hanging;
-    if (now - last < (lively ? FRAME_MS : IDLE_FRAME_MS)) return;
+    if (now - last < (lively(now) ? FRAME_MS : IDLE_FRAME_MS)) return next(now);
     const delta = Math.min(0.1, (now - last) / 1000);
     last = now;
 
@@ -126,14 +143,11 @@ export function createPeanutStage(
     renderer.render(scene, camera);
     peanut.mouth.getWorldPosition(mouth).project(camera);
     onMouth(((mouth.x + 1) / 2) * width, ((1 - mouth.y) / 2) * height);
+    next(now);
   }
   // Hidden, he isn't drawn at all.
-  function onVisibility() {
-    cancelAnimationFrame(frame);
-    if (!document.hidden) frame = requestAnimationFrame(loop);
-  }
-  onVisibility();
-  document.addEventListener("visibilitychange", onVisibility);
+  wake();
+  document.addEventListener("visibilitychange", wake);
 
   const pointer = new THREE.Vector2();
 
@@ -207,7 +221,8 @@ export function createPeanutStage(
     },
     dispose() {
       cancelAnimationFrame(frame);
-      document.removeEventListener("visibilitychange", onVisibility);
+      clearTimeout(nap);
+      document.removeEventListener("visibilitychange", wake);
       peanut.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

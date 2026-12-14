@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { AlertTriangle, PanelRightClose } from "lucide-vue-next";
 import { togglePreview } from "@/lib/actions";
-import { state } from "@/lib/store";
+import { pageURL, state } from "@/lib/store";
 
 // A page as shown: its SVG, drawn as an image.
 interface Page {
@@ -43,22 +43,13 @@ watch(
     const old = new Map(prev.map((p) => [p.key, p]));
     pages.value = next.map(
       (p) =>
-        old.get(p.key) ?? {
-          key: p.key,
-          url: URL.createObjectURL(new Blob([p.svg], { type: "image/svg+xml" })),
-          width: p.width,
-          height: p.height,
-        },
+        old.get(p.key) ?? { key: p.key, url: pageURL(p.key), width: p.width, height: p.height },
     );
     marks = new Map();
     next.forEach((p, page) => {
       for (const { line, x, y } of p.marks ?? [])
         if (!marks.has(line)) marks.set(line, { page, x, y });
     });
-    // Let the new images load before dropping the old ones.
-    const kept = new Set(pages.value.map((p) => p.url));
-    const gone = prev.filter((p) => !kept.has(p.url));
-    if (gone.length) setTimeout(() => gone.forEach((p) => URL.revokeObjectURL(p.url)), 1000);
   },
 );
 
@@ -78,10 +69,7 @@ onMounted(() => {
   });
   ro.observe(scroller.value!);
 });
-onBeforeUnmount(() => {
-  ro?.disconnect();
-  pages.value.forEach((p) => URL.revokeObjectURL(p.url));
-});
+onBeforeUnmount(() => ro?.disconnect());
 
 // headingTops maps each heading's source line to the scrollTop that shows
 // the heading at the top of the preview.

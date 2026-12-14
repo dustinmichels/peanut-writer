@@ -30,8 +30,12 @@ import {
   glued,
   frontMatterEnd,
   itemsField,
+  equationsField,
+  parsedTo,
+  plainEdit,
   showMarkdown,
   shownEquations,
+  touches,
   typedEquation,
   textOf,
   redraw,
@@ -50,6 +54,7 @@ import { tocBlocks, TocWidget } from "./widgets/toc";
 interface Decos {
   deco: DecorationSet;
   atomic: DecorationSet;
+  parsedTo: number; // how far the syntax tree reached when they were built
 }
 
 // shownDate is the date as the document shows it: `today` is today's date,
@@ -65,7 +70,8 @@ function shownDate(date: string | undefined): string | undefined {
 
 function buildDecorations(state: EditorState, handlers: Handlers): Decos {
   // Shown Markdown is plain text.
-  if (state.facet(showMarkdown)) return { deco: Decoration.none, atomic: Decoration.none };
+  if (state.facet(showMarkdown))
+    return { deco: Decoration.none, atomic: Decoration.none, parsedTo: state.doc.length };
   const doc = state.doc;
   const items = state.field(itemsField);
   // The first of a label wins, as in internal/doc.
@@ -227,20 +233,52 @@ function buildDecorations(state: EditorState, handlers: Handlers): Decos {
     all.add(r.from, r.to, r.deco);
     if (r.atomic) atomic.add(r.from, r.to, r.deco);
   }
-  return { deco: all.finish(), atomic: atomic.finish() };
+  return { deco: all.finish(), atomic: atomic.finish(), parsedTo: parsedTo(state) };
+}
+
+// moved is d moved along an edit that changes none of them: typing plain
+// text away from them, which leaves every item, equation and footnote (and
+// so their numbers) as it was. Otherwise null: they're built again.
+function moved(d: Decos, tr: Transaction): Decos | null {
+  const a = tr.startState;
+  const b = tr.state;
+  if (!plainEdit(tr.changes, a.doc, b.doc) || touches(d.deco, tr.changes)) return null;
+  const fa = a.field(footnotesField);
+  const fb = b.field(footnotesField);
+  if (
+    a.field(itemsField).length !== b.field(itemsField).length ||
+    a.field(equationsField).length !== b.field(equationsField).length ||
+    fa.marks.length !== fb.marks.length ||
+    fa.notes.length !== fb.notes.length
+  )
+    return null;
+  // A note's text shows on its marks.
+  let inNote = false;
+  tr.changes.iterChangedRanges((fromA, toA) => {
+    inNote ||= fa.notes.some((n) => n.from <= toA && n.to >= fromA);
+  });
+  if (inNote) return null;
+  return {
+    deco: d.deco.map(tr.changes),
+    atomic: d.atomic.map(tr.changes),
+    parsedTo: tr.changes.mapPos(d.parsedTo, 1),
+  };
 }
 
 export function decorations(handlers: Handlers): Extension {
   const field = StateField.define<Decos>({
     create: (s) => buildDecorations(s, handlers),
-    update: (d, tr: Transaction) =>
-      tr.docChanged ||
-      syntaxTree(tr.state) !== syntaxTree(tr.startState) ||
-      tr.state.field(typedEquation) !== tr.startState.field(typedEquation) ||
-      tr.state.facet(showMarkdown) !== tr.startState.facet(showMarkdown) ||
-      tr.effects.some((e) => e.is(redraw))
-        ? buildDecorations(tr.state, handlers)
-        : d,
+    update(d, tr: Transaction) {
+      if (
+        tr.state.field(typedEquation) !== tr.startState.field(typedEquation) ||
+        tr.state.facet(showMarkdown) !== tr.startState.facet(showMarkdown) ||
+        tr.effects.some((e) => e.is(redraw))
+      )
+        return buildDecorations(tr.state, handlers);
+      if (tr.docChanged) return moved(d, tr) ?? buildDecorations(tr.state, handlers);
+      // Parsed further: code there hides references.
+      return parsedTo(tr.state) > d.parsedTo ? buildDecorations(tr.state, handlers) : d;
+    },
     provide: (f) => [
       EditorView.decorations.from(f, (d) => d.deco),
       EditorView.atomicRanges.of((v) => v.state.field(f).atomic),

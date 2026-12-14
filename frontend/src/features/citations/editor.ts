@@ -24,9 +24,12 @@ import {
   citeView,
   codeNodes,
   frontMatterEnd,
+  parsedTo,
+  plainEdit,
   redraw,
   showMarkdown,
   textOf,
+  touches,
 } from "@/lib/editor/fields";
 import { coverage } from "@/lib/editor/hidden";
 import { type Citation, citations } from "@/lib/markdown";
@@ -249,22 +252,34 @@ export const captionCitations = citeView.of({
 export const citationWidgets = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
+    parsedTo: number; // how far the syntax tree reached when they were read
     stop: () => void;
     constructor(view: EditorView) {
       this.decorations = citeDecorations(view.state);
+      this.parsedTo = parsedTo(view.state);
       this.stop = watch(
         () => [refs.list, refs.loaded],
         () => view.dispatch({ effects: redraw.of(null) }),
       );
     }
     update(u: ViewUpdate) {
+      // Typing plain text away from them only moves them.
+      const moved =
+        u.docChanged &&
+        plainEdit(u.changes, u.startState.doc, u.state.doc) &&
+        !touches(this.decorations, u.changes);
       if (
-        u.docChanged ||
-        syntaxTree(u.state) !== syntaxTree(u.startState) ||
+        (u.docChanged && !moved) ||
+        parsedTo(u.state) > this.parsedTo ||
         u.state.facet(showMarkdown) !== u.startState.facet(showMarkdown) ||
         u.transactions.some((t) => t.effects.some((e) => e.is(redraw)))
-      )
+      ) {
         this.decorations = citeDecorations(u.state);
+        this.parsedTo = parsedTo(u.state);
+      } else if (moved) {
+        this.decorations = this.decorations.map(u.changes);
+        this.parsedTo = u.changes.mapPos(this.parsedTo, 1);
+      }
     }
     destroy() {
       this.stop();

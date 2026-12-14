@@ -12,7 +12,7 @@ import {
   toggleMarkdown,
 } from "@/lib/actions";
 import { citationEditor } from "@/features/citations";
-import { activeMarks, blockStyleAt, createEditor, focusedLines } from "@/lib/editor";
+import { activeMarks, blockStyleAt, createEditor, focusedLines, textOf } from "@/lib/editor";
 import { editor, state } from "@/lib/store";
 
 const host = useTemplateRef("host");
@@ -55,7 +55,7 @@ onMounted(() => {
       imageURL: (src) => DocService.ImageURL(src),
       equationURL,
       changed(s, docChanged) {
-        if (docChanged) contentChanged(s.doc.toString());
+        if (docChanged) contentChanged(textOf(s.doc));
         state.marks = activeMarks(s);
         state.block = blockStyleAt(s);
         state.focusedHeading = focusedLines(s)?.first ?? 0;

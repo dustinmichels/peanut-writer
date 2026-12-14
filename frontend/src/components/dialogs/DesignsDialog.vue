@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // DesignsDialog lists every template, and shows the document in the one
 // picked. Done keeps it (one undo step); Cancel goes back to the one it had.
-import { computed, onUnmounted, shallowRef, watch } from "vue";
+import { computed } from "vue";
 import { FolderOpen, Trash2 } from "lucide-vue-next";
 import Modal from "@/components/ui/Modal.vue";
 import { useTemplatePreviews } from "@/composables/useTemplatePreviews";
 import { deleteTemplate, editTemplate, setTemplate } from "@/lib/actions";
-import { docTemplates, state } from "@/lib/store";
+import { docTemplates, pageURL, state } from "@/lib/store";
 
 const emit = defineEmits<{ close: [] }>();
 
@@ -43,21 +43,13 @@ function done() {
 }
 
 // The document's pages, as images (see PreviewPane).
-const pages = shallowRef<{ key: string; url: string; ratio: string }[]>([]);
-watch(
-  () => state.pages,
-  (next) => {
-    const old = pages.value;
-    pages.value = next.map((p) => ({
-      key: p.key,
-      url: URL.createObjectURL(new Blob([p.svg], { type: "image/svg+xml" })),
-      ratio: `${p.width} / ${p.height}`,
-    }));
-    old.forEach((p) => URL.revokeObjectURL(p.url));
-  },
-  { immediate: true },
+const pages = computed(() =>
+  state.pages.map((p) => ({
+    key: p.key,
+    url: pageURL(p.key),
+    ratio: `${p.width} / ${p.height}`,
+  })),
 );
-onUnmounted(() => pages.value.forEach((p) => URL.revokeObjectURL(p.url)));
 </script>
 
 <template>

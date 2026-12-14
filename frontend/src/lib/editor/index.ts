@@ -25,7 +25,7 @@ export {
   toggleMark,
   writeNote,
 } from "./commands";
-export { crossRefs, equationsField, itemsField } from "./fields";
+export { crossRefs, equationsField, itemsField, textOf } from "./fields";
 export { focusedLines, focusSection } from "./focus";
 export { goTo, goToFlash, lineScrollTop, revealLine, revealSource } from "./reveal";
 export { createEditor, replaceDoc } from "./setup";
