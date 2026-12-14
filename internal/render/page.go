@@ -12,7 +12,7 @@ import (
 type Page struct {
 	// Key is the same for the same SVG, so the editor can keep a page it has.
 	Key    string  `json:"key"`
-	SVG    string  `json:"svg"`
+	SVG    string  `json:"-"`     // served by key, not sent with the page
 	Width  float64 `json:"width"` // points
 	Height float64 `json:"height"`
 	Marks  []Mark  `json:"marks"` // in source order

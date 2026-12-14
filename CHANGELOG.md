@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-14
+
+- The preview's pages are served by the app as images instead of being sent with each render, so long documents no
+  longer push megabytes through the editor on every edit.
+
 ## 2026-12-13
 
 - A document with no `#` heading treats `##` as its top level: the contents, heading sizes, section numbers and Word

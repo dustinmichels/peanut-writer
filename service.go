@@ -10,8 +10,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"mime"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/user"
@@ -75,7 +77,10 @@ type DocService struct {
 	unsynced  bool // Sync on quit is on and the PDF and Word copies are behind the document
 	quitting  bool // the user chose to quit, so closing mustn't ask again
 	cancel    context.CancelFunc
-	fonts     []string // the fonts Typst can use, listed on first use
+	pagesMu   sync.Mutex
+	svgs      map[string]string // the preview's pages by key (see servePages)
+	oldSVGs   map[string]string // ...and the render's before
+	fonts     []string          // the fonts Typst can use, listed on first use
 	typst     *render.Typst
 	typstErr  error
 	oxfmt     *mdfmt.Oxfmt // found on first use
@@ -1155,9 +1160,9 @@ func (s *DocService) Equations(texs []string) []string {
 // --- Rendering and export ----------------------------------------------------
 
 // Render renders the document for the preview. A newer call cancels an
-// older one still running. Pages whose key is in known come without their
-// SVG: the editor has them already.
-func (s *DocService) Render(content string, known []string) RenderResult {
+// older one still running. Its pages' SVG is served at /preview/<key>.svg
+// (see servePages), not sent with them.
+func (s *DocService) Render(content string) RenderResult {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.mu.Lock()
 	if s.cancel != nil {
@@ -1180,10 +1185,14 @@ func (s *DocService) Render(content string, known []string) RenderResult {
 	if p := templates.Problem(d.Meta.Template); p != "" {
 		warnings = append(warnings, p)
 	}
-	for i := range pages {
-		if slices.Contains(known, pages[i].Key) {
-			pages[i].SVG = ""
+	if err == nil {
+		svgs := make(map[string]string, len(pages))
+		for _, p := range pages {
+			svgs[p.Key] = p.SVG
 		}
+		s.pagesMu.Lock()
+		s.oldSVGs, s.svgs = s.svgs, svgs
+		s.pagesMu.Unlock()
 	}
 	res := RenderResult{Pages: pages, Outline: d.Outline(), Warnings: append(d.Warnings, warnings...), Template: tpl.ID}
 	if err != nil {
@@ -1194,6 +1203,34 @@ func (s *DocService) Render(content string, known []string) RenderResult {
 		}
 	}
 	return res
+}
+
+// servePages serves the preview's pages at /preview/<key>.svg, and the rest
+// from next. The render before the last one's pages are kept too, for images
+// still loading when a newer render came back.
+func (s *DocService) servePages(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key, ok := strings.CutPrefix(r.URL.Path, "/preview/")
+		if !ok {
+			next.ServeHTTP(w, r)
+			return
+		}
+		key = strings.TrimSuffix(key, ".svg")
+		s.pagesMu.Lock()
+		svg, found := s.svgs[key]
+		if !found {
+			svg, found = s.oldSVGs[key]
+		}
+		s.pagesMu.Unlock()
+		if !found {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/svg+xml")
+		// A key is a hash of its page's SVG.
+		w.Header().Set("Cache-Control", "max-age=31536000, immutable")
+		io.WriteString(w, svg)
+	})
 }
 
 // ExportPDF asks where to save a PDF of the document and writes it; returns

@@ -36,7 +36,6 @@ export interface Page {
      * Key is the same for the same SVG, so the editor can keep a page it has.
      */
     "key": string;
-    "svg": string;
 
     /**
      * points

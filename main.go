@@ -46,7 +46,7 @@ func main() {
 			// frontend/src/features/citations) to go without it.
 			application.NewService(citations.New(docs.bibFile)),
 		},
-		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: docs.servePages},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		// Documents opened from the file manager or the command line.
 		FileAssociations: []string{packageExt},

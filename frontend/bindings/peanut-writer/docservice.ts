@@ -300,11 +300,11 @@ export function RenameTemplate(id: string, name: string, description: string): $
 
 /**
  * Render renders the document for the preview. A newer call cancels an
- * older one still running. Pages whose key is in known come without their
- * SVG: the editor has them already.
+ * older one still running. Its pages' SVG is served at /preview/<key>.svg
+ * (see servePages), not sent with them.
  */
-export function Render(content: string, known: string[] | null): $CancellablePromise<$models.RenderResult> {
-    return $Call.ByID(740367447, content, known);
+export function Render(content: string): $CancellablePromise<$models.RenderResult> {
+    return $Call.ByID(740367447, content);
 }
 
 /**
