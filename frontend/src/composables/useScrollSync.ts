@@ -23,7 +23,7 @@ export function useScrollSync(
 
   onMounted(() => {
     // The panes mount first, so both scrollers exist.
-    sync = syncScroll(editor.value!, preview.value!.scroller!, preview.value!.headingTops);
+    sync = syncScroll(editor.value!, preview.value!.scroller!, preview.value!.blocks);
   });
   onUnmounted(() => sync?.stop());
 

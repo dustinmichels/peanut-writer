@@ -23,7 +23,7 @@ defineEmits<{ open: [] }>();
   min-width: 0;
   padding: 8px 0;
   border: 0;
-  background: var(--panel);
+  background: var(--grain), var(--panel);
   color: var(--quote);
   font-family: var(--rounded);
   font-weight: 650;
@@ -36,7 +36,7 @@ defineEmits<{ open: [] }>();
   border-left: 1px solid var(--border);
 }
 .rail:hover {
-  background: var(--hover);
+  background: var(--grain), linear-gradient(var(--hover), var(--hover)), var(--panel);
   color: var(--roast);
 }
 .rail span {

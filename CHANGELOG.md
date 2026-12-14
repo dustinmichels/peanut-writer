@@ -6,8 +6,12 @@
   keystroke shows in the preview in about 0.3s, down from 0.6s (and in 0.4s on a 144-page document, down from 1.8s).
 - The preview's pages are served by the app as images instead of being sent with each render, so long documents no
   longer push megabytes through the editor on every edit.
+- **The preview stays lined up with the editor between headings**: scroll sync anchors on every paragraph, figure,
+  table and equation, not just headings, so long sections and tall figures no longer pull the panes apart.
 - The figure dialog can **crop a picture**: drag over it to keep a part, saved as a new `-cropped` file so other
   figures showing the original keep it whole.
+- **The app looks like a stack of folders**: the toolbar's tabs and each pane's name sit on folder tabs, the side panes
+  and title bar are finely grained kraft card, and the editor is a flat cream sheet.
 
 ## 2026-12-13
 

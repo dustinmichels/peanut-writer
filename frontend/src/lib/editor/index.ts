@@ -29,7 +29,7 @@ export {
 } from "./commands";
 export { crossRefs, equationsField, itemsField, textOf } from "./fields";
 export { focusedLines, focusSection } from "./focus";
-export { goTo, goToFlash, lineScrollTop, revealLine, revealSource } from "./reveal";
+export { goTo, goToFlash, lineScrollTop, revealLine, revealMargin, revealSource } from "./reveal";
 export { createEditor, replaceDoc } from "./setup";
 export { setShowMarkdown } from "./theme";
 export type { Handlers } from "./types";

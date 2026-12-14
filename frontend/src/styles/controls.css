@@ -45,6 +45,34 @@
   opacity: 0.5;
 }
 
+/* A folder tab behind its label: a card with sloped, rounded shoulders, open
+   at the bottom into the card below (--tab-card), over that card's top edge. */
+.folder-tab {
+  position: relative;
+  isolation: isolate;
+}
+.folder-tab::before {
+  content: "";
+  position: absolute;
+  inset: 0 -9px -1px;
+  z-index: -1;
+  border: 1px solid var(--tab-edge, var(--border-strong));
+  border-bottom: 0;
+  border-radius: 9px 9px 0 0;
+  background: var(--tab-card, var(--surface));
+  transform: perspective(70px) rotateX(18deg);
+  transform-origin: bottom;
+}
+/* A pane's name, on a tab of the pane's own card (its header is the darker
+   card behind). */
+header > .folder-tab {
+  align-self: flex-end;
+  height: 23px;
+  margin-left: 6px;
+  line-height: 23px;
+  --tab-card: var(--panel);
+}
+
 .field {
   display: flex;
   flex-direction: column;

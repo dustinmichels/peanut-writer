@@ -1,27 +1,48 @@
 // Keeps the editor and preview scrolled to the same place, and tracks the
-// heading the editor is scrolled to (for the outline). Headings are the
-// anchors: between two of them, each pane's position is interpolated from the
+// heading the editor is scrolled to (for the outline). Every block the preview
+// marks (paragraph, heading, figure, table, equation, code) is an anchor: the
+// block a third of the way down one pane is a third of the way down the
+// other, and between two blocks each pane's position is interpolated from the
 // other's. While linked (state.scrollLinked), scrolling either pane brings the
 // other along; only the link button unlinks them.
 
 import { watch } from "vue";
 import type { EditorView } from "@codemirror/view";
-import { focusedLines, lineScrollTop } from "@/lib/editor";
+import { bisect } from "@/lib/bisect";
+import { focusedLines, lineScrollTop, revealMargin } from "@/lib/editor";
 import { state } from "@/lib/store";
 
-type Anchor = [editor: number, preview: number]; // scrollTops showing the same place
+type Point = [editor: number, preview: number]; // scrollTops showing the same place
+
+// Anchors are the points at blocks lo to hi-1 (from at), with start and end
+// around them.
+interface Anchors {
+  at: (i: number) => Point;
+  lo: number;
+  hi: number;
+  start: Point;
+  end: Point;
+}
+
+// PreviewBlocks is where the preview shows the source's blocks: the lines of
+// those that go down the pages in source order, ascending, and the preview's
+// content y (px) of a marked line.
+export interface PreviewBlocks {
+  lines: number[];
+  y: (line: number) => number | undefined;
+}
 
 // How long after one pane is moved to follow the other its scroll events are
 // taken as the echo of following rather than the user's.
 const echoMs = 150;
 
-// syncScroll links the editor to the preview's scroller, which maps heading
-// source lines to the scrollTop showing them. It returns the teardown, link,
-// which links the panes and lines the preview up with the editor, and unlink.
+// syncScroll links the editor to the preview's scroller and its blocks. It
+// returns the teardown, link, which links the panes and lines the preview up
+// with the editor, and unlink.
 export function syncScroll(
   view: EditorView,
   preview: HTMLElement,
-  headingTops: () => Map<number, number>,
+  blocks: () => PreviewBlocks,
 ): { stop: () => void; link: () => void; unlink: () => void } {
   const ed = view.scrollDOM;
   let previewUntil = 0; // preview scroll events before this are echoes
@@ -34,30 +55,40 @@ export function syncScroll(
     return f ? state.outline.filter((h) => h.line >= f.first && h.line <= f.last) : state.outline;
   }
 
-  // anchors pairs the panes' positions at the start, at each heading both
-  // can scroll to, and at the end; strictly increasing in both. Focused on a
-  // section, the editor's start and end are the section's in the preview.
-  function anchors(): Anchor[] {
+  // anchors pairs the panes' positions at the start, at the blocks in [lo,
+  // hi) (both can scroll to them, strictly increasing in both), and at the
+  // end. Points are computed on demand: a scroll needs only a few, found by
+  // bisection. Focused on a section, the editor's start and end are the
+  // section's in the preview.
+  function anchors(): Anchors {
+    const { lines, y } = blocks();
     const eMax = Math.max(0, ed.scrollHeight - ed.clientHeight);
     let pMax = Math.max(0, preview.scrollHeight - preview.clientHeight);
-    const tops = headingTops();
     let p0 = 0;
+    let from = 0;
+    // Lines past the end are the last render's, of text since deleted.
+    let to = bisect(0, lines.length, (i) => lines[i] > view.state.doc.lines);
     const f = focusedLines(view.state);
     if (f) {
-      p0 = Math.min(pMax, tops.get(f.first) ?? 0);
+      p0 = Math.min(pMax, Math.max(0, (y(f.first) ?? revealMargin) - revealMargin));
       const next = state.outline.find((h) => h.line > f.last);
-      pMax = Math.max(p0, Math.min(pMax, (next && tops.get(next.line)) ?? pMax));
+      const ny = next && y(next.line);
+      pMax = Math.max(p0, Math.min(pMax, ny === undefined ? pMax : ny - revealMargin));
+      from = bisect(0, to, (i) => lines[i] >= f.first);
+      to = bisect(from, to, (i) => lines[i] > f.last);
     }
-    const out: Anchor[] = [[0, p0]];
-    for (const h of headings()) {
-      const p = tops.get(h.line);
-      const e = lineScrollTop(view, h.line);
-      if (p === undefined || e === undefined) continue;
-      const [le, lp] = out[out.length - 1];
-      if (e > le && p > lp && e < eMax && p < pMax) out.push([e, p]);
-    }
-    out.push([eMax, pMax]);
-    return out;
+    const eRef = ed.clientHeight / 3 - revealMargin;
+    const pRef = preview.clientHeight / 3;
+    const at = (i: number): Point => [lineScrollTop(view, lines[i])! - eRef, y(lines[i])! - pRef];
+    const lo = bisect(from, to, (i) => {
+      const [e, p] = at(i);
+      return e > 0 && p > p0;
+    });
+    const hi = bisect(lo, to, (i) => {
+      const [e, p] = at(i);
+      return e >= eMax || p >= pMax;
+    });
+    return { at, lo, hi, start: [0, p0], end: [eMax, pMax] };
   }
 
   // follow tracks the editor's heading and, while linked, brings the preview
@@ -66,7 +97,7 @@ export function syncScroll(
     state.currentHeading = currentHeading();
     if (!state.scrollLinked) return;
     previewUntil = performance.now() + echoMs;
-    preview.scrollTop = along(anchors(), ed.scrollTop);
+    preview.scrollTop = along(anchors(), ed.scrollTop, 0);
   }
 
   // currentHeading is the last heading at or above the editor's top; at the
@@ -92,13 +123,12 @@ export function syncScroll(
   const onPreview = () => {
     if (!state.scrollLinked || performance.now() < previewUntil) return;
     editorUntil = performance.now() + echoMs;
-    const swapped = anchors().map(([e, p]): Anchor => [p, e]);
-    ed.scrollTop = along(swapped, preview.scrollTop);
+    ed.scrollTop = along(anchors(), preview.scrollTop, 1);
   };
   ed.addEventListener("scroll", onEditor, { passive: true });
   preview.addEventListener("scroll", onPreview, { passive: true });
 
-  // A new render or zoom moves the headings in the preview, and focusing on
+  // A new render or zoom moves the blocks in the preview, and focusing on
   // a section (or no longer) changes what the editor shows, maybe without
   // scrolling it: line them up again (after the pages are laid out).
   const stop = watch(
@@ -123,14 +153,14 @@ export function syncScroll(
   };
 }
 
-// along maps the editor's scrollTop x to the preview's, linearly between the
-// anchors around it.
-function along(pts: Anchor[], x: number): number {
-  let i = 1;
-  while (i < pts.length - 1 && x > pts[i][0]) i++;
-  const a = pts[i - 1];
-  const b = pts[i];
-  const span = b[0] - a[0];
-  const t = span > 0 ? Math.min(1, Math.max(0, (x - a[0]) / span)) : 0;
-  return a[1] + t * (b[1] - a[1]);
+// along maps pane side's scrollTop x (0: editor, 1: preview) to the other
+// pane's, linearly between the anchors around it.
+function along({ at, lo, hi, start, end }: Anchors, x: number, side: 0 | 1): number {
+  const k = bisect(lo, hi, (i) => at(i)[side] > x);
+  const a = k > lo ? at(k - 1) : start;
+  const b = k < hi ? at(k) : end;
+  const o = 1 - side;
+  const span = b[side] - a[side];
+  const t = span > 0 ? Math.min(1, Math.max(0, (x - a[side]) / span)) : 0;
+  return a[o] + t * (b[o] - a[o]);
 }

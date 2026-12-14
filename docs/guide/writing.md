@@ -52,7 +52,8 @@ in, then whichever heading (or place in the preview) you click.
 
 ![The outline beside the editor](/screenshots/outline.png)
 
-The editor and preview scroll together, lined up at each heading. To look elsewhere in one pane alone, click the link
+The editor and preview scroll together, lined up paragraph by paragraph (and at each heading, figure, table and
+equation). To look elsewhere in one pane alone, click the link
 button between them to break the link; click it again, or a heading in the outline, to relink. Clicking a page in the
 preview puts the cursor there in the editor.
 

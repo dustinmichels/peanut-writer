@@ -120,7 +120,7 @@ function pick(f: () => unknown) {
   align-items: center;
   height: 44px;
   padding: 0 12px 0 84px; /* the window's traffic lights sit on the left */
-  background: linear-gradient(180deg, #fbf3e8, #f6ecdf);
+  background: var(--grain), var(--bg);
 }
 button,
 .menu {

@@ -128,7 +128,7 @@ watch(() => state.outline, focusCurrentSection);
 }
 .splitter {
   position: relative;
-  background: var(--panel);
+  background: var(--grain), var(--panel);
   border-left: 1px solid var(--border);
   border-right: 1px solid var(--border);
   cursor: col-resize;

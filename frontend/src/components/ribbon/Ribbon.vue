@@ -48,7 +48,7 @@ const PeanutBuddy = defineAsyncComponent(() => import("@/peanut/PeanutBuddy.vue"
       <button
         v-for="t in tabs"
         :key="t.id"
-        class="tab"
+        class="tab folder-tab"
         :class="{ on: !collapsed && tab === t.id, file: t.id === 'file' }"
         :aria-expanded="tab === t.id && !collapsed"
         @click="selectTab(t.id)"
@@ -75,72 +75,44 @@ const PeanutBuddy = defineAsyncComponent(() => import("@/peanut/PeanutBuddy.vue"
 <style scoped>
 /* As wide as the window (the app's column), however wide the open tab: the panel scrolls. */
 .ribbon {
-  background: linear-gradient(180deg, #f6ecdf, var(--panel));
+  background: var(--grain), var(--bg);
 }
-/* The bottom border is the wooden ledge Peanut walks along, shown whether or
-   not the panel is collapsed: a thin plank with a lit top edge, a shadowed
-   underside, long drifting grain and slow figure. The open tab's wood frame
-   carries it up and around that tab. */
+/* A row of folder tabs. The bottom edge is the top of the front folder (the
+   panel), shown whether or not the panel is collapsed; Peanut walks along it. */
 .tabs {
-  --wood: #d6b187;
   display: flex;
-  gap: 2px;
-  padding: 0 10px;
-  border-bottom: 3px solid transparent;
-  background:
-    linear-gradient(
-        180deg,
-        rgba(255, 243, 225, 0.5) 0 1px,
-        transparent 1px calc(100% - 1px),
-        rgba(110, 66, 32, 0.25) calc(100% - 1px)
-      )
-      0 100% / 100% 3px no-repeat border-box,
-    repeating-linear-gradient(
-        179.6deg,
-        transparent 0 1px,
-        rgba(120, 72, 34, 0.12) 1px 1.5px,
-        transparent 1.5px 2.4px
-      )
-      0 100% / 100% 3px no-repeat border-box,
-    repeating-linear-gradient(
-        90deg,
-        rgba(120, 70, 30, 0) 0,
-        rgba(120, 70, 30, 0.08) 41px,
-        rgba(120, 70, 30, 0) 67px,
-        rgba(255, 236, 205, 0.12) 121px,
-        rgba(120, 70, 30, 0) 173px
-      )
-      0 100% / 100% 3px no-repeat border-box,
-    linear-gradient(180deg, #dfc29e, #cda477) 0 100% / 100% 3px no-repeat border-box;
+  gap: 10px;
+  padding: 6px 18px 0;
+  border-bottom: 1px solid var(--border-strong);
 }
+/* Closed tabs are folders filed behind, their tabs standing on its edge. */
 .tab {
-  height: 28px;
+  --tab-card: #e2d3bb;
+  --tab-edge: #d3bfa2;
+  height: 27px;
   padding: 0 14px;
   border: 0;
-  border-radius: 8px 8px 0 0;
   background: transparent;
   font-weight: 500;
   color: var(--quote);
 }
+.tab::before {
+  bottom: 0;
+}
 .tab:hover {
+  --tab-card: #e9dcc7;
   color: var(--ink);
 }
-/* Framed in wood on three sides and dropped over the plank, so the ledge
-   climbs around the open tab and the tab opens into the panel below. Border
-   and padding together keep the label where it sits on a closed tab. */
+/* The open tab is the front folder: cream, and running on into the panel. */
 .tab.on {
-  height: 31px;
-  margin-bottom: -3px;
-  padding: 0 11px 6px;
-  border: 3px solid transparent;
-  border-bottom: 0;
-  border-radius: 10px 10px 0 0;
-  background:
-    linear-gradient(var(--surface), var(--surface)) padding-box,
-    linear-gradient(180deg, rgba(255, 243, 225, 0.4), transparent 6px) border-box,
-    var(--wood) border-box;
+  --tab-card: var(--surface);
+  --tab-edge: var(--border-strong);
+  z-index: 1;
   color: var(--roast);
   font-weight: 650;
+}
+.tab.on::before {
+  bottom: -1px;
 }
 .tab.file {
   color: var(--accent);

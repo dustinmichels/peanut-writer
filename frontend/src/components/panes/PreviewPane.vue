@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { AlertTriangle, PanelRightClose } from "lucide-vue-next";
 import { togglePreview } from "@/lib/actions";
+import { inOrder } from "@/lib/bisect";
+import type { PreviewBlocks } from "@/lib/scrollsync";
 import { pageURL, state } from "@/lib/store";
 
 // A page as shown: its SVG, drawn as an image.
@@ -32,6 +34,8 @@ interface Mark {
   y: number;
 }
 let marks = new Map<number, Mark>();
+// The marked lines, ascending, whose blocks go down the pages in that order.
+let ordered: number[] = [];
 
 // Pages are shown as images: each page's SVG keeps its ids to itself, and
 // swapping a whole set at once doesn't flicker. A page whose SVG hasn't
@@ -50,6 +54,13 @@ watch(
       for (const { line, x, y } of p.marks ?? [])
         if (!marks.has(line)) marks.set(line, { page, x, y });
     });
+    ordered = inOrder(
+      [...marks.keys()].sort((a, b) => a - b),
+      (a, b) => {
+        const [m, n] = [marks.get(a)!, marks.get(b)!];
+        return m.page < n.page || (m.page === n.page && m.y < n.y);
+      },
+    );
   },
 );
 
@@ -71,19 +82,18 @@ onMounted(() => {
 });
 onBeforeUnmount(() => ro?.disconnect());
 
-// headingTops maps each heading's source line to the scrollTop that shows
-// the heading at the top of the preview.
-function headingTops(): Map<number, number> {
-  const tops = new Map<number, number>();
+// blocks is where the pages show the marked blocks, for scroll sync.
+function blocks(): PreviewBlocks {
   const els = scroller.value?.querySelectorAll<HTMLElement>(".page");
-  if (!els) return tops;
-  for (const h of state.outline) {
-    const at = marks.get(h.line);
-    const page = at && els[at.page];
-    // Leave a margin above the heading.
-    if (page) tops.set(h.line, page.offsetTop + (at.y - 24) * PX * zoom.value);
-  }
-  return tops;
+  const scale = PX * zoom.value;
+  return {
+    lines: ordered,
+    y(line) {
+      const at = marks.get(line);
+      const page = at && els?.[at.page];
+      return page ? page.offsetTop + at.y * scale : undefined;
+    },
+  };
 }
 
 // clicked finds where in the source a click on page i is, when the panes
@@ -118,13 +128,13 @@ function clicked(e: MouseEvent, i: number) {
 }
 // pickable: a click on a page shows that spot in the editor.
 const pickable = computed(() => !state.scrollLinked && !state.customizing);
-defineExpose({ scroller, headingTops });
+defineExpose({ scroller, blocks });
 </script>
 
 <template>
   <section class="pane" aria-label="Preview">
     <header>
-      <span>Preview</span>
+      <span class="folder-tab">Preview</span>
       <!-- Customizing needs the preview, so it can't be hidden then. -->
       <button v-if="!state.customizing" title="Hide preview" @click="togglePreview">
         <PanelRightClose :size="14" />
@@ -195,8 +205,11 @@ header {
   font-family: var(--rounded);
   font-weight: 650;
   color: var(--roast);
-  background: var(--panel);
-  border-bottom: 1px solid var(--border);
+  background: var(--grain), var(--bg);
+  border-bottom: 1px solid var(--border-strong);
+}
+header > .folder-tab {
+  --tab-card: var(--canvas);
 }
 header button {
   display: grid;
@@ -216,7 +229,7 @@ header button:hover {
   position: relative;
   min-width: 0;
   overflow: auto;
-  background: radial-gradient(circle at 50% 0, #efe7dc, var(--canvas));
+  background: var(--grain), var(--canvas);
 }
 .pages {
   display: flex;

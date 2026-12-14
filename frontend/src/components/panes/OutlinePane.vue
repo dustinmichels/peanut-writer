@@ -40,7 +40,7 @@ watch(current, () => list.value?.querySelector(".current")?.scrollIntoView({ blo
 <template>
   <nav class="outline" aria-label="Outline">
     <header>
-      <span>Outline</span>
+      <span class="folder-tab">Outline</span>
       <button title="Hide outline" @click="toggleOutline"><PanelLeftClose :size="14" /></button>
     </header>
     <label v-if="state.outline.length" class="focus">
@@ -73,7 +73,7 @@ watch(current, () => list.value?.querySelector(".current")?.scrollIntoView({ blo
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--panel);
+  background: var(--grain), var(--panel);
   border-right: 1px solid var(--border);
 }
 header {
@@ -85,7 +85,8 @@ header {
   font-family: var(--rounded);
   font-weight: 650;
   color: var(--roast);
-  border-bottom: 1px solid var(--border);
+  background: var(--grain), var(--bg);
+  border-bottom: 1px solid var(--border-strong);
 }
 header button {
   display: grid;

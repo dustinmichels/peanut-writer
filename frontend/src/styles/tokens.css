@@ -1,10 +1,12 @@
 /* tokens.css holds the theme: palette, fonts, shadow, and root text defaults. */
 
 :root {
-  /* Roasted-peanut palette. */
-  --bg: #f7f1e8;
-  --surface: #fffdf9;
-  --panel: #fbf6ef;
+  /* Roasted-peanut palette, as a stack of folders: kraft card behind,
+     cream sheets in front. */
+  --bg: #ebdfcb;
+  --surface: #fffcf6;
+  --panel: #f1e7d7;
+  --cream: #f6e9d2;
   --border: #eadccb;
   --border-strong: #dcc8b1;
   --ink: #2b2118;
@@ -19,7 +21,7 @@
   --highlight: #fbe7a1;
   --hover: rgba(217, 158, 130, 0.16);
   --active: rgba(217, 158, 130, 0.3);
-  --canvas: #e8e0d4;
+  --canvas: #e6d9c5;
   --danger: #b4412f;
   --focus: #3d7bd9; /* the outline's box around the section focused on */
 
@@ -29,6 +31,9 @@
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
 
   --shadow: 0 10px 30px -8px rgba(120, 70, 20, 0.22), 0 2px 8px rgba(120, 70, 20, 0.08);
+
+  /* The fine tooth of kraft card, layered over its color. Tiles seamlessly. */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='t'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .22 0 0 0 0 .1 .26 0 0 0 -.1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23t)'/%3E%3C/svg%3E");
 
   font-family: var(--ui);
   font-size: 13px;

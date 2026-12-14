@@ -72,7 +72,7 @@ function cited(key: string) {
 <template>
   <aside class="references" aria-label="References">
     <header>
-      <span>References</span>
+      <span class="folder-tab">References</span>
       <button title="Hide references" @click="toggleReferencesPane">
         <PanelLeftClose :size="14" />
       </button>
@@ -148,7 +148,8 @@ header {
   font-family: var(--rounded);
   font-weight: 650;
   color: var(--roast);
-  border-bottom: 1px solid var(--border);
+  background: var(--grain), var(--bg);
+  border-bottom: 1px solid var(--border-strong);
 }
 button {
   display: grid;

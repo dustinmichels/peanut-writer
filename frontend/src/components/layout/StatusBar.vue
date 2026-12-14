@@ -73,8 +73,8 @@ const pages = computed(() => state.pages.length);
   padding: 0 12px;
   font-size: 11.5px;
   color: var(--quote);
-  background: linear-gradient(180deg, var(--panel), #f3e8da);
-  border-top: 1px solid var(--border);
+  background: var(--grain), var(--bg);
+  border-top: 1px solid var(--border-strong);
 }
 b {
   color: var(--roast);
