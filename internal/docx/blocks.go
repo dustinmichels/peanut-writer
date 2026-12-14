@@ -144,7 +144,7 @@ func (w *writer) block(b *doc.Block) {
 	case doc.BlockPageBreak:
 		w.para("", "", `<w:r><w:br w:type="page"/></w:r>`)
 	case doc.BlockTOC:
-		w.toc()
+		w.toc(b.Level)
 	case doc.BlockEquation:
 		w.equation(b)
 	case doc.BlockBibliography:
@@ -466,12 +466,13 @@ func (w *writer) table(b *doc.Block) {
 	w.para("", fmt.Sprintf(`<w:spacing w:before="0" w:after="0" w:line="%d" w:lineRule="exact"/><w:ind w:firstLine="0"/>`, twips(max(w.st.SpaceAfter, 6))), runs)
 }
 
-// toc writes a "Contents" heading and a TOC field that Word fills in.
-func (w *writer) toc() {
+// toc writes a "Contents" heading and a TOC field that Word fills in, with
+// headings of levels 1 to depth.
+func (w *writer) toc(depth int) {
 	w.hasTOC = true
 	w.para("TOCHeading", "", w.run("Contents", runProps{}))
 	var sb strings.Builder
-	w.field(&sb, `TOC \o "1-3" \h \z \u`, "Right-click and choose Update Field to build the table of contents.", runProps{})
+	w.field(&sb, fmt.Sprintf(`TOC \o "1-%d" \h \z \u`, depth), "Right-click and choose Update Field to build the table of contents.", runProps{})
 	w.para("", `<w:ind w:firstLine="0"/>`, sb.String())
 }
 

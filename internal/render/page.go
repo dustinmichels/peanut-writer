@@ -16,6 +16,18 @@ type Page struct {
 	Width  float64 `json:"width"` // points
 	Height float64 `json:"height"`
 	Marks  []Mark  `json:"marks"` // in source order
+	Links  []Link  `json:"links"`
+}
+
+// Link is a spot on a page that goes to a source line when clicked: a
+// table of contents entry, to its heading. Its box is in points from the
+// page's top left.
+type Link struct {
+	Line int     `json:"line"`
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	W    float64 `json:"w"`
+	H    float64 `json:"h"`
 }
 
 // Mark is where a marked block (see peanut.typ's _mark) starts on its page:
@@ -32,33 +44,38 @@ var (
 	transformFn = regexp.MustCompile(`(\w+)\(([^)]*)\)`)
 )
 
-// markOpen starts a mark: an invisible link to `peanut:<line>`.
-const markOpen = `<a href="peanut:`
+// Marks are invisible links to `peanut:<line>`, links `peanut-goto:<line>`.
+const (
+	markHref = "peanut:"
+	linkHref = "peanut-goto:"
+)
 
-// readPage reads a page Typst drew for the preview. Its marks are taken out:
-// they hold source line numbers, so with them a page would change whenever
-// lines were added or removed above it, though it looks the same.
+// readPage reads a page Typst drew for the preview. Its marks and links are
+// taken out: they hold source line numbers, so with them a page would change
+// whenever lines were added or removed above it, though it looks the same.
 func readPage(svg string) Page {
 	p := Page{Width: 612, Height: 792}
 	if m := viewBox.FindStringSubmatch(svg[:min(len(svg), 300)]); m != nil {
 		p.Width, _ = strconv.ParseFloat(m[1], 64)
 		p.Height, _ = strconv.ParseFloat(m[2], 64)
 	}
-	if strings.Contains(svg, markOpen) {
-		svg, p.Marks = takeMarks(svg)
+	if strings.Contains(svg, `href="peanut`) {
+		svg, p.Marks, p.Links = takeMarks(svg)
 	}
 	p.SVG = svg
 	p.Key = strconv.FormatUint(maphash.String(keySeed, svg), 36)
 	return p
 }
 
-// takeMarks returns svg without its marks, and where they were: each mark's
-// origin mapped through the transforms of the elements around it. Typst's
-// SVG has no comments, text or CDATA, so its tags are all there is to read.
-func takeMarks(svg string) (string, []Mark) {
+// takeMarks returns svg without its marks and links, and where they were:
+// each one's origin mapped through its transform and those of the elements
+// around it. Typst's SVG has no comments, text or CDATA, so its tags are all
+// there is to read.
+func takeMarks(svg string) (string, []Mark, []Link) {
 	var b strings.Builder
 	b.Grow(len(svg))
 	var marks []Mark
+	var links []Link
 	var transforms []string // the open elements'
 	kept := 0               // svg[:kept] is in b, or left out
 	for i := 0; i < len(svg); {
@@ -74,19 +91,28 @@ func takeMarks(svg string) (string, []Mark) {
 			if len(transforms) > 0 {
 				transforms = transforms[:len(transforms)-1]
 			}
-		case strings.HasPrefix(tag, markOpen):
+		case strings.HasPrefix(tag, "<a ") && ourHref(attr(tag, "href")):
 			closeAt := strings.Index(svg[end:], "</a>")
-			n := strings.IndexByte(tag[len(markOpen):], '"')
-			if closeAt < 0 || n < 0 { // not a mark after all: an element like any other
-				transforms = append(transforms, "")
+			if closeAt < 0 { // not closed: an element like any other
+				transforms = append(transforms, attr(tag, "transform"))
 				break
 			}
-			line, _ := strconv.Atoi(tag[len(markOpen) : len(markOpen)+n])
-			var x, y float64
+			href := attr(tag, "href")
+			x, y := applyTransform(attr(tag, "transform"), 0, 0)
 			for j := len(transforms) - 1; j >= 0; j-- {
 				x, y = applyTransform(transforms[j], x, y)
 			}
-			marks = append(marks, Mark{line, x, y})
+			if line, ok := strings.CutPrefix(href, linkHref); ok {
+				// Its box is the rect inside; the transforms around only move it.
+				rect := svg[end : end+closeAt]
+				n, _ := strconv.Atoi(line)
+				w, _ := strconv.ParseFloat(attr(rect, "width"), 64)
+				h, _ := strconv.ParseFloat(attr(rect, "height"), 64)
+				links = append(links, Link{n, x, y, w, h})
+			} else if line, ok := strings.CutPrefix(href, markHref); ok {
+				n, _ := strconv.Atoi(line)
+				marks = append(marks, Mark{n, x, y})
+			}
 			b.WriteString(svg[kept:i])
 			end += closeAt + len("</a>")
 			kept = end
@@ -97,8 +123,10 @@ func takeMarks(svg string) (string, []Mark) {
 		i = end
 	}
 	b.WriteString(svg[kept:])
-	return b.String(), marks
+	return b.String(), marks, links
 }
+
+func ourHref(h string) bool { return strings.HasPrefix(h, markHref) || strings.HasPrefix(h, linkHref) }
 
 // tagEnd is where the tag starting at s[i] ends: past its '>', skipping any
 // in quoted attribute values.

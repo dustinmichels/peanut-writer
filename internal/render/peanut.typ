@@ -43,6 +43,20 @@
   body
 }
 
+// _source-line is the line in the first mark in c, 0 when it has none.
+#let _source-line(c) = {
+  if type(c) != content { return 0 }
+  if c.func() == link and _peanut-link(c) { return int(c.dest.slice(7)) }
+  if c.has("children") {
+    for x in c.children {
+      let l = _source-line(x)
+      if l > 0 { return l }
+    }
+  }
+  if c.has("body") { return _source-line(c.body) }
+  0
+}
+
 // Whether content is being laid out inside the outline.
 #let _in_outline = state("peanut-in-outline", false)
 
@@ -183,7 +197,7 @@
   else if t == "codeblock" { raw(n.at("text", default: ""), block: true, lang: n.at("lang", default: none)) }
   else if t == "rule" { block(above: 1.2em, below: 1.2em, line(length: 100%, stroke: 0.6pt + luma(160))) }
   else if t == "pagebreak" { pagebreak(weak: true) }
-  else if t == "toc" { outline(depth: 3) } // levels 1–3, as in Word and the web page
+  else if t == "toc" { outline(depth: n.at("level", default: 3)) }
   else if t == "bibliography" {
     // The style is set only when a citation is of a source refs.bib has.
     let style = n.at("text", default: "")
@@ -268,6 +282,19 @@
   // Outline entries repeat heading text: leave the preview's marks and
   // footnotes out.
   show outline: it => {
+    // In the preview, an entry is covered by a `peanut-goto:<line>` link to
+    // its heading's source line, for a click on it to go there
+    // (render.readPage). Set over it, as the entry's own link would win
+    // inside it, and isn't in the SVG.
+    show outline.entry: e => {
+      let l = _source-line(e.element.body)
+      if not _preview or l == 0 { return e }
+      layout(size => {
+        let h = measure(e, width: size.width).height
+        place(dy: -0.3em, link("peanut-goto:" + str(l), box(width: size.width, height: h + 0.6em)))
+        e
+      })
+    }
     show: _unmarked
     _in_outline.update(true)
     it

@@ -131,7 +131,7 @@ func (w *writer) collectHeadings(bs []doc.Block) {
 				}
 				w.headings[b] = h
 				w.placed[h.id] = true
-				if level <= 3 && text != "" {
+				if text != "" {
 					w.toc = append(w.toc, tocEntry{level, h.id, h.number, b})
 				}
 			case doc.BlockList:
@@ -245,7 +245,7 @@ func (w *writer) block(b *doc.Block) {
 	case doc.BlockPageBreak:
 		w.out.WriteString("<div class=\"pagebreak\"></div>\n")
 	case doc.BlockTOC:
-		w.tocBlock()
+		w.tocBlock(b.Level)
 	case doc.BlockEquation:
 		w.equation(b)
 	case doc.BlockBibliography:
@@ -492,10 +492,14 @@ func (w *writer) table(b *doc.Block) {
 	w.out.WriteString("</tbody>\n</table>\n</figure>\n")
 }
 
-// tocBlock writes the table of contents: headings of levels 1–3, linked.
-func (w *writer) tocBlock() {
+// tocBlock writes the table of contents: headings of levels 1 to depth,
+// linked.
+func (w *writer) tocBlock(depth int) {
 	w.out.WriteString("<nav class=\"toc\">\n<p class=\"toc-title\">Contents</p>\n<ul>\n")
 	for _, e := range w.toc {
+		if e.level > depth {
+			continue
+		}
 		num := ""
 		if e.number != "" {
 			num = `<span class="num">` + e.number + `</span> `
@@ -979,6 +983,7 @@ func (w *writer) css() string {
 	p(".toc ul { list-style: none; padding: 0; margin: 0; }")
 	p(".toc .l2 { padding-left: 1.5em; }")
 	p(".toc .l3 { padding-left: 3em; }")
+	p(".toc .l4, .toc .l5, .toc .l6 { padding-left: 4.5em; }")
 	p(".toc a, a.ref, .fnref a, a.back { color: inherit; text-decoration: none; }")
 	p(".toc a:hover, a.ref:hover, .fnref a:hover { text-decoration: underline; }")
 	p(".fnref { line-height: 0; }")

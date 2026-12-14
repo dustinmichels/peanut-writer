@@ -177,7 +177,7 @@ func (w *writer) styles() string {
 			ppr: `<w:keepNext/><w:keepLines/>` + spacing(w.headingSize(1)*0.9, 6) + noIndent + jc("left") + `<w:outlineLvl w:val="9"/>`,
 			rpr: rpr(st.HeadingFont, st.HeadingBold, false, st.HeadingColor, w.headingSize(1))},
 	)
-	for level := 1; level <= 3; level++ {
+	for level := 1; level <= 6; level++ {
 		defs = append(defs, styleDef{typ: "paragraph", id: fmt.Sprintf("TOC%d", level), name: fmt.Sprintf("toc %d", level),
 			basedOn: "Normal", next: "Normal", priority: 39, hidden: true,
 			ppr: `<w:spacing w:after="100"/>` + fmt.Sprintf(`<w:ind w:left="%d" w:firstLine="0"/>`, 220*(level-1)) + jc("left")})

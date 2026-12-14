@@ -68,5 +68,6 @@ preview puts the cursor there in the editor.
   aren't printed.
 - **Citations & Footnotes → All Notes** lists every note beside its sentence; click either to go there.
 - **Insert → Contents** inserts a table of contents that updates itself. In the editor it's a **TOC** bar: drag its
-  grip (⠿) to move it, or backspace into it to delete it.
+  grip (⠿) to move it, pick how many heading levels it lists (1–3 unless you choose otherwise), or backspace into it
+  to delete it. In the preview, click an entry to go to its heading.
 - **Insert → Page Break** starts a new page; **Insert → Divider** draws a line.

@@ -44,7 +44,8 @@ const sync = useScrollSync(preview, previewShown);
 useAppEvents();
 useStartup();
 
-// jump shows a heading from the outline in the editor (within its top-level
+// jump shows a heading from the outline or a table of contents entry in the
+// preview in the editor (within its top-level
 // section, when focused on sections), and the preview follows (linked again if
 // it wasn't).
 function jump(line: number) {
@@ -102,7 +103,7 @@ watch(() => state.outline, focusCurrentSection);
         </button>
         <span v-else />
       </div>
-      <PreviewPane v-show="previewShown" ref="preview" @pick="pick" />
+      <PreviewPane v-show="previewShown" ref="preview" @pick="pick" @jump="jump" />
       <PaneRail v-if="!previewShown" label="Preview" side="right" @open="togglePreview" />
     </main>
     <StatusBar />

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -301,6 +302,33 @@ func TestPageKeyIgnoresLinesAbove(t *testing.T) {
 	}
 	if m := ma[0]; m.X <= 0 || m.X > a[1].Width/2 || m.Y <= 0 || m.Y > a[1].Height/2 {
 		t.Errorf("heading mark at (%g, %g); want it in the page's top left", m.X, m.Y)
+	}
+}
+
+// Each entry of a table of contents in the preview links to its heading's
+// source line, down to the depth asked for, and the links are out of the SVG.
+func TestTOCLinks(t *testing.T) {
+	ty, err := Find()
+	if err != nil {
+		t.Skip(err)
+	}
+	src := "[TOC]{depth=2}\n\n# One\n\n## Two\n\n### Three\n"
+	pages, _, err := ty.Preview(context.Background(), doc.Parse(src, t.TempDir()), templates.List()[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []int
+	for _, l := range pages[0].Links {
+		if l.W <= 0 || l.H <= 0 {
+			t.Errorf("link %+v has no size", l)
+		}
+		lines = append(lines, l.Line)
+	}
+	if !slices.Equal(lines, []int{3, 5}) {
+		t.Errorf("links to lines %v; want [3 5]", lines)
+	}
+	if strings.Contains(pages[0].SVG, "peanut-goto:") {
+		t.Error("links left in the SVG")
 	}
 }
 

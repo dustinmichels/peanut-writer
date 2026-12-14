@@ -16,6 +16,8 @@ const emit = defineEmits<{
   // pick: a click on a page, at source line `line`, a fraction t of the way
   // to line `next` (0 when there's no next).
   pick: [line: number, next: number, t: number];
+  // jump: a click on a table of contents entry, of the heading at `line`.
+  jump: [line: number];
 }>();
 
 const scroller = useTemplateRef("scroller");
@@ -164,6 +166,20 @@ defineExpose({ scroller, headingTops });
           @click="clicked($event, i)"
         >
           <img :src="p.url" :alt="`Page ${i + 1}`" draggable="false" />
+          <!-- From state.pages: a page kept for its looks may have moved lines. -->
+          <button
+            v-for="(l, j) in state.pages[i]?.links ?? []"
+            :key="j"
+            class="goto"
+            title="Go to this heading"
+            :style="{
+              left: `${l.x * PX * zoom}px`,
+              top: `${l.y * PX * zoom}px`,
+              width: `${l.w * PX * zoom}px`,
+              height: `${l.h * PX * zoom}px`,
+            }"
+            @click.stop="emit('jump', l.line)"
+          />
         </div>
         <div v-if="!pages.length && !state.renderError && !state.typstError" class="empty">
           <img src="/peanut.svg" alt="" />
@@ -223,6 +239,7 @@ header button:hover {
   min-width: min-content;
 }
 .page {
+  position: relative;
   flex: none;
   background: white;
   box-shadow:
@@ -231,6 +248,17 @@ header button:hover {
 }
 .pickable .page {
   cursor: pointer;
+}
+.goto {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+.goto:hover {
+  background: rgba(60, 35, 15, 0.06);
 }
 .page img {
   display: block;

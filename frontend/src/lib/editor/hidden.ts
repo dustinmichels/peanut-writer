@@ -172,7 +172,7 @@ function buildHidden(view: EditorView): Hidden {
             m.to,
             "prefix",
             m.level
-              ? new HeadingMarkWidget(m.level)
+              ? new HeadingMarkWidget(m.level, m.to - m.from > m.level)
               : m.bullet
                 ? new BulletWidget()
                 : m.quote

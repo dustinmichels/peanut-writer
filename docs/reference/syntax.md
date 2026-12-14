@@ -16,6 +16,7 @@ it's what you'll see in **View → Markdown** (⌘/). This is the same list as H
 | `[text](https://…)`                | A link                                 |
 | `Text[^1]` … `[^1]: The note.`     | A footnote                             |
 | `[TOC]`                            | Table of contents                      |
+| `[TOC]{depth=2}`                   | Table of contents of levels 1–2        |
 | `\pagebreak`                       | Start a new page                       |
 | `---`                              | A divider line                         |
 

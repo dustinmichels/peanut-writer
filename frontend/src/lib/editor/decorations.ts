@@ -150,7 +150,7 @@ function buildDecorations(state: EditorState, handlers: Handlers): Decos {
     ranges.push({
       from: t.from,
       to: t.to,
-      deco: Decoration.replace({ widget: new TocWidget(), block: true }),
+      deco: Decoration.replace({ widget: new TocWidget(t.depth), block: true }),
       atomic: true,
     });
   }

@@ -24,7 +24,8 @@
 //   - LaTeX math: `$x^2$` in text (`$$…$$` for display math in text), and
 //     equations: a block from a line starting `$$` to one ending `$$`,
 //     optionally followed by `{#eq:name}`, which numbers it.
-//   - `[TOC]` (table of contents) and `\pagebreak` on a line of their own.
+//   - `[TOC]` (table of contents; `[TOC]{depth=2}` lists levels 1–2, not
+//     1–3) and `\pagebreak` on a line of their own.
 package doc
 
 import (
@@ -123,7 +124,7 @@ type Block struct {
 	Inlines []Inline `json:"inlines,omitempty"`
 	Caption []Inline `json:"caption,omitempty"`
 
-	// heading: 1–6.
+	// heading: 1–6. toc: the deepest heading level it lists, 1–6.
 	Level int `json:"level,omitempty"`
 	// The 1-based source line the block starts on (0 when unknown). The
 	// preview marks blocks with it to map pages back to the source.

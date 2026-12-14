@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-13
+
+- The table of contents' editor bar picks how many heading levels it lists (`[TOC]{depth=2}`), and clicking an entry
+  in the preview goes to its heading.
+
 ## 2026-12-09
 
 - New built-in template **Peanut Lite**: Peanut's look without the peanut icons.
