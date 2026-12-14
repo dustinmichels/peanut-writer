@@ -27,6 +27,7 @@ function start(e: PointerEvent, d: typeof drag) {
 
 // Dragging inside the crop moves it; anywhere else draws a new one.
 function down(e: PointerEvent) {
+  if (e.button !== 0) return;
   const p = point(e);
   const { x, y, w, h } = rect.value;
   const inside = p.x > x && p.x < x + w && p.y > y && p.y < y + h;
@@ -39,6 +40,7 @@ function down(e: PointerEvent) {
 
 // A corner's handle resizes the crop from the opposite corner.
 function corner(e: PointerEvent, right: boolean, bottom: boolean) {
+  if (e.button !== 0) return;
   const { x, y, w, h } = rect.value;
   start(e, { anchor: { x: right ? x : x + w, y: bottom ? y : y + h } });
 }
@@ -65,6 +67,12 @@ function move(e: PointerEvent) {
 }
 
 const loaded = ref(false);
+// A click without a drag keeps the whole picture.
+function up() {
+  drag = null;
+  if (!rect.value.w || !rect.value.h) rect.value = { x: 0, y: 0, w: 1, h: 1 };
+}
+
 // The crop in the picture's own pixels.
 const pixels = computed(() => {
   const i = img.value;
@@ -80,17 +88,20 @@ const pixels = computed(() => {
   };
 });
 const whole = computed(() => rect.value.w === 1 && rect.value.h === 1);
+// Set once Crop is clicked: the parent closes this when the file is saved.
+const busy = ref(false);
 
 function crop() {
   const i = img.value!;
   const { x, y, w, h } = pixels.value;
+  busy.value = true;
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
   c.getContext("2d")!.drawImage(i, x, y, w, h, 0, 0, w, h);
   // JPEG and WebP stay so (if the browser can write WebP); the rest become PNG.
   const type = /^data:image\/(jpeg|webp)/.exec(props.url)?.[0].slice(5) ?? "image/png";
-  c.toBlob((b) => b && emit("done", b), type, 0.92);
+  c.toBlob((b) => (b ? emit("done", b) : (busy.value = false)), type, 0.92);
 }
 </script>
 
@@ -101,8 +112,8 @@ function crop() {
       class="stage"
       @pointerdown="down"
       @pointermove="move"
-      @pointerup="drag = null"
-      @pointercancel="drag = null"
+      @pointerup="up"
+      @pointercancel="up"
     >
       <img ref="img" :src="url" alt="" draggable="false" @load="loaded = true" />
       <div
@@ -144,16 +155,16 @@ function crop() {
       <button
         type="button"
         class="btn"
-        :disabled="whole"
+        :disabled="whole || busy"
         @click="rect = { x: 0, y: 0, w: 1, h: 1 }"
       >
         Reset
       </button>
-      <button type="button" class="btn" @click="emit('cancel')">Cancel</button>
+      <button type="button" class="btn" :disabled="busy" @click="emit('cancel')">Cancel</button>
       <button
         type="button"
         class="btn primary"
-        :disabled="whole || pixels.w < 1 || pixels.h < 1"
+        :disabled="whole || busy || pixels.w < 1 || pixels.h < 1"
         @click="crop"
       >
         Crop

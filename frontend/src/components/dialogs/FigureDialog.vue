@@ -374,7 +374,14 @@ function remove() {
       <button type="button" class="btn danger icon" title="Delete figure" @click="remove">
         <Trash2 :size="14" />
       </button>
-      <button v-if="!grid" type="button" class="btn" title="Replace picture" @click="replace(0)">
+      <button
+        v-if="!grid"
+        type="button"
+        class="btn"
+        title="Replace picture"
+        :disabled="cropping !== null"
+        @click="replace(0)"
+      >
         <ImageUp :size="14" /> Replace…
       </button>
       <button
@@ -391,6 +398,7 @@ function remove() {
         type="button"
         class="btn"
         :title="grid ? 'Add pictures to the grid' : 'Add pictures beside this one, as a grid'"
+        :disabled="cropping !== null"
         @click="add"
       >
         <ImagePlus :size="14" /> Add more…
