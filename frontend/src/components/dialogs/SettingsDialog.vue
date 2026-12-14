@@ -9,7 +9,14 @@ import { errorText, state, toast } from "@/lib/store";
 
 const emit = defineEmits<{ close: [] }>();
 
-type Key = "autoFormat" | "headingCase" | "syncOnSave" | "syncOnQuit" | "peanut" | "peanutActivity";
+type Key =
+  | "autoFormat"
+  | "headingCase"
+  | "topLevelH2"
+  | "syncOnSave"
+  | "syncOnQuit"
+  | "peanut"
+  | "peanutActivity";
 type Value = boolean | string;
 type Section = "Auto format" | "Sync files" | "Peanut";
 // The fields are shown under these headings, in this order, after the hint
@@ -50,6 +57,13 @@ const fields: {
       { value: "title", label: "Title Case: “The Lord of the Rings”" },
       { value: "sentence", label: "Sentence case: “The lord of the rings”" },
     ],
+    needs: "autoFormat",
+  },
+  {
+    key: "topLevelH2",
+    section: "Auto format",
+    label: "Make ## the top-level heading",
+    hint: "When auto formatting, if the document has a # heading, each heading gets one more #: # becomes ##, ## becomes ###. The title belongs in the document's properties.",
     needs: "autoFormat",
   },
   {
@@ -184,7 +198,12 @@ async function submit() {
   state.syncOnSave = after.syncOnSave;
   state.syncOnQuit = after.syncOnQuit;
   emit("close");
-  if (after.autoFormat && (!before.autoFormat || after.headingCase !== before.headingCase))
+  if (
+    after.autoFormat &&
+    (!before.autoFormat ||
+      after.headingCase !== before.headingCase ||
+      after.topLevelH2 !== before.topLevelH2)
+  )
     autoFormat();
 }
 </script>

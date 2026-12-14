@@ -2,6 +2,9 @@
 
 ## 2026-12-13
 
+- A document with no `#` heading treats `##` as its top level: the contents, heading sizes, section numbers and Word
+  styles all start there. A new setting, **Make ## the top-level heading**, has auto format turn `#` into `##` (and
+  each deeper heading one level down).
 - The table of contents' editor bar picks how many heading levels it lists (`[TOC]{depth=2}`), and clicking an entry
   in the preview goes to its heading.
 - **Faster typing in long documents**: the editor no longer redraws every figure, table, reference and footnote on

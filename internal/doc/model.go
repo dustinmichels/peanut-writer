@@ -26,6 +26,8 @@
 //     optionally followed by `{#eq:name}`, which numbers it.
 //   - `[TOC]` (table of contents; `[TOC]{depth=2}` lists levels 1–2, not
 //     1–3) and `\pagebreak` on a line of their own.
+//   - Heading levels count from the shallowest used: with no `#`, `##` is
+//     level 1.
 package doc
 
 import (

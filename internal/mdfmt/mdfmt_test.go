@@ -62,6 +62,18 @@ func TestCaseHeadings(t *testing.T) {
 	}
 }
 
+func TestLowerHeadings(t *testing.T) {
+	in := "---\ntitle: x\n---\n\n# Part\n\n```\n# fenced\n```\n\n  ## Detail ##\n\n###### Deepest\n"
+	want := "---\ntitle: x\n---\n\n## Part\n\n```\n# fenced\n```\n\n  ### Detail ##\n\n###### Deepest\n"
+	if got := LowerHeadings(in); got != want {
+		t.Errorf("LowerHeadings:\n%s\nwant:\n%s", got, want)
+	}
+	// Already from ##: left alone.
+	if in := "## Part\n\n### Detail\n"; LowerHeadings(in) != in {
+		t.Errorf("LowerHeadings lowered %q", in)
+	}
+}
+
 // messy uses the document format's extensions, untidily.
 const messy = `---
 title:   My Report

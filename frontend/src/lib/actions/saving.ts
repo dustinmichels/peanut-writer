@@ -136,6 +136,7 @@ export async function formatAndSave(): Promise<boolean> {
 export const defaultSettings = {
   autoFormat: true,
   headingCase: "none",
+  topLevelH2: false,
   peanut: true,
   peanutActivity: "chill",
   syncOnSave: false,
@@ -148,6 +149,7 @@ export function effectiveSettings(s: SettingsInfo) {
   return {
     autoFormat: s.document.autoFormat ?? s.user.autoFormat ?? defaultSettings.autoFormat,
     headingCase: s.document.headingCase ?? s.user.headingCase ?? defaultSettings.headingCase,
+    topLevelH2: s.document.topLevelH2 ?? s.user.topLevelH2 ?? defaultSettings.topLevelH2,
     peanut: s.document.peanut ?? s.user.peanut ?? defaultSettings.peanut,
     peanutActivity:
       s.document.peanutActivity ?? s.user.peanutActivity ?? defaultSettings.peanutActivity,
@@ -164,9 +166,9 @@ export async function autoFormat() {
   const s = await loadSettings();
   const v = editor.value;
   if (!v || !s?.autoFormat) return;
-  const { headingCase } = s;
+  const { headingCase, topLevelH2 } = s;
   const before = v.state.doc.toString();
-  const after = await run("Auto format", () => DocService.Format(before, headingCase));
+  const after = await run("Auto format", () => DocService.Format(before, headingCase, topLevelH2));
   if (after === undefined || after === before || v.state.doc.toString() !== before) return;
   if (state.dialog) return;
   // Formatting may tidy the front matter too, which the properties guard

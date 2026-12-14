@@ -117,6 +117,7 @@ func Parse(source, baseDir string) *Document {
 
 	d := &Document{Meta: meta, Dir: baseDir}
 	d.Blocks = p.blocks(root)
+	raiseHeadings(d.Blocks)
 	p.number(d.Blocks)
 	p.resolve(d.Blocks)
 	d.Warnings = p.warnings
@@ -396,6 +397,26 @@ func (p *parser) blocks(parent ast.Node) []Block {
 		}
 	}
 	return out
+}
+
+// raiseHeadings makes the shallowest heading level 1, so a document of `##`
+// sections (the title being front matter's) has them as its top level in
+// every output, its contents and section numbers too.
+func raiseHeadings(bs []Block) {
+	top := 6
+	Walk(bs, func(b *Block) {
+		if b.Type == BlockHeading {
+			top = min(top, b.Level)
+		}
+	}, func(*Inline) {})
+	if top == 1 {
+		return
+	}
+	Walk(bs, func(b *Block) {
+		if b.Type == BlockHeading {
+			b.Level -= top - 1
+		}
+	}, func(*Inline) {})
 }
 
 // raw is a paragraph's source text, lines joined with "\n".

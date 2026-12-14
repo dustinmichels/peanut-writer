@@ -77,6 +77,11 @@ export interface Settings {
     "headingCase"?: string | null;
 
     /**
+     * ...and makes `##` the top heading level, turning `#` into `##`; nil means off
+     */
+    "topLevelH2"?: boolean | null;
+
+    /**
      * a new document's author (global only); nil means the computer user's full name
      */
     "author"?: string | null;

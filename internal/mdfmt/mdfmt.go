@@ -247,6 +247,36 @@ var minor = map[string]bool{
 // SentenceCase), leaving front matter and code blocks alone. A `---` first
 // line that's never closed is a rule, not front matter.
 func CaseHeadings(src string, recase func(string) string) string {
+	return eachHeading(src, func(body string, m []int) string {
+		return body[:m[4]] + recase(body[m[4]:m[5]]) + body[m[5]:]
+	})
+}
+
+// LowerHeadings makes `##` src's top heading level: when it has a `#`
+// heading, each heading gets one more `#`. A `######` one stays as it is,
+// there being no level 7.
+func LowerHeadings(src string) string {
+	top := 6
+	eachHeading(src, func(body string, m []int) string {
+		top = min(top, strings.Count(body[m[2]:m[3]], "#"))
+		return body
+	})
+	if top != 1 {
+		return src
+	}
+	return eachHeading(src, func(body string, m []int) string {
+		if strings.Count(body[m[2]:m[3]], "#") == 6 {
+			return body
+		}
+		at := strings.IndexByte(body, '#')
+		return body[:at] + "#" + body[at:]
+	})
+}
+
+// eachHeading replaces each of src's ATX headings outside front matter and
+// code blocks (the line without its line break, and atxHeading's submatch
+// indexes in it) with what edit gives.
+func eachHeading(src string, edit func(body string, m []int) string) string {
 	lines := strings.SplitAfter(src, "\n")
 	i := 0
 	if len(lines) > 0 && strings.TrimRight(lines[0], "\r\n") == "---" {
@@ -272,13 +302,8 @@ func CaseHeadings(src string, recase func(string) string) string {
 		if open != "" {
 			continue
 		}
-		m := atxHeading.FindStringSubmatchIndex(body)
-		if m == nil {
-			continue
-		}
-		text := body[m[4]:m[5]]
-		if tc := recase(text); tc != text {
-			lines[i] = body[:m[4]] + tc + body[m[5]:] + lines[i][len(body):]
+		if m := atxHeading.FindStringSubmatchIndex(body); m != nil {
+			lines[i] = edit(body, m) + lines[i][len(body):]
 		}
 	}
 	return strings.Join(lines, "")

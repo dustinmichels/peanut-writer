@@ -154,6 +154,14 @@ func TestFootnoteMarkedInsideItself(t *testing.T) {
 	}
 }
 
+func TestHeadingsCountFromTheShallowest(t *testing.T) {
+	d := Parse("## Intro\n\n### Detail\n\n> ## Quoted\n", "")
+	got := []int{d.Blocks[0].Level, d.Blocks[1].Level, d.Blocks[2].Children[0].Level}
+	if !slices.Equal(got, []int{1, 2, 1}) {
+		t.Errorf("levels = %v, want [1 2 1]", got)
+	}
+}
+
 // Bare links are links, in the body and in notes, as `<url>` ones are.
 func TestBareLinks(t *testing.T) {
 	d := Parse("See https://a.org and <https://b.org>.[^1]\n\n[^1]: At https://c.org/x?y=1.\n", "")

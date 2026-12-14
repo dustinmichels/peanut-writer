@@ -173,10 +173,11 @@ export function ForgetRecent(p: string): $CancellablePromise<void> {
 
 /**
  * Format tidies the document's Markdown with oxfmt and puts its headings in
- * headingCase: "title" or "sentence" case, or as written.
+ * headingCase: "title" or "sentence" case, or as written. topLevelH2 makes
+ * `##` the top heading level (see mdfmt.LowerHeadings).
  */
-export function Format(content: string, headingCase: string): $CancellablePromise<string> {
-    return $Call.ByID(1680585180, content, headingCase);
+export function Format(content: string, headingCase: string, topLevelH2: boolean): $CancellablePromise<string> {
+    return $Call.ByID(1680585180, content, headingCase, topLevelH2);
 }
 
 /**

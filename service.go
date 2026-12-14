@@ -144,6 +144,7 @@ type appState struct {
 type Settings struct {
 	AutoFormat     *bool   `json:"autoFormat,omitempty"`     // saving tidies the Markdown with oxfmt
 	HeadingCase    *string `json:"headingCase,omitempty"`    // ...and puts headings in "title" or "sentence" case; anything else leaves them as written
+	TopLevelH2     *bool   `json:"topLevelH2,omitempty"`     // ...and makes `##` the top heading level, turning `#` into `##`; nil means off
 	Author         *string `json:"author,omitempty"`         // a new document's author (global only); nil means the computer user's full name
 	Peanut         *bool   `json:"peanut,omitempty"`         // Peanut keeps you company beside the ribbon tabs; nil means on
 	PeanutActivity *string `json:"peanutActivity,omitempty"` // how much Peanut gets up to: "busy", or anything else (nil too) for "chill"
@@ -1510,8 +1511,9 @@ func (s *DocService) confirmOpenVersion(message string) bool {
 // --- Formatting --------------------------------------------------------------
 
 // Format tidies the document's Markdown with oxfmt and puts its headings in
-// headingCase: "title" or "sentence" case, or as written.
-func (s *DocService) Format(content, headingCase string) (string, error) {
+// headingCase: "title" or "sentence" case, or as written. topLevelH2 makes
+// `##` the top heading level (see mdfmt.LowerHeadings).
+func (s *DocService) Format(content, headingCase string, topLevelH2 bool) (string, error) {
 	s.mu.Lock()
 	o := s.oxfmt
 	s.mu.Unlock()
@@ -1540,6 +1542,9 @@ func (s *DocService) Format(content, headingCase string) (string, error) {
 		out = mdfmt.CaseHeadings(out, mdfmt.TitleCase)
 	case "sentence":
 		out = mdfmt.CaseHeadings(out, mdfmt.SentenceCase)
+	}
+	if topLevelH2 {
+		out = mdfmt.LowerHeadings(out)
 	}
 	return out, nil
 }
