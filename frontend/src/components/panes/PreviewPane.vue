@@ -72,6 +72,16 @@ const fit = computed(() => {
 watch(fit, (f) => (state.fitZoom = f), { immediate: true });
 const zoom = computed(() => state.zoom || fit.value);
 
+// The pages within a screen of the visible part, by index: only they have
+// their image. Each page's SVG is a document of its own, and with a long
+// document's hundred-odd loaded WebKit stalled for a second or more at a time
+// while typing. Scrolled back to, a page's image comes from the cache.
+const near = shallowRef(new Set<number>());
+let io: IntersectionObserver | undefined;
+function observePage(el: unknown) {
+  if (el instanceof Element) io?.observe(el);
+}
+
 let ro: ResizeObserver | undefined;
 onMounted(() => {
   // Collapsed, the pane has no width; keep fitting to the last one.
@@ -79,8 +89,24 @@ onMounted(() => {
     if (e.contentRect.width) paneWidth.value = e.contentRect.width;
   });
   ro.observe(scroller.value!);
+  io = new IntersectionObserver(
+    (entries) => {
+      const s = new Set(near.value);
+      for (const e of entries) {
+        const i = Number((e.target as HTMLElement).dataset.page);
+        if (e.isIntersecting) s.add(i);
+        else s.delete(i);
+      }
+      near.value = s;
+    },
+    { root: scroller.value, rootMargin: "100% 0px" },
+  );
+  for (const el of scroller.value!.querySelectorAll(".page")) io.observe(el);
 });
-onBeforeUnmount(() => ro?.disconnect());
+onBeforeUnmount(() => {
+  ro?.disconnect();
+  io?.disconnect();
+});
 
 // blocks is where the pages show the marked blocks, for scroll sync.
 function blocks(): PreviewBlocks {
@@ -159,11 +185,13 @@ defineExpose({ scroller, blocks });
         <div
           v-for="(p, i) in pages"
           :key="i"
+          :ref="observePage"
+          :data-page="i"
           class="page"
           :style="{ width: `${p.width * PX * zoom}px`, height: `${p.height * PX * zoom}px` }"
           @click="clicked($event, i)"
         >
-          <img :src="p.url" :alt="`Page ${i + 1}`" draggable="false" />
+          <img v-if="near.has(i)" :src="p.url" :alt="`Page ${i + 1}`" draggable="false" />
           <!-- From state.pages: a page kept for its looks may have moved lines. -->
           <button
             v-for="(l, j) in state.pages[i]?.links ?? []"

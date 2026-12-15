@@ -51,6 +51,13 @@ About 100ms of each live edit is the watch waiting for file events to settle: th
         stops if the app crashes.
 - [x] **Shorter delay before rendering:** `scheduleRender` waits 100ms, down from 280ms.
 - [x] **Font path.** Not worth it: scanning only the font folders finds the same fonts in the same ~65ms.
+- [x] **Only pages near the preview's view have an image** (`PreviewPane.vue`, an `IntersectionObserver` a screen
+      either side). With all 141 pages of the 40-copy guide loaded, typing at a normal pace froze WebKit for 1.3–2.8s
+      every few seconds (gone when page requests were blocked, so it's the page SVGs, not JS). Now the worst frame
+      while typing is ~150ms. Cost: scrolling decodes pages as they come into range, so scroll frames are p95 34–44ms
+      (was 25ms), worst ~110ms. `loading="lazy"` didn't help: WebKit loaded 140 of 141 anyway.
+- [x] **Pasting a long document is fast**: a real paste event of 164 KB takes ~150ms to the next frame. The 31s
+      was Playwright's `insertText`.
 - [x] **Measured what wasn't measured:**
   - Startup: the start dialog shows about 0.5s after load, the welcome guide's first preview about 1s after that.
     Unchanged.
@@ -65,9 +72,8 @@ About 100ms of each live edit is the watch waiting for file events to settle: th
 - [ ] **The watch's memory on long documents.** 335 MB resident for 144 pages. Options: stop the watch after a
       minute idle (the next edit pays a cold start, ~1s), or restart it when the document is closed. Measure on
       real long documents first.
-- [ ] **Pasting a long document is slow.** Inserting 164 KB into the editor took ~31s in WebKit before any render
-      started, with and without this work. It may be how Playwright inserts text. Check with a real paste, and
-      check opening such a file, which takes a different path.
+- [ ] **Each changed page costs a ~40ms frame.** Decoding a page's 200–500 KB SVG blocks the main thread; one page
+      changes per render while typing. Glyph dedupe (below) would shrink it.
 
 ## Only if still needed
 
@@ -75,9 +81,11 @@ About 100ms of each live edit is the watch waiting for file events to settle: th
       access to Typst's in-memory document: page keys by frame hash, marks without SVG parsing, click-in-preview to
       source (`typst-ide`). Cost: a third language, Typst's unstable library API on every upgrade, a slower release
       build. At 279ms from keystroke to preview it isn't needed for speed.
-- [ ] **Glyph dedupe.** Glyph symbols are about 60% of each page's SVG. Painting doesn't show up as slow, so skip.
-- [ ] **Render only pages near the viewport.** Long documents are at 386ms; skip unless that grows.
-- [ ] **PNG pages via `typst-render`.** Only if SVG painting turns out to be the bottleneck. It doesn't.
+- [ ] **Glyph dedupe.** Glyph symbols are about 60% of each page's SVG. Would cut the ~40ms decode of each changed
+      page, and scroll jank in the preview.
+- [ ] **Typeset only pages near the viewport.** Long documents are at 386ms; skip unless that grows.
+- [ ] **PNG pages via `typst-render`.** WebKit can decode PNGs off the main thread (not measured here); an option for the per-page decode cost if
+      glyph dedupe isn't enough.
 - [ ] **typst.ts (Typst as WASM in the webview).** Only if the preview becomes interactive.
 
 ## Not doing

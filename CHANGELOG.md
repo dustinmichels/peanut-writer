@@ -6,6 +6,8 @@
   keystroke shows in the preview in about 0.3s, down from 0.6s (and in 0.4s on a 144-page document, down from 1.8s).
 - The preview's pages are served by the app as images instead of being sent with each render, so long documents no
   longer push megabytes through the editor on every edit.
+- **No more freezes while typing in long documents**: the preview loads only the pages near what it shows, so typing
+  in a 144-page document no longer stalls the editor for 1–3 seconds at a time.
 - **The preview stays lined up with the editor between headings**: scroll sync anchors on every paragraph, figure,
   table and equation, not just headings, so long sections and tall figures no longer pull the panes apart.
 - The figure dialog can **crop a picture**: drag over it to keep a part, saved as a new `-cropped` file so other
