@@ -1,5 +1,6 @@
 // view.ts toggles the panes and modes of the window.
 
+import { nextTick } from "vue";
 import { focusedLines, focusSection, setShowMarkdown } from "@/lib/editor";
 import { editor, state } from "@/lib/store";
 
@@ -12,6 +13,16 @@ export function toggleMarkdown() {
 export function toggleOutline() {
   state.outlineOpen = !state.outlineOpen;
   localStorage.setItem("outline", state.outlineOpen ? "1" : "0");
+}
+
+// toggleOutlineFocus moves the focus to the outline (showing it if hidden),
+// where j and k step through the headings, or from it back to the editor.
+export async function toggleOutlineFocus() {
+  if (document.getElementById("outline")?.contains(document.activeElement))
+    return editor.value?.focus();
+  if (!state.outlineOpen) toggleOutline();
+  await nextTick();
+  document.getElementById("outline")?.focus({ preventScroll: true });
 }
 
 export function toggleFocusSection() {

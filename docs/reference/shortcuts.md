@@ -25,3 +25,8 @@
 | ⌘K           | Add or edit a link          |
 | `@`          | Suggest a cross-reference   |
 | Tab          | Nest a list item            |
+| ⌃Tab / ⌃⇧Tab | Next / previous ribbon tab  |
+| ⌥⌘O          | Focus the outline, or leave |
+
+Click a heading in the outline, or press ⌥⌘O, to give the outline focus: then **j** and **k** move to the next and
+previous heading, and **Esc** goes back to the editor.

@@ -27,5 +27,9 @@ export function useScrollSync(
   });
   onUnmounted(() => sync?.stop());
 
-  return { link: () => sync?.link(), unlink: () => sync?.unlink() };
+  return {
+    link: () => sync?.link(),
+    reveal: (line: number) => sync?.reveal(line),
+    unlink: () => sync?.unlink(),
+  };
 }

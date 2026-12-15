@@ -45,15 +45,14 @@ useAppEvents();
 useStartup();
 
 // jump shows a heading from the outline or a table of contents entry in the
-// preview in the editor (within its top-level
-// section, when focused on sections), and the preview follows (linked again if
-// it wasn't).
+// preview at the top of the editor (within its top-level section, when
+// focused on sections) and of the preview (linked again if it wasn't).
 function jump(line: number) {
   if (!editor.value) return;
-  sync.link();
   const section = state.focusSection ? sectionOf(line) : undefined;
   if (section) focusSection(editor.value, section);
   revealLine(editor.value, line);
+  sync.reveal(line);
 }
 
 // pick shows where a click on the preview is in the editor; focused on a

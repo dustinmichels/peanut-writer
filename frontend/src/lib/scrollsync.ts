@@ -38,15 +38,21 @@ const echoMs = 150;
 
 // syncScroll links the editor to the preview's scroller and its blocks. It
 // returns the teardown, link, which links the panes and lines the preview up
-// with the editor, and unlink.
+// with the editor, reveal, which links them with a heading at the preview's
+// top, and unlink.
 export function syncScroll(
   view: EditorView,
   preview: HTMLElement,
   blocks: () => PreviewBlocks,
-): { stop: () => void; link: () => void; unlink: () => void } {
+): { stop: () => void; link: () => void; reveal: (line: number) => void; unlink: () => void } {
   const ed = view.scrollDOM;
   let previewUntil = 0; // preview scroll events before this are echoes
   let editorUntil = 0; // editor scroll events before this are echoes
+  // The heading last revealed: where the editor shows it at the top, the
+  // preview shows it at its top too, rather than where the anchors put it,
+  // and the difference fades out over a third of the editor away. An edit or
+  // scrolling the preview drops it.
+  let pin: { line: number; doc: typeof view.state.doc } | undefined;
 
   // headings are the outline's headings the editor shows: those in the
   // focused section, if there is one.
@@ -97,7 +103,17 @@ export function syncScroll(
     state.currentHeading = currentHeading();
     if (!state.scrollLinked) return;
     previewUntil = performance.now() + echoMs;
-    preview.scrollTop = along(anchors(), ed.scrollTop, 0);
+    const a = anchors();
+    let p = along(a, ed.scrollTop, 0);
+    if (pin && pin.doc !== view.state.doc) pin = undefined;
+    const pe = pin && lineScrollTop(view, pin.line);
+    if (pin && pe !== undefined) {
+      const e = Math.min(a.end[0], Math.max(0, pe));
+      const fade = 1 - Math.abs(ed.scrollTop - e) / (ed.clientHeight / 3);
+      const py = fade > 0 ? blocks().y(pin.line) : undefined;
+      if (py !== undefined) p += fade * (py - revealMargin - along(a, e, 0));
+    }
+    preview.scrollTop = p;
   }
 
   // currentHeading is the last heading at or above the editor's top; at the
@@ -122,6 +138,7 @@ export function syncScroll(
   // While linked, scrolling the preview brings the editor along.
   const onPreview = () => {
     if (!state.scrollLinked || performance.now() < previewUntil) return;
+    pin = undefined;
     editorUntil = performance.now() + echoMs;
     ed.scrollTop = along(anchors(), preview.scrollTop, 1);
   };
@@ -144,6 +161,12 @@ export function syncScroll(
       preview.removeEventListener("scroll", onPreview);
     },
     link() {
+      state.scrollLinked = true;
+      follow();
+    },
+    // After revealLine(line): the editor scrolls there now or on its next frame.
+    reveal(line) {
+      pin = { line, doc: view.state.doc };
       state.scrollLinked = true;
       follow();
     },

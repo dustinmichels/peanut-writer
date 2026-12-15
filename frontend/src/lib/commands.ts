@@ -287,6 +287,13 @@ const fixed: Command[] = [
   },
   { id: "outline", group: "View", label: "Toggle Outline", run: () => menu("outline") },
   {
+    id: "outlineFocus",
+    group: "View",
+    label: "Focus Outline",
+    shortcut: "⌥⌘O",
+    run: () => menu("outlineFocus"),
+  },
+  {
     id: "focusSection",
     group: "View",
     label: "Toggle Focus on Section",

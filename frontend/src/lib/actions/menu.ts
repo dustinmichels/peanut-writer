@@ -8,7 +8,13 @@ import { newDoc, openDoc, openWelcome, quit, showRecent } from "./documents";
 import { exportDocx, exportHtml, exportPdf, syncFiles } from "./export";
 import { docsUrl } from "./run";
 import { save, saveAs } from "./saving";
-import { toggleMarkdown, toggleOutline, togglePreview, toggleVersions } from "./view";
+import {
+  toggleMarkdown,
+  toggleOutline,
+  toggleOutlineFocus,
+  togglePreview,
+  toggleVersions,
+} from "./view";
 
 // A text field in a dialog has its own undo history; the menu's Undo and
 // Redo act on it rather than on the document behind the dialog.
@@ -79,6 +85,8 @@ export function menu(action: string) {
       return;
     case "outline":
       return toggleOutline();
+    case "outlineFocus":
+      return toggleOutlineFocus();
     case "versions":
       return toggleVersions();
     case "preview":

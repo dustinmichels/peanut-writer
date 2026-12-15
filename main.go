@@ -175,6 +175,7 @@ func menu(app *application.App, docs *DocService, updates *updates) *application
 	view.AddSeparator()
 	view.Add("Show Markdown").SetAccelerator("CmdOrCtrl+/").OnClick(send("markdown"))
 	view.Add("Outline").OnClick(send("outline"))
+	view.Add("Focus Outline").SetAccelerator("CmdOrCtrl+Alt+O").OnClick(send("outlineFocus"))
 	view.Add("Versions").OnClick(send("versions"))
 	view.Add("Preview").OnClick(send("preview"))
 	view.AddSeparator()

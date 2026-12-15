@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, useTemplateRef, watch } from "vue";
+import { computed, ref, useTemplateRef, watch } from "vue";
 import { PanelLeftClose } from "lucide-vue-next";
 import { toggleFocusSection, toggleOutline } from "@/lib/actions";
-import { state } from "@/lib/store";
+import { editor, state } from "@/lib/store";
 
-defineEmits<{ jump: [line: number] }>();
+const emit = defineEmits<{ jump: [line: number] }>();
 
 // Indent relative to the document's top heading level.
 const top = computed(() => Math.min(...state.outline.map((h) => h.level)));
@@ -21,9 +21,15 @@ const section = computed(() => {
 });
 const inSection = (i: number) => !!section.value && i >= section.value.from && i < section.value.to;
 
-// The highlighted heading is the one the editor is scrolled to; focused on a
-// section, the section's own heading until the editor reaches one inside it.
+// The heading last picked in the outline while it has focus; the editor may
+// not scroll to it (a short document, the end of one), so it isn't tracked.
+const picked = ref<number | null>(null);
+
+// The highlighted heading is the picked one, else the one the editor is
+// scrolled to; focused on a section, the section's own heading until the
+// editor reaches one inside it.
 const current = computed(() => {
+  if (picked.value !== null) return picked.value;
   const s = section.value;
   if (!s) return state.currentHeading;
   const i = state.outline.findIndex((h) => h.line === state.currentHeading);
@@ -35,10 +41,37 @@ const list = useTemplateRef("list");
 watch(current, () => list.value?.querySelector(".current")?.scrollIntoView({ block: "nearest" }), {
   flush: "post",
 });
+
+// Clicking the outline focuses it (jumping focuses the editor, so take it
+// back); then j and k step through the headings and Esc returns to the editor.
+const nav = useTemplateRef("nav");
+function show(line: number) {
+  emit("jump", line);
+  // After the jump: its focusing the editor clears picked.
+  picked.value = line;
+  nav.value?.focus({ preventScroll: true });
+}
+function key(e: KeyboardEvent) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "Escape") return editor.value?.focus();
+  const d = e.key === "j" ? 1 : e.key === "k" ? -1 : 0;
+  if (!d || !state.outline.length) return;
+  e.preventDefault();
+  const i = state.outline.findIndex((h) => h.line === current.value);
+  show(state.outline[Math.max(0, Math.min(state.outline.length - 1, i + d))].line);
+}
 </script>
 
 <template>
-  <nav class="outline" aria-label="Outline">
+  <nav
+    id="outline"
+    ref="nav"
+    class="outline"
+    aria-label="Outline"
+    tabindex="-1"
+    @keydown="key"
+    @focusout="(e) => nav?.contains(e.relatedTarget as Node) || (picked = null)"
+  >
     <header>
       <span class="folder-tab">Outline</span>
       <button title="Hide outline" @click="toggleOutline"><PanelLeftClose :size="14" /></button>
@@ -58,13 +91,16 @@ watch(current, () => list.value?.querySelector(".current")?.scrollIntoView({ blo
           :aria-current="h.line === current ? 'location' : undefined"
           :style="{ paddingLeft: `${10 + (h.level - top) * 12}px` }"
           :title="h.text"
-          @click="$emit('jump', h.line)"
+          @click="show(h.line)"
         >
           {{ h.text }}
         </button>
       </li>
     </ul>
     <p v-else class="empty">Headings show up here. Start a line with <code>#</code> to add one.</p>
+    <footer class="keys" aria-hidden="true">
+      <kbd>j</kbd> <kbd>k</kbd> move · <kbd>esc</kbd> done
+    </footer>
   </nav>
 </template>
 
@@ -75,6 +111,33 @@ watch(current, () => list.value?.querySelector(".current")?.scrollIntoView({ blo
   min-height: 0;
   background: var(--grain), var(--panel);
   border-right: 1px solid var(--border);
+  outline: none;
+}
+/* Shown while the outline has focus: the keys it takes. */
+.keys {
+  display: none;
+  padding: 4px 12px;
+  font-size: 11px;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+}
+.outline:focus-within .keys {
+  display: block;
+}
+/* Focused, the current heading is filled like a selected row in a macOS
+   sidebar: the keys act on it. */
+.outline:focus-within li button.current {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: none;
+}
+kbd {
+  padding: 0 3px;
+  margin-right: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  font-family: var(--mono);
+  font-size: 10px;
 }
 header {
   display: flex;
