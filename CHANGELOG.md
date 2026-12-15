@@ -12,6 +12,8 @@
   in a 144-page document no longer stalls the editor for 1–3 seconds at a time.
 - **The preview stays lined up with the editor between headings**: scroll sync anchors on every paragraph, figure,
   table and equation, not just headings, so long sections and tall figures no longer pull the panes apart.
+- **Half a screen fits neatly**: tabs that don't fit go under a More menu, the title bar buttons drop their words, the
+  outline folds away, and Peanut keeps his spot on the ledge.
 - The figure dialog can **crop a picture**: drag over it to keep a part, saved as a new `-cropped` file so other
   figures showing the original keep it whole.
 - **The app looks like a stack of folders**: the toolbar's tabs and each pane's name sit on folder tabs, the side panes

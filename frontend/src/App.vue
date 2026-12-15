@@ -67,6 +67,22 @@ function pick(line: number, next: number, t: number) {
   revealSource(editor.value, line, next, t);
 }
 
+// Half a screen is too narrow for the outline beside the editor and preview:
+// hide it there (without saving that), and bring it back on widening.
+const narrow = matchMedia("(max-width: 960px)");
+let hidOutline = false;
+function fitPanes() {
+  if (narrow.matches && state.outlineOpen) {
+    state.outlineOpen = false;
+    hidOutline = true;
+  } else if (!narrow.matches && hidOutline) {
+    state.outlineOpen = true;
+    hidOutline = false;
+  }
+}
+fitPanes();
+narrow.addEventListener("change", fitPanes);
+
 // A newly opened document shows its first section when focused on sections.
 watch(() => state.outline, focusCurrentSection);
 </script>

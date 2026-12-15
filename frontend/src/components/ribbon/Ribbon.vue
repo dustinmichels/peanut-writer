@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The ribbon: its tabs, on the wooden ledge Peanut walks along, and the panel
 // of the open tab, which a second click on the tab collapses.
-import { defineAsyncComponent, onMounted, onUnmounted, ref } from "vue";
+import { defineAsyncComponent, onMounted, onUnmounted, ref, useTemplateRef, watch } from "vue";
+import { ChevronDown } from "lucide-vue-next";
 import RibbonCleanup from "./RibbonCleanup.vue";
 import RibbonDesign from "./RibbonDesign.vue";
 import RibbonFile from "./RibbonFile.vue";
@@ -46,8 +47,47 @@ function cycle(e: KeyboardEvent) {
   const i = tabs.findIndex((t) => t.id === tab.value);
   selectTab(tabs[(i + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length].id);
 }
-onMounted(() => window.addEventListener("keydown", cycle, true));
-onUnmounted(() => window.removeEventListener("keydown", cycle, true));
+
+// The tabs that fit before Peanut's stretch, left of the title bar buttons;
+// the rest go under More.
+const PEANUT_ROOM = 92; // his stage and the gaps either side, as TitleBar.vue leaves him
+const MORE_W = 84; // shortcut: the More tab's width, guessed; measure it if its label changes
+const TAB_GAP = 10; // .tabs gap
+const tabsEl = useTemplateRef("tabsEl");
+const fit = ref<number>(tabs.length);
+const moreOpen = ref(false);
+let widths: number[] = [];
+
+function layout() {
+  const row = tabsEl.value!;
+  const box = row.getBoundingClientRect();
+  const pad = parseFloat(getComputedStyle(row).paddingLeft);
+  const buttons = document
+    .querySelector(".titlebar .right > :first-child")
+    ?.getBoundingClientRect();
+  const end = state.showPeanut && buttons ? buttons.left - PEANUT_ROOM : box.right - pad;
+  let x = box.left + pad;
+  let n = 0;
+  while (n < tabs.length && x + widths[n] <= end) x += widths[n++] + TAB_GAP;
+  if (n < tabs.length) while (n > 0 && x + MORE_W > end) x -= widths[--n] + TAB_GAP;
+  fit.value = n;
+}
+
+onMounted(async () => {
+  window.addEventListener("keydown", cycle, true);
+  await document.fonts.ready;
+  // Every tab is shown until now; +4 for the bold of the open one.
+  widths = [...tabsEl.value!.querySelectorAll<HTMLElement>(":scope > .tab")].map(
+    (b) => b.offsetWidth + 4,
+  );
+  layout();
+  window.addEventListener("resize", layout);
+});
+onUnmounted(() => {
+  window.removeEventListener("keydown", cycle, true);
+  window.removeEventListener("resize", layout);
+});
+watch(() => state.showPeanut, layout);
 
 // three.js is big; load Peanut in his own chunk so the editor opens first.
 const PeanutBuddy = defineAsyncComponent(() => import("@/peanut/PeanutBuddy.vue"));
@@ -55,9 +95,10 @@ const PeanutBuddy = defineAsyncComponent(() => import("@/peanut/PeanutBuddy.vue"
 
 <template>
   <nav class="ribbon">
-    <div class="tabs">
+    <div ref="tabsEl" class="tabs">
       <button
-        v-for="t in tabs"
+        v-for="(t, i) in tabs"
+        v-show="i < fit"
         :key="t.id"
         class="tab folder-tab"
         :class="{ on: !collapsed && tab === t.id, file: t.id === 'file' }"
@@ -66,6 +107,29 @@ const PeanutBuddy = defineAsyncComponent(() => import("@/peanut/PeanutBuddy.vue"
       >
         {{ t.label }}
       </button>
+      <div v-if="fit < tabs.length" class="more" @mouseleave="moreOpen = false">
+        <button
+          class="tab folder-tab"
+          :class="{ on: !collapsed && tabs.findIndex((t) => t.id === tab) >= fit }"
+          :aria-expanded="moreOpen"
+          @click="moreOpen = !moreOpen"
+        >
+          More <ChevronDown :size="13" />
+        </button>
+        <div v-if="moreOpen" class="menu">
+          <button
+            v-for="t in tabs.slice(fit)"
+            :key="t.id"
+            :class="{ on: tab === t.id && !collapsed }"
+            @click="
+              moreOpen = false;
+              selectTab(t.id);
+            "
+          >
+            {{ t.label }}
+          </button>
+        </div>
+      </div>
       <PeanutBuddy v-if="state.showPeanut" />
     </div>
 
@@ -91,6 +155,7 @@ const PeanutBuddy = defineAsyncComponent(() => import("@/peanut/PeanutBuddy.vue"
 /* A row of folder tabs. The bottom edge is the top of the front folder (the
    panel), shown whether or not the panel is collapsed; Peanut walks along it. */
 .tabs {
+  position: relative;
   display: flex;
   gap: 10px;
   padding: 6px 18px 0;
@@ -106,6 +171,7 @@ const PeanutBuddy = defineAsyncComponent(() => import("@/peanut/PeanutBuddy.vue"
   background: transparent;
   font-weight: 500;
   color: var(--quote);
+  white-space: nowrap;
 }
 .tab::before {
   bottom: 0;
@@ -127,6 +193,46 @@ const PeanutBuddy = defineAsyncComponent(() => import("@/peanut/PeanutBuddy.vue"
 }
 .tab.file {
   color: var(--accent);
+  font-weight: 650;
+}
+.more {
+  position: relative;
+  display: flex;
+}
+.more .tab {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 60;
+  min-width: 190px;
+  margin-top: 1px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.menu button {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.menu button:hover {
+  background: var(--hover);
+}
+.menu button.on {
+  color: var(--roast);
   font-weight: 650;
 }
 .panel {

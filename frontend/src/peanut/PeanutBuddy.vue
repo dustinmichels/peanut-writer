@@ -194,7 +194,9 @@ function strollRange(): [number, number] {
   const title = document.querySelector(".titlebar .title")?.getBoundingClientRect();
   const buttons = commandsButton()?.getBoundingClientRect();
   const max = Math.min(0, buttons ? buttons.left - GAP - home.right : 0);
-  const min = title ? title.right + GAP - home.left : max;
+  // Nor over the tabs below him.
+  const tabsEnd = homeEl.value!.previousElementSibling?.getBoundingClientRect().right ?? 0;
+  const min = Math.max(title?.right ?? 0, tabsEnd) + GAP - home.left;
   return [Math.min(min, max), max];
 }
 
@@ -525,14 +527,15 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /* Clicks pass through to the page; Peanut hit-tests them himself. His box sits
-   on the wooden ledge along the bottom of the tab row, just
-   left of the Show in Finder, Sync files and Export buttons in the title bar;
-   he rests in the middle of the gap between there and the centred title. */
+   on the wooden ledge along the bottom of the tab row, out of the tabs' way;
+   he rests in the middle of the gap between the tabs and title and the title
+   bar buttons. */
 .buddy {
-  position: relative;
+  position: absolute;
+  right: 290px;
+  bottom: 0;
   z-index: 70; /* over menus (60), under modal scrims (80) */
   width: v-bind(widthPx);
-  margin: 0 290px 0 auto; /* clear of the title bar buttons above */
   pointer-events: none;
 }
 /* Strolls slide him along the ledge at walking pace. */

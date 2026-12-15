@@ -35,7 +35,7 @@ function pick(f: () => unknown) {
 </script>
 
 <template>
-  <header class="titlebar">
+  <header class="titlebar" :class="{ peanut: state.showPeanut }">
     <div class="quick">
       <button
         class="icon"
@@ -86,11 +86,11 @@ function pick(f: () => unknown) {
         :disabled="!canSync"
         @click="syncFiles"
       >
-        <RefreshCw :size="15" /> Sync files
+        <RefreshCw :size="15" /> <span class="label">Sync files</span>
       </button>
       <div class="export" @mouseleave="exportOpen = false">
-        <button class="btn primary" @click="exportOpen = !exportOpen">
-          <FileDown :size="15" /> Export <ChevronDown :size="13" />
+        <button class="btn primary" title="Export" @click="exportOpen = !exportOpen">
+          <FileDown :size="15" /> <span class="label">Export</span> <ChevronDown :size="13" />
         </button>
         <div v-if="exportOpen" class="menu">
           <button @click="pick(exportPdf)">
@@ -259,5 +259,30 @@ button,
 }
 .menu small {
   color: var(--muted);
+}
+/* Too narrow to centre the title clear of the buttons and the tabs below: the
+   buttons lose their words, and the title follows the quick buttons, shortened
+   to leave Peanut his stretch (PEANUT_ROOM in Ribbon.vue). */
+@media (max-width: 1360px) {
+  .titlebar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+  .title {
+    justify-self: start;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .titlebar.peanut .title {
+    margin-right: 92px;
+  }
+  .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .label {
+    display: none;
+  }
 }
 </style>
