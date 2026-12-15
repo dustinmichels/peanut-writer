@@ -59,13 +59,14 @@ interface Decos {
 
 // shownDate is the date as the document shows it: `today` is today's date,
 // written as internal/doc writes it ("January 2, 2006").
+const dateFormat = new Intl.DateTimeFormat("en-US", {
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+});
 function shownDate(date: string | undefined): string | undefined {
   if (date?.trim().toLowerCase() !== "today") return date;
-  return new Date().toLocaleDateString("en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
+  return dateFormat.format(new Date());
 }
 
 function buildDecorations(state: EditorState, handlers: Handlers): Decos {

@@ -84,6 +84,16 @@ function key(e: KeyboardEvent) {
       <li
         v-for="(h, i) in state.outline"
         :key="i"
+        v-memo="[
+          h.line,
+          h.level,
+          h.text,
+          top,
+          h.line === current,
+          inSection(i),
+          i === section?.from,
+          i + 1 === section?.to,
+        ]"
         :class="{ sect: inSection(i), first: i === section?.from, last: i + 1 === section?.to }"
       >
         <button

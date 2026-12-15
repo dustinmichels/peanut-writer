@@ -4,6 +4,8 @@
 
 - **The preview keeps up with typing**: Typst stays running between edits and recompiles only what changed, so a
   keystroke shows in the preview in about 0.3s, down from 0.6s (and in 0.4s on a 144-page document, down from 1.8s).
+- **Long documents stay smooth while the preview updates**: the outline is redrawn only when its headings change, so
+  handling a render on a 540-page document takes ~15ms instead of ~300ms.
 - The preview's pages are served by the app as images instead of being sent with each render, so long documents no
   longer push megabytes through the editor on every edit.
 - **No more freezes while typing in long documents**: the preview loads only the pages near what it shows, so typing

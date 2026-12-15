@@ -58,6 +58,10 @@ About 100ms of each live edit is the watch waiting for file events to settle: th
       (was 25ms), worst ~110ms. `loading="lazy"` didn't help: WebKit loaded 140 of 141 anyway.
 - [x] **Pasting a long document is fast**: a real paste event of 164 KB takes ~150ms to the next frame. The 31s
       was Playwright's `insertText`.
+- [x] **Render replies no longer redraw the outline.** On 540 pages (the guide ×150) handling each render reply took
+      ~300ms in WebKit, nearly all of it re-rendering the outline's ~3,000 headings, which every reply replaced.
+      Now the outline is kept when unchanged (most edits) and its rows are memoized (`v-memo`), so a reply takes
+      ~10–20ms; the outline's current heading is found by bisection instead of a layout read per heading.
 - [x] **Measured what wasn't measured:**
   - Startup: the start dialog shows about 0.5s after load, the welcome guide's first preview about 1s after that.
     Unchanged.
@@ -73,7 +77,10 @@ About 100ms of each live edit is the watch waiting for file events to settle: th
       minute idle (the next edit pays a cold start, ~1s), or restart it when the document is closed. Measure on
       real long documents first.
 - [ ] **Each changed page costs a ~40ms frame.** Decoding a page's 200–500 KB SVG blocks the main thread; one page
-      changes per render while typing. Glyph dedupe (below) would shrink it.
+      changes per render while typing. Measured in headless WebKit, the cost is drawing the glyphs, not the
+      SVG's size: rounding coordinates (−40% bytes), `<path>` instead of `<symbol>` glyphs, or one merged path per
+      text run each saved under 10%; dropping the glyphs saved ~60%, and the same page as a PNG ~40%. With
+      typing at one frame per key up to ~144 pages, this is now the main jank while typing.
 
 ## Only if still needed
 
@@ -81,11 +88,12 @@ About 100ms of each live edit is the watch waiting for file events to settle: th
       access to Typst's in-memory document: page keys by frame hash, marks without SVG parsing, click-in-preview to
       source (`typst-ide`). Cost: a third language, Typst's unstable library API on every upgrade, a slower release
       build. At 279ms from keystroke to preview it isn't needed for speed.
-- [ ] **Glyph dedupe.** Glyph symbols are about 60% of each page's SVG. Would cut the ~40ms decode of each changed
-      page, and scroll jank in the preview.
+- [ ] **Glyph dedupe.** Glyph symbols are about 60% of each page's SVG, but shrinking the SVG barely changes its
+      draw time (see above); only worth it for memory or transfer size.
 - [ ] **Typeset only pages near the viewport.** Long documents are at 386ms; skip unless that grows.
-- [ ] **PNG pages via `typst-render`.** WebKit can decode PNGs off the main thread (not measured here); an option for the per-page decode cost if
-      glyph dedupe isn't enough.
+- [ ] **PNG pages via `typst-render`.** A page as a PNG drew ~40% faster than its SVG in headless WebKit. But scroll
+      sync's marks come out of the SVG and `typst watch` writes one format, and zooming would need new PNGs: likely
+      needs the Rust sidecar.
 - [ ] **typst.ts (Typst as WASM in the webview).** Only if the preview becomes interactive.
 
 ## Not doing

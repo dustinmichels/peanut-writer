@@ -122,13 +122,14 @@ export function syncScroll(
     const top = ed.scrollTop;
     const eMax = ed.scrollHeight - ed.clientHeight;
     const limit = eMax > 0 && top >= eMax - 2 ? top + ed.clientHeight - 48 : top + 1;
-    let line = 0;
-    for (const h of headings()) {
-      const e = lineScrollTop(view, h.line);
-      if (e === undefined || e > limit) break;
-      line = h.line;
-    }
-    return line;
+    // Headings go down the editor in order (any past the end last), so by
+    // bisection: a long document has thousands.
+    const hs = headings();
+    const k = bisect(0, hs.length, (i) => {
+      const e = lineScrollTop(view, hs[i].line);
+      return e === undefined || e > limit;
+    });
+    return k > 0 ? hs[k - 1].line : 0;
   }
 
   const onEditor = () => {

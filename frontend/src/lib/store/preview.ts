@@ -45,7 +45,17 @@ async function renderNow() {
   try {
     const res = await DocService.Render(state.content);
     if (res.error === "canceled" || gen !== generation) return;
-    state.outline = res.outline ?? [];
+    // Raw, and kept when unchanged (most edits): re-rendering a long outline
+    // on every render stalled typing.
+    const outline = res.outline ?? [];
+    const prev = state.outline;
+    if (
+      outline.length !== prev.length ||
+      outline.some(
+        (h, i) => h.line !== prev[i].line || h.level !== prev[i].level || h.text !== prev[i].text,
+      )
+    )
+      state.outline = markRaw(outline);
     if (res.error) state.renderError = res.error;
     else {
       state.pages = markRaw(res.pages ?? []);
