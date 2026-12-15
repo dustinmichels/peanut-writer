@@ -50,6 +50,13 @@ export function Backups(): $CancellablePromise<backup$0.Backup[] | null> {
 }
 
 /**
+ * CheckForUpdates does what the app menu's Check for Updates… does.
+ */
+export function CheckForUpdates(): $CancellablePromise<void> {
+    return $Call.ByID(1402893942);
+}
+
+/**
  * ChooseImage asks for an image file and stores it like AddImageFile; "" if
  * the user cancels.
  */

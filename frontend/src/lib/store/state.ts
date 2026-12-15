@@ -64,6 +64,7 @@ export const state = reactive({
   rendering: false,
   typstError: "",
   version: "", // the app's, recorded in the front matter on saving
+  updates: false, // whether this build can check for updates (builds of a release)
   outline: [] as Heading[], // the headings, from the latest render
   outlineOpen: localStorage.getItem("outline") !== "0", // the outline beside the preview; open unless hidden
   currentHeading: 0, // source line of the outline heading the editor is scrolled to; 0 for none

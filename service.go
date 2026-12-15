@@ -67,8 +67,9 @@ func sampleFor(tpl templates.Template) (name, content string, err error) {
 // DocService is the editor's link to the file system and to Typst: it holds
 // the open document's location and renders, saves and exports it.
 type DocService struct {
-	app    *application.App
-	window *application.WebviewWindow
+	app     *application.App
+	window  *application.WebviewWindow
+	updates *updates // nil unless this build checks for updates
 
 	mu        sync.Mutex
 	path      string // the open document's file; "" until it's saved
@@ -125,6 +126,7 @@ type StartupInfo struct {
 	TypstError string               `json:"typstError"`
 	Recent     []RecentFile         `json:"recent"`  // offered on opening, unless Finder opened a document
 	Version    string               `json:"version"` // the app's, recorded in documents' front matter on saving
+	Updates    bool                 `json:"updates"` // whether CheckForUpdates does anything (builds of a release)
 }
 
 // RecentFile is a recently opened or saved document.
@@ -178,7 +180,7 @@ func newDocService() *DocService {
 // blank document, with the recent ones for the editor to offer beside it.
 func (s *DocService) Startup() (StartupInfo, error) {
 	s.backupOnce.Do(func() { go s.backupPeriodically() })
-	info := StartupInfo{Templates: templates.List(), Version: appVersion}
+	info := StartupInfo{Templates: templates.List(), Version: appVersion, Updates: s.updates != nil}
 	if s.typstErr != nil {
 		info.TypstError = s.typstErr.Error()
 	}
@@ -199,6 +201,13 @@ func (s *DocService) Startup() (StartupInfo, error) {
 	info.Document, err = s.newUntitled()
 	info.Recent = s.RecentFiles()
 	return info, err
+}
+
+// CheckForUpdates does what the app menu's Check for Updates… does.
+func (s *DocService) CheckForUpdates() {
+	if s.updates != nil {
+		go s.updates.check(true)
+	}
 }
 
 // newUntitled starts a blank document with no file yet.

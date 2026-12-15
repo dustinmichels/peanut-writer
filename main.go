@@ -74,7 +74,8 @@ func main() {
 	app.Event.OnApplicationEvent(events.Common.ApplicationOpenedWithFile, func(e *application.ApplicationEvent) {
 		docs.openedWithFile(e.Context().Filename())
 	})
-	app.Menu.Set(menu(app, docs, startUpdates(app, docs)))
+	docs.updates = startUpdates(app, docs)
+	app.Menu.Set(menu(app, docs, docs.updates))
 
 	docs.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:     "Peanut Writer",

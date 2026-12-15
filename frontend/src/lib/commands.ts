@@ -32,6 +32,7 @@ import {
   toggleList,
   toggleMark,
 } from "@/lib/editor";
+import { DocService } from "@bindings/peanut-writer";
 import { canSave, canSync, docTemplates, editor, state } from "@/lib/store";
 
 export interface Command {
@@ -130,6 +131,13 @@ const fixed: Command[] = [
     label: "Settings…",
     shortcut: "⌘,",
     run: () => menu("settings"),
+  },
+  {
+    id: "checkForUpdates",
+    group: "App",
+    label: "Check for Updates…",
+    run: () => DocService.CheckForUpdates(),
+    enabled: () => state.updates,
   },
 
   { id: "undo", group: "Edit", label: "Undo", shortcut: "⌘Z", run: () => menu("undo") },

@@ -138,4 +138,9 @@ export interface StartupInfo {
      * the app's, recorded in documents' front matter on saving
      */
     "version": string;
+
+    /**
+     * whether CheckForUpdates does anything (builds of a release)
+     */
+    "updates": boolean;
 }

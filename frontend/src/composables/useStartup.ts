@@ -12,6 +12,7 @@ export function useStartup() {
       state.templates = info.templates ?? [];
       state.typstError = info.typstError;
       state.version = info.version;
+      state.updates = info.updates;
       loadDoc(info.document);
       // Unless Finder opened a document, offer what to open.
       if (!info.document.path) state.dialog = { kind: "start", files: info.recent ?? [] };
