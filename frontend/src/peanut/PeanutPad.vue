@@ -10,8 +10,15 @@ export interface Trick {
   run: () => unknown;
 }
 
-const props = defineProps<{ tricks: Trick[]; doing: string; next: string }>();
+const props = defineProps<{
+  tricks: Trick[];
+  doing: string;
+  next: string;
+  // When the trick under way started (performance.now()) and how long it takes.
+  span: { at: number; ms: number } | null;
+}>();
 const emit = defineEmits<{ order: [Trick]; close: [] }>();
+const now = () => performance.now();
 
 const root = useTemplateRef("root");
 const list = useTemplateRef("list");
@@ -24,10 +31,22 @@ function move(by: number) {
   nextTick(() => list.value?.children[selected.value]?.scrollIntoView({ block: "nearest" }));
 }
 
-const a = () => emit("order", props.tricks[selected.value]);
+function a() {
+  emit("order", props.tricks[selected.value]);
+  // Blink the chosen line, LCD style: invert twice.
+  list.value?.children[selected.value]?.animate(
+    [{ background: "transparent", color: "var(--lcd-ink)" }, {}],
+    { duration: 140, iterations: 2, easing: "steps(1, end)" },
+  );
+}
+
+// The key held on the keyboard, so its button on the case looks pressed too.
+const KEYS: Record<string, string> = { ArrowUp: "up", ArrowDown: "down", Enter: "go" };
+const pressed = ref<string | null>(null);
 
 function key(e: KeyboardEvent) {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  pressed.value = KEYS[e.key] ?? null;
   switch (e.key) {
     case "ArrowUp":
       move(-1);
@@ -84,6 +103,8 @@ function press(e: PointerEvent) {
       tabindex="-1"
       :style="pos ? { left: `${pos.x}px`, top: `${pos.y}px`, right: 'auto', bottom: 'auto' } : {}"
       @keydown="key"
+      @keyup="pressed = null"
+      @blur="pressed = null"
       @pointerdown="press"
       @mousedown.prevent
     >
@@ -99,6 +120,18 @@ function press(e: PointerEvent) {
           <span class="dot" :class="{ on: doing }" />
           <span class="doing">{{ doing || "Ready" }}</span>
           <span v-if="next" class="next">then {{ next }}</span>
+        </div>
+        <div class="time">
+          <!-- Opened mid-trick, it starts part way down. -->
+          <div
+            v-if="span"
+            :key="span.at"
+            class="left"
+            :style="{
+              animationDuration: `${span.ms}ms`,
+              animationDelay: `${span.at - now()}ms`,
+            }"
+          />
         </div>
         <ul ref="list" role="listbox" aria-label="Tricks">
           <li
@@ -118,14 +151,30 @@ function press(e: PointerEvent) {
       </div>
       <div class="controls">
         <div class="arrows">
-          <button title="Previous trick (↑)" aria-label="Previous trick" @click="move(-1)">
+          <button
+            title="Previous trick (↑)"
+            aria-label="Previous trick"
+            :class="{ pressed: pressed === 'up' }"
+            @click="move(-1)"
+          >
             <ChevronUp :size="14" />
           </button>
-          <button title="Next trick (↓)" aria-label="Next trick" @click="move(1)">
+          <button
+            title="Next trick (↓)"
+            aria-label="Next trick"
+            :class="{ pressed: pressed === 'down' }"
+            @click="move(1)"
+          >
             <ChevronDown :size="14" />
           </button>
         </div>
-        <button class="go" title="Do the trick (Enter)" aria-label="Do the trick" @click="a">
+        <button
+          class="go"
+          :class="{ pressed: pressed === 'go' }"
+          title="Do the trick (Enter)"
+          aria-label="Do the trick"
+          @click="a"
+        >
           <CornerDownLeft :size="18" :stroke-width="2.5" />
         </button>
       </div>
@@ -213,8 +262,6 @@ header {
   align-items: center;
   gap: 5px;
   padding: 0 4px 3px;
-  margin-bottom: 2px;
-  border-bottom: 1px solid rgba(42, 61, 28, 0.25);
   font-size: 10px;
   white-space: nowrap;
   overflow: hidden;
@@ -233,6 +280,26 @@ header {
 }
 .doing {
   font-weight: 700;
+}
+/* The countdown runs out along the rule under the status line. */
+.time {
+  height: 2px;
+  margin: 0 4px 2px;
+  background: rgba(42, 61, 28, 0.25);
+}
+.left {
+  height: 100%;
+  background: var(--lcd-ink);
+  transform-origin: left;
+  animation: drain linear forwards;
+}
+@keyframes drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }
 .next {
   overflow: hidden;
@@ -294,9 +361,11 @@ li.on {
 .go:hover {
   filter: brightness(1.08);
 }
-.controls button:active {
-  transform: translateY(1px);
+.controls button:active,
+.controls button.pressed {
+  transform: translateY(2px);
   box-shadow: none;
+  filter: brightness(0.92);
 }
 @keyframes pop {
   from {

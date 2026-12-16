@@ -217,9 +217,21 @@ function restRange(): [number, number] {
 }
 const restX = () => rand(...restRange());
 
+const walkTime = (from: number, to: number) => (Math.abs(to - from) / WALK_PX_PER_S) * 1000;
+// Standing up first takes this long.
+const standMs = () => (perched ? 700 : 0);
+
+// How long the trick under way will take, for the controller's countdown. Each
+// trick draws its random bits up front and plans their sum; keep the sums in
+// step with its pauses.
+const span = ref<{ at: number; ms: number } | null>(null);
+function plan(ms: number) {
+  if (ms > 0) span.value = { at: performance.now(), ms };
+}
+
 async function walkTo(target: number) {
   stage?.walk(target < x.value ? -1 : 1);
-  walkMs.value = (Math.abs(target - x.value) / WALK_PX_PER_S) * 1000;
+  walkMs.value = walkTime(x.value, target);
   x.value = target;
   await pause(walkMs.value);
   stage?.walk(0);
@@ -235,20 +247,24 @@ async function stroll() {
   if (!left && !right) return; // too little room
   const roll = Math.random() * (left + right);
   const target = roll < left ? min + roll : x.value + MIN_STROLL_PX + (roll - left);
+  const linger = rand(1500, 4000);
+  const back = restX();
+  plan(standMs() + walkTime(x.value, target) + linger + walkTime(target, back) + 600);
   strolling = true;
   if (perched) {
     perch(false);
     await pause(700);
   }
   await walkTo(target);
-  await pause(rand(1500, 4000));
-  await walkTo(restX());
+  await pause(linger);
+  await walkTo(back);
   strolling = false;
   await pause(600);
   perch(true);
 }
 
 // The cowboy hat he pulls out from behind his back; the others pop on.
+const hatMs = (kind: HatKind | null) => (kind === "cowboy" ? PULL_MS : 0);
 async function putOn(kind: HatKind | null) {
   if (kind === "cowboy") {
     stage?.pullOutHat(kind);
@@ -259,6 +275,7 @@ async function putOn(kind: HatKind | null) {
 let hat: HatKind | null = null;
 async function wear(kind: HatKind | null) {
   hat = kind;
+  plan(hatMs(kind));
   await putOn(kind);
 }
 async function changeHat() {
@@ -268,17 +285,20 @@ async function changeHat() {
     return;
   }
   hat = Math.random() < 0.5 ? "cowboy" : "birthday";
+  plan(hatMs(hat));
   await putOn(hat);
 }
 
 // Put on headphones (swapping out any hat) and jam for a while, then put the
 // hat back on.
 async function jam() {
+  const jamFor = rand(...(state.peanutBusy ? BUSY_JAM_MS : JAM_MS));
+  plan(500 + jamFor + 500 + hatMs(hat));
   stage?.setHat("headphones");
   await pause(500);
   stage?.setJamming(true);
   jamming.value = true;
-  await pause(rand(...(state.peanutBusy ? BUSY_JAM_MS : JAM_MS)));
+  await pause(jamFor);
   stage?.setJamming(false);
   jamming.value = false;
   await pause(500);
@@ -299,6 +319,10 @@ function raise(px: number, ms: number, easing: string) {
 // with his feet kicking, then a drop back down. His stage rises with him, the
 // same way he does, until its top meets the window's.
 async function hang() {
+  const dangle = rand(3000, 5000);
+  plan(
+    standMs() + 1100 + HANG_CROUCH_MS + HANG_LEAP_MS + dangle + HANG_FALL_MS + 500 + 900,
+  );
   const wasPerched = perched;
   if (perched) {
     perch(false);
@@ -311,7 +335,7 @@ async function hang() {
   lifting = true;
   const easeOut = "cubic-bezier(0.25, 0.46, 0.45, 0.94)"; // his leap's ease-out
   raise(stageEl.value!.getBoundingClientRect().top, HANG_LEAP_MS, easeOut);
-  await pause(HANG_LEAP_MS + rand(3000, 5000));
+  await pause(HANG_LEAP_MS + dangle);
   stage?.setHanging(false);
   raise(0, HANG_FALL_MS, "cubic-bezier(0.55, 0.085, 0.68, 0.53)"); // his fall's ease-in
   await pause(HANG_FALL_MS);
@@ -325,6 +349,7 @@ async function hang() {
 // Two hops for joy, the second with a twirl; perched, he stands up for them
 // and sits back down after.
 async function jumpForJoy() {
+  plan(standMs() + JUMP_MS + 150 + JUMP_MS + 800);
   const wasPerched = perched;
   if (perched) {
     perch(false);
@@ -345,6 +370,8 @@ async function showBack() {
   const dir = start - min > max - start ? -1 : 1; // toward the roomier side
   const target = Math.min(max, Math.max(min, start + dir * rand(25, 50)));
   if (Math.abs(target - start) < 15) return; // too little room
+  const turned = rand(2000, 3500);
+  plan(standMs() + 2 * walkTime(start, target) + 400 + turned + 900 + 500);
   strolling = true;
   const wasPerched = perched;
   if (perched) {
@@ -354,7 +381,7 @@ async function showBack() {
   await walkTo(target);
   await pause(400);
   stage?.setFacingAway(true);
-  await pause(rand(2000, 3500));
+  await pause(turned);
   stage?.setFacingAway(false);
   await pause(900);
   await walkTo(start);
@@ -395,12 +422,17 @@ async function prod(button: HTMLElement, deg: number) {
 async function inspect() {
   const button = commandsButton();
   if (!button) return;
+  const to = inspectX(button);
+  const back = restX();
+  plan(
+    standMs() + walkTime(x.value, to) + 1500 + 2 * POKE_MS + 1800 + 900 + walkTime(to, back) + 600,
+  );
   strolling = true;
   if (perched) {
     perch(false);
     await pause(700);
   }
-  await walkTo(inspectX(button));
+  await walkTo(to);
   visiting = button;
   stage?.setInspecting(true);
   await pause(1500);
@@ -412,7 +444,7 @@ async function inspect() {
   straighten(button);
   visiting = null;
   stage?.setInspecting(false);
-  await walkTo(restX());
+  await walkTo(back);
   strolling = false;
   await pause(600);
   perch(true);
@@ -424,6 +456,7 @@ async function step(dir: -1 | 1) {
   const [min, max] = strollRange();
   const target = Math.min(max, Math.max(min, x.value + dir * MIN_STROLL_PX));
   if (Math.abs(target - x.value) < 1) return;
+  plan(standMs() + walkTime(x.value, target));
   strolling = true;
   if (perched) {
     perch(false);
@@ -497,6 +530,7 @@ async function perform(t: Trick) {
   await t.run();
   acting = false;
   doing.value = "";
+  span.value = null;
   const after = queued;
   queued = undefined;
   next.value = "";
@@ -599,6 +633,7 @@ onBeforeUnmount(() => {
       :tricks="tricks"
       :doing="doing"
       :next="next"
+      :span="span"
       @order="order"
       @close="closePad"
     />
