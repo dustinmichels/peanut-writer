@@ -43,6 +43,9 @@ func TestSentenceCase(t *testing.T) {
 		"See @fig:The-Chart For More":        "See @fig:The-Chart for more",
 		"*What* Is *The* Point":              "*What* is *the* point",
 		"The U.S. Economy":                   "The U.S. economy",
+		// Not Title Case, so its capitals are names.
+		"week 4: fight and build in Boston (Sep 29)": "Week 4: Fight and build in Boston (Sep 29)",
+		"Fight And Build In Boston (Sep 29)":         "Fight and build in boston (sep 29)",
 	} {
 		if got := SentenceCase(in); got != want {
 			t.Errorf("SentenceCase(%q) = %q, want %q", in, got, want)

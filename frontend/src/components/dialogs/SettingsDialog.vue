@@ -58,7 +58,7 @@ const fields: {
     key: "headingCase",
     section: "Auto format",
     label: "Auto format headings",
-    hint: "When auto formatting. NASA, iPhone and code are left alone; sentence case lowercases names like “London” too.",
+    hint: "When auto formatting. NASA, iPhone and code are left alone; sentence case keeps names like “London” unless the heading is in Title Case.",
     options: [
       { value: "none", label: "None" },
       { value: "title", label: "Title Case: “The Lord of the Rings”" },

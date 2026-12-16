@@ -346,16 +346,32 @@ func TitleCase(text string) string {
 
 // SentenceCase capitalizes a heading's first word, any word starting a
 // phrase, and "I"; the rest are lowercased. Words with digits or capitals
-// after their first letter (NASA, iPhone, 3D) are kept as they are, but
-// names like "London" can't be told apart and are lowercased too.
+// after their first letter (NASA, iPhone, 3D) are kept as they are. A heading
+// that isn't in Title Case keeps its capitals too, as names like "London"; in
+// a Title Case one they can't be told apart and are lowercased.
 func SentenceCase(text string) string {
+	names := hasLowerMajor(text)
 	return eachWord(text, func(w string, first, _ bool, before string) string {
 		lower := strings.ToLower(w)
 		if first || startsPhrase(before) || lower == "i" || strings.HasPrefix(lower, "i'") || strings.HasPrefix(lower, "i’") {
 			return capitalize(w)
 		}
+		if names {
+			return w
+		}
 		return lower
 	})
+}
+
+// hasLowerMajor reports whether text has a lowercase word after its first
+// that title case would capitalize.
+func hasLowerMajor(text string) bool {
+	for i, w := range word.FindAllString(protected.ReplaceAllString(text, " "), -1) {
+		if r, _ := utf8.DecodeRuneInString(w); i > 0 && !minor[w] && unicode.IsLower(r) && !keepAsIs(w) {
+			return true
+		}
+	}
+	return false
 }
 
 // eachWord rewrites text's words with recase, skipping its protected parts
