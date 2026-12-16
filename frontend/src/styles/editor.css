@@ -73,6 +73,8 @@
 }
 .cm-editor.pw-source .pw-meta-line {
   color: var(--muted);
+  background: color-mix(in srgb, var(--cream) 60%, transparent);
+  box-shadow: inset 2px 0 var(--border);
 }
 .cm-editor .pw-code-fence {
   font-size: 0.68em;

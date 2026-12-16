@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The app: the title bar and ribbon over the panes, the editor beside the
 // preview, and the status bar below.
-import { computed, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, shallowRef, useTemplateRef, watch, watchEffect } from "vue";
 import { Link, Unlink } from "lucide-vue-next";
 import DialogHost from "@/components/dialogs/DialogHost.vue";
 import PaneRail from "@/components/layout/PaneRail.vue";
@@ -105,6 +105,15 @@ narrow.addEventListener("change", fitPanes);
 
 // A newly opened document shows its first section when focused on sections.
 watch(() => state.outline, focusCurrentSection);
+
+// Nothing behind a dialog takes the focus or typing. Sync, so closing one
+// and focusing the editor in the same breath works.
+watchEffect(
+  () => {
+    if (main.value) main.value.inert = !!state.dialog || state.cheatSheet;
+  },
+  { flush: "sync" },
+);
 </script>
 
 <template>
