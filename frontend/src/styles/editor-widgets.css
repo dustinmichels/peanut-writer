@@ -45,6 +45,16 @@
 .pw-pagebreak {
   font-family: var(--ui);
 }
+/* ----- Page break ----- across the line, the tag centred. */
+.pw-pagebreak-wrap {
+  display: flex;
+  align-items: center;
+}
+.pw-pagebreak-line {
+  flex: 1;
+  margin: 0 8px;
+  border-top: 1px dashed var(--muted);
+}
 .pw-table table {
   width: 100%;
   margin-top: 6px;
@@ -88,7 +98,7 @@
   border: 1px solid var(--border);
   text-align: center;
 }
-/* The × deleting a figure or table: top right, on hover. */
+/* The × deleting a block widget: top right, on hover. */
 .pw-delete {
   position: absolute;
   top: 6px;
@@ -115,8 +125,24 @@
   position: static;
   flex: none;
 }
+/* Smaller, in a line of text. */
+.pw-pagebreak-wrap .pw-delete,
+.pw-fence-open .pw-delete {
+  position: static;
+  flex: none;
+  display: inline-grid;
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  font-size: 13px;
+  vertical-align: middle;
+}
 .pw-figure:hover > .pw-delete,
-.pw-table:hover .pw-delete {
+.pw-table:hover .pw-delete,
+.pw-equation:hover .pw-delete,
+.pw-toc:hover .pw-delete,
+.pw-pagebreak-wrap:hover .pw-delete,
+.pw-fence-open.pw-hover .pw-delete {
   opacity: 1;
 }
 .pw-delete:hover {
@@ -175,21 +201,15 @@
 .pw-figure-tool.on {
   background: var(--active);
 }
-.pw-figure-grip {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 22px;
-  margin-right: 2px;
-  border-right: 1px solid var(--border);
-  border-radius: 6px 0 0 6px;
-  color: var(--muted);
-  cursor: grab;
-  touch-action: none;
-}
-.pw-figure-grip:hover {
-  background: var(--hover);
-  color: var(--accent-ink);
+/* Top left, opposite the ×. */
+.pw-figure > .pw-figure-grip {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  margin: 0;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
 }
 .pw-figure.moving,
 .pw-table.moving,
@@ -197,11 +217,8 @@
 .pw-tablebar.moving {
   opacity: 0.45;
 }
-.pw-figure.moving .pw-figure-grip {
-  cursor: grabbing;
-}
-.pw-figure.moving .pw-figure-tools {
-  opacity: 1;
+.pw-figure.resizing > .pw-tablebar-grip.pw-figure-grip {
+  opacity: 0;
 }
 .pw-drop-line {
   position: absolute;
@@ -313,6 +330,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.pw-toc-title {
+  min-width: 0;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px dashed transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+.pw-toc-title:hover,
+.pw-toc-title:focus {
+  border-bottom-color: var(--border);
+}
 .pw-tablebar-grip {
   flex: none;
   display: grid;
@@ -324,6 +355,18 @@
   color: var(--muted);
   cursor: grab;
   touch-action: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+/* Shown on hover, like the ×. */
+.pw-figure:hover > .pw-tablebar-grip,
+.pw-table:hover .pw-tablebar-grip,
+.pw-equation:hover .pw-tablebar-grip,
+.pw-toc:hover .pw-tablebar-grip,
+.pw-pagebreak-wrap:hover .pw-tablebar-grip,
+.pw-fence-open.pw-hover .pw-tablebar-grip,
+.moving .pw-tablebar-grip {
+  opacity: 1;
 }
 .pw-tablebar-grip:hover {
   background: var(--hover);
@@ -331,6 +374,28 @@
 }
 .moving .pw-tablebar-grip {
   cursor: grabbing;
+}
+/* In a line of text. */
+.pw-pagebreak-wrap .pw-tablebar-grip,
+.pw-fence-open .pw-tablebar-grip {
+  display: inline-grid;
+  height: 18px;
+  margin: 0 4px 0 0;
+  vertical-align: middle;
+}
+/* Mirrors the × on the right, so the tag sits at the centre. */
+.pw-pagebreak-wrap .pw-tablebar-grip {
+  flex: none;
+  width: 16px;
+  margin: 0 6px 0 0;
+}
+/* Pushed left, away from the language field. */
+.pw-fence-open .pw-tablebar-grip {
+  margin-right: auto;
+}
+.pw-pagebreak-wrap.moving,
+.pw-fence-open.moving {
+  opacity: 0.45;
 }
 .pw-badge {
   flex: none;
@@ -432,7 +497,7 @@
   padding: 8px 12px;
   margin: 0;
   border-radius: 10px;
-  border: 1px solid transparent;
+  border: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
   font-family: var(--ui);
   cursor: pointer;
   transition:

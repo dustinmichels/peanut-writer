@@ -211,6 +211,7 @@ async function submit() {
   if (look.value !== appearance()) setAppearance(look.value);
   state.showPeanut = after.peanut;
   state.peanutBusy = after.peanutActivity === "busy";
+  state.autoFormat = after.autoFormat;
   state.syncOnSave = after.syncOnSave;
   state.syncOnQuit = after.syncOnQuit;
   emit("close");

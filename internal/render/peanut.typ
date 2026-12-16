@@ -211,7 +211,10 @@
   else if t == "codeblock" { raw(n.at("text", default: ""), block: true, lang: n.at("lang", default: none)) }
   else if t == "rule" { block(above: 1.2em, below: 1.2em, line(length: 100%, stroke: 0.6pt + luma(160))) }
   else if t == "pagebreak" { pagebreak(weak: true) }
-  else if t == "toc" { outline(depth: n.at("level", default: 3)) }
+  else if t == "toc" {
+    let depth = n.at("level", default: 3)
+    if "title" in n { outline(depth: depth, title: if n.title == "" { none } else { n.title }) } else { outline(depth: depth) }
+  }
   else if t == "bibliography" {
     // The style is set only when a citation is of a source refs.bib has.
     let style = n.at("text", default: "")

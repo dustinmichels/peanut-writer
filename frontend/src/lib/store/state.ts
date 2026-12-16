@@ -10,17 +10,18 @@ import type { Heading } from "@bindings/peanut-writer/internal/doc/models";
 import type { Version } from "@bindings/peanut-writer/internal/versions/models";
 import type { Backup } from "@bindings/peanut-writer/internal/backup/models";
 import type { Page } from "@bindings/peanut-writer/internal/render/models";
-import type { BlockStyle, LinkAt, Mark } from "@/lib/editor";
+import type { BlockStyle, BlockToDelete, LinkAt, Mark } from "@/lib/editor";
 import type { DisplayEquation, Item, RefAt, Table } from "@/lib/markdown";
 import type { Toast } from "./toasts";
 
 export type Dialog =
   | { kind: "figure"; item: Item }
   | { kind: "table"; item?: Item; cols?: number; rows?: number; table?: Table }
-  | { kind: "deleteItem"; item: Item } // a figure or table, to confirm deleting
+  | { kind: "deleteBlock"; block: BlockToDelete } // a widget's ×, to confirm deleting
   // An equation to edit, or (none) a new one, maybe of the lines in replace.
   | { kind: "equation"; eq?: DisplayEquation; tex?: string; replace?: { from: number; to: number } }
   | { kind: "pasteTable" }
+  | { kind: "picture" } // pictures for a new figure
   | { kind: "crossref"; at?: RefAt }
   | { kind: "citation" }
   | { kind: "referenceSettings" }
@@ -32,6 +33,7 @@ export type Dialog =
   | { kind: "settings" }
   | { kind: "about" }
   | { kind: "shortcuts" }
+  | { kind: "stats" } // words per section, now and in each backup
   | { kind: "recent"; files: RecentFile[] }
   | { kind: "start"; files: RecentFile[] }
   | { kind: "templates" }
@@ -96,8 +98,11 @@ export const state = reactive({
   showPeanut: true, // Peanut beside the ribbon tabs (Settings)
   peanutBusy: false, // Peanut's activity level is "busy", not "chill" (Settings)
   peanutPad: false, // the Peanut controller floats over the window
+  autoFormat: true, // saving formats the Markdown with oxfmt (Settings)
+  formatting: false, // auto format is running
+  formatError: "", // why auto format last failed, if it did
   syncOnSave: false, // saving also syncs the PDF and Word copies (Settings)
-  syncOnQuit: true, // quitting or opening another document also syncs them (Settings)
+  syncOnQuit: false, // quitting or opening another document also syncs them (Settings)
   fitZoom: 1,
   dialog: null as Dialog | null,
   cheatSheet: false, // the Markdown cheat sheet, shown over any dialog

@@ -1,45 +1,51 @@
 # Keyboard shortcuts
 
-| Shortcut     | Does                               |
-| ------------ | ---------------------------------- |
-| ⇧⌘P          | Command palette                    |
-| ⌥⌘/          | Keyboard shortcuts                 |
-| ⌘N           | New document                       |
-| ⌘O           | Open                               |
-| ⇧⌘O          | Open Recent                        |
-| ⌘S           | Save                               |
-| ⇧⌘S          | Save As                            |
-| ⌘E           | Export as PDF                      |
-| ⇧⌘E          | Export as Word                     |
-| ⌥⌘E          | Export as Web Page                 |
-| ⇧⌘Y          | Sync files                         |
-| ⌘,           | Settings                           |
-| ⌘Z / ⇧⌘Z     | Undo / redo                        |
-| ⌘F           | Find                               |
-| ⌘/           | Show or hide the Markdown          |
-| ⌘= / ⌘- / ⌘0 | Zoom in / out / actual size        |
-| ⌘B           | Bold                               |
-| ⌘I           | Italic                             |
-| ⇧⌘X          | Strikethrough                      |
-| ⇧⌘H          | Highlight                          |
-| ⌘\`          | Code                               |
-| ⌘\\          | Clear formatting                   |
-| ⌥⌘0          | Normal text                        |
-| ⌥⌘1 – ⌥⌘4    | Heading 1 – 4                      |
-| ⇧⌘7          | Numbered list                      |
-| ⇧⌘8          | Bulleted list                      |
-| ⇧⌘9          | Quote                              |
-| ⌘K           | Add or edit a link                 |
-| ⌥⌘F          | Footnote                           |
-| ⌘↩           | Page break                         |
-| `@`          | Suggest a cross-reference          |
-| Tab / ⇧Tab   | Nest / un-nest a list item         |
-| ⌃Tab / ⌃⇧Tab | Next / previous ribbon tab         |
-| ⌥⌘O          | Focus the outline, or leave        |
-| ⇧⌘B          | Show or hide the outline           |
-| ⌘R           | Show or hide the preview           |
-| ⌥⌘Y          | Hide all panes, or show them again |
-| ⇧⌘F          | Focus on the current section       |
+| Shortcut     | Does                                           |
+| ------------ | ---------------------------------------------- |
+| ⇧⌘P          | Command palette                                |
+| ⌥⌘/          | Keyboard shortcuts                             |
+| `/`          | Slash menu: insert a picture, table, citation… |
+| ⌘N           | New document                                   |
+| ⌘O           | Open                                           |
+| ⇧⌘O          | Open Recent                                    |
+| ⌘S           | Save                                           |
+| ⇧⌘S          | Save As                                        |
+| ⌘E           | Export as PDF                                  |
+| ⇧⌘E          | Export as Word                                 |
+| ⌥⌘E          | Export as Web Page                             |
+| ⇧⌘Y          | Sync files                                     |
+| ⌘,           | Settings                                       |
+| ⌘Z / ⇧⌘Z     | Undo / redo                                    |
+| ⌘F           | Find                                           |
+| ⌘G / ⇧⌘G     | Find next / previous                           |
+| ⌘L           | Select the line; again, add the next line      |
+| ⌥↑ / ⌥↓      | Move the line up / down                        |
+| ⇧⌥↑ / ⇧⌥↓    | Copy the line up / down                        |
+| ⇧⌘K          | Delete the line                                |
+| ⌘/           | Show or hide the Markdown                      |
+| ⌘= / ⌘- / ⌘0 | Zoom in / out / actual size                    |
+| ⌘B           | Bold                                           |
+| ⌘I           | Italic                                         |
+| ⇧⌘X          | Strikethrough                                  |
+| ⇧⌘H          | Highlight                                      |
+| ⌘\`          | Code                                           |
+| ⌘\\          | Clear formatting                               |
+| ⌥⌘0          | Normal text                                    |
+| ⌥⌘1 – ⌥⌘4    | Heading 1 – 4                                  |
+| ⇧⌘7          | Numbered list                                  |
+| ⇧⌘8          | Bulleted list                                  |
+| ⇧⌘9          | Quote                                          |
+| ⌘K           | Add or edit a link                             |
+| ⌥⌘F          | Footnote                                       |
+| ⌘↩           | Page break                                     |
+| `@`          | Suggest a cross-reference                      |
+| Tab / ⇧Tab   | Nest / un-nest a list item (also ⌘] / ⌘[)      |
+| ⌃Tab / ⌃⇧Tab | Next / previous ribbon tab                     |
+| ⌥⌘O          | Focus the outline, or leave                    |
+| ⇧⌘B          | Show or hide the outline                       |
+| ⌘R           | Show or hide the preview                       |
+| ⌥⌘Y          | Hide all panes, or show them again             |
+| ⇧⌘F          | Focus on the current section                   |
 
-Click a heading in the outline, or press ⌥⌘O, to give the outline focus: then **j** and **k** move to the next and
+Click a heading in the outline, or press ⌥⌘O (or **Esc** in the editor), to give the outline focus: then **j** and **k** move to the next and
 previous heading, and **Esc** goes back to the editor.

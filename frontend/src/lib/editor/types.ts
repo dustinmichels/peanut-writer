@@ -5,11 +5,21 @@ import { EditorState } from "@codemirror/state";
 import type { DisplayEquation, Item, RefAt } from "@/lib/markdown";
 import type { LinkAt } from "./commands";
 
+// BlockToDelete is a block a widget's × would delete: its name for the
+// question ("Figure 2", "the page break"), and its label, if references may
+// point to it.
+export interface BlockToDelete {
+  name: string;
+  from: number;
+  to: number;
+  label?: string;
+}
+
 export interface Handlers {
   editFigure(item: Item): void;
   editTable(item: Item): void;
-  // A figure's or table's × was clicked: ask before deleting it.
-  deleteItem(item: Item): void;
+  // A block widget's × was clicked: ask before deleting it.
+  deleteBlock(block: BlockToDelete): void;
   editEquation(eq: DisplayEquation): void;
   editProperties(): void;
   editRef(at: RefAt): void;

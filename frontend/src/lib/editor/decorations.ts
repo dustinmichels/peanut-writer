@@ -158,7 +158,7 @@ function buildDecorations(state: EditorState, handlers: Handlers): Decos {
     ranges.push({
       from: t.from,
       to: t.to,
-      deco: Decoration.replace({ widget: new TocWidget(t.depth), block: true }),
+      deco: Decoration.replace({ widget: new TocWidget(t.depth, t.title, handlers), block: true }),
       atomic: true,
     });
   }
@@ -167,7 +167,7 @@ function buildDecorations(state: EditorState, handlers: Handlers): Decos {
     ranges.push({
       from: p.from,
       to: p.to,
-      deco: Decoration.replace({ widget: new PageBreakWidget() }),
+      deco: Decoration.replace({ widget: new PageBreakWidget(handlers) }),
       atomic: true,
     });
   }

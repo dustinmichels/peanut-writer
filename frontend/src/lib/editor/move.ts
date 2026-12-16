@@ -1,4 +1,5 @@
-// Moving figures, tables and the table of contents by dragging their grips.
+// Moving blocks (figures, tables, equations, the table of contents, page
+// breaks, code blocks) by dragging their grips.
 
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState } from "@codemirror/state";

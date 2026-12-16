@@ -32,7 +32,7 @@ function pastedName(file: File): string {
 
 // addFigure inserts a figure for images already in the document's folder
 // (a grid for two or more), then opens it for a caption.
-function addFigure(srcs: string[], at?: number) {
+export function addFigure(srcs: string[], at?: number) {
   const v = view();
   const grid = srcs.length > 1;
   const start = insertBlock(
@@ -175,9 +175,9 @@ export function applyFigure(
 export function deleteBlock(from: number, to: number) {
   const v = view();
   const doc = v.state.doc;
-  // Take the blank line after it too.
+  // Take the blank lines after it too.
   let end = to;
   while (end < doc.length && doc.sliceString(end, end + 1) === "\n") end++;
-  v.dispatch({ changes: { from, to: Math.min(end, doc.length) }, userEvent: "delete" });
+  v.dispatch({ changes: { from, to: end }, userEvent: "delete" });
   v.focus();
 }

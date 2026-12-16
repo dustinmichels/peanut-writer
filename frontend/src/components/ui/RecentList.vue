@@ -29,9 +29,10 @@ function move(e: KeyboardEvent) {
 </script>
 
 <template>
+  <!-- No title on the rows: the full path showed as one long bold line spilling out of the tooltip. -->
   <ul ref="list" @keydown="move">
     <li v-for="f in files" :key="f.path">
-      <button type="button" class="open" :title="f.path" @click="emit('open', f.path)">
+      <button type="button" class="open" @click="emit('open', f.path)">
         <FileText :size="18" />
         <span>
           <b>{{ f.name }}</b>

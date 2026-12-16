@@ -1,26 +1,27 @@
 <script setup lang="ts">
-// DeleteItemDialog asks before deleting a figure or table (from its × in the
+// DeleteBlockDialog asks before deleting a block widget (from its × in the
 // editor), listing the cross-references that would be left pointing nowhere.
 import { computed } from "vue";
 import { ensureSyntaxTree } from "@codemirror/language";
 import Modal from "@/components/ui/Modal.vue";
 import Excerpt from "@/components/ui/Excerpt.vue";
 import { deleteBlock } from "@/lib/actions";
-import { crossRefs, goToFlash } from "@/lib/editor";
-import { type Item, kindName, sentenceAround } from "@/lib/markdown";
+import { type BlockToDelete, crossRefs, goToFlash } from "@/lib/editor";
+import { sentenceAround } from "@/lib/markdown";
 import { editor, state } from "@/lib/store";
 
-const props = defineProps<{ item: Item }>();
+const props = defineProps<{ block: BlockToDelete }>();
 const emit = defineEmits<{ close: [] }>();
 
-const name = computed(() => `${kindName[props.item.kind]} ${props.item.number}`);
+const name = computed(() => props.block.name);
+const lead = computed(() => name.value[0].toUpperCase() + name.value.slice(1));
 
 const mentions = computed(() => {
   const v = editor.value;
-  if (!v || !props.item.label) return [];
+  if (!v || !props.block.label) return [];
   const s = v.state;
   return crossRefs(s, ensureSyntaxTree(s, s.doc.length, 200) ?? undefined)
-    .filter((r) => r.label === props.item.label)
+    .filter((r) => r.label === props.block.label)
     .map((r) => ({ from: r.from, ...sentenceAround(state.content, r.from, r.to) }));
 });
 
@@ -32,14 +33,14 @@ function jump(m: { from: number; start: number; end: number }) {
 }
 
 function remove() {
-  deleteBlock(props.item.from, props.item.to);
+  deleteBlock(props.block.from, props.block.to);
   emit("close");
 }
 </script>
 
 <template>
   <Modal :title="`Delete ${name}?`" @close="emit('close')" @submit="remove">
-    <p class="lead">{{ name }} and its caption will be removed from the document.</p>
+    <p class="lead">{{ lead }} will be removed from the document.</p>
     <template v-if="mentions.length">
       <p class="warn">
         The text refers to it {{ mentions.length === 1 ? "once" : `${mentions.length} times` }}.
@@ -53,7 +54,7 @@ function remove() {
         </li>
       </ul>
     </template>
-    <p v-else class="none">Nothing in the text refers to it.</p>
+    <p v-else-if="block.label" class="none">Nothing in the text refers to it.</p>
     <template #footer>
       <button
         type="button"

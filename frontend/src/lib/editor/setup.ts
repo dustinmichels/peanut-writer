@@ -2,6 +2,7 @@
 
 import { acceptCompletion, autocompletion, type CompletionSource } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { syntaxTree } from "@codemirror/language";
 import { markdown, markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { EditorState, type Extension } from "@codemirror/state";
@@ -12,6 +13,7 @@ import {
   highlightActiveLine,
   keymap,
 } from "@codemirror/view";
+import type { SyntaxNode } from "@lezer/common";
 import {
   blockStyleAt,
   clearFormatting,
@@ -19,6 +21,7 @@ import {
   indentListMore,
   insertBlock,
   linkAt,
+  selectLine,
   setBlockStyle,
   toggleList,
   toggleMark,
@@ -30,6 +33,7 @@ import {
   equationsField,
   footnotesField,
   frontMatterEnd,
+  editorHandlers,
   itemsField,
   showMarkdown,
   startSelection,
@@ -37,13 +41,14 @@ import {
 } from "./fields";
 import { followFootnotes, followLabels, guardProperties } from "./filters";
 import { focusField, focusGuard, focusKeymap } from "./focus";
-import { hiddenKeymap, hiddenMarks, settleCursor } from "./hidden";
+import { hiddenKeymap, hiddenMarks, settleCursor, typedBelowBlock, typedFence } from "./hidden";
 import { highlight } from "./highlight";
 import { flashField } from "./reveal";
 import { math } from "./math";
 import { showExtension, showSlot, theme } from "./theme";
 import type { Handlers } from "./types";
 import { imageCache } from "./widgets/figure";
+import { codeHover } from "./widgets/marks";
 
 // An add-on to the editor (a feature such as the citation manager): its
 // completions, offered beside the cross-references', and its extensions.
@@ -82,6 +87,10 @@ export function createEditor(
     { key: "Mod-Enter", run: (v) => (insertBlock(v, "\\pagebreak"), true) },
     { key: "Mod-k", run: (v) => (handlers.editLink(linkAt(v.state)), true) },
     { key: "Tab", run: (v) => acceptCompletion(v) || indentListMore(v), shift: indentListLess },
+    // Over defaultKeymap's: the list-aware indent, as Tab.
+    { key: "Mod-]", run: indentListMore },
+    { key: "Mod-[", run: indentListLess },
+    { key: "Mod-l", run: selectLine },
   ]);
 
   const extensions: Extension[] = [
@@ -118,9 +127,13 @@ export function createEditor(
     }),
     ...addon.extensions,
     decorations(handlers),
+    editorHandlers.of(handlers),
     lineStyles,
     hiddenMarks,
     settleCursor,
+    typedFence,
+    typedBelowBlock,
+    codeHover,
     guardProperties,
     focusField,
     flashField,
@@ -128,10 +141,18 @@ export function createEditor(
     followFootnotes,
     // Last, so its filter runs first (filters run last to first).
     focusGuard,
-    EditorView.contentAttributes.of({
-      spellcheck: "true",
-      autocorrect: "on",
-      autocapitalize: "sentences",
+    // Prose gets the system's spelling and capitals; code, none.
+    EditorView.contentAttributes.of((view) => {
+      for (
+        let n: SyntaxNode | null = syntaxTree(view.state).resolveInner(
+          view.state.selection.main.head,
+          -1,
+        );
+        n;
+        n = n.parent
+      )
+        if (n.name === "FencedCode" || n.name === "InlineCode") return null;
+      return { spellcheck: "true", autocorrect: "on", autocapitalize: "sentences" };
     }),
     EditorView.updateListener.of((u) => {
       const refocused = u.startState.field(focusField) !== u.state.field(focusField);

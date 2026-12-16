@@ -3,6 +3,8 @@ import { onBeforeUnmount, onMounted, useTemplateRef } from "vue";
 import { Events } from "@wailsio/runtime";
 import { DocService } from "@bindings/peanut-writer";
 import { X } from "lucide-vue-next";
+import { Prec } from "@codemirror/state";
+import { keymap } from "@codemirror/view";
 import {
   contentChanged,
   equationURL,
@@ -11,9 +13,19 @@ import {
   openRecent,
   selectionChanged,
   toggleMarkdown,
+  toggleOutlineFocus,
 } from "@/lib/actions";
-import { citationEditor } from "@/features/citations";
-import { activeMarks, blockStyleAt, createEditor, focusedLines, textOf } from "@/lib/editor";
+import { citationEditor, openCitations } from "@/features/citations";
+import { commands } from "@/lib/commands";
+import {
+  activeMarks,
+  blockStyleAt,
+  createEditor,
+  focusedLines,
+  type SlashItem,
+  slashCompletions,
+  textOf,
+} from "@/lib/editor";
 import { editor, state } from "@/lib/store";
 
 const host = useTemplateRef("host");
@@ -40,6 +52,12 @@ function filesDropped(e: { data: { paths: string[]; x?: number; y?: number; targ
 }
 let offDrop: (() => void) | undefined;
 
+// The `/` menu: the palette's Insert commands, and a citation.
+const slashItems = (): SlashItem[] => [
+  ...commands().filter((c) => c.group === "Insert" && (c.enabled?.() ?? true)),
+  { label: "Citation…", run: () => openCitations() },
+];
+
 onMounted(() => {
   editor.value = createEditor(
     host.value!,
@@ -47,7 +65,7 @@ onMounted(() => {
     {
       editFigure: (item) => (state.dialog = { kind: "figure", item }),
       editTable: (item) => (state.dialog = { kind: "table", item }),
-      deleteItem: (item) => (state.dialog = { kind: "deleteItem", item }),
+      deleteBlock: (block) => (state.dialog = { kind: "deleteBlock", block }),
       editEquation: (eq) => (state.dialog = { kind: "equation", eq }),
       editProperties: () => (state.dialog = { kind: "properties" }),
       editRef: (at) => (state.dialog = { kind: "crossref", at }),
@@ -69,7 +87,14 @@ onMounted(() => {
       },
     },
     state.showMarkdown,
-    citationEditor,
+    {
+      completions: [...citationEditor.completions, slashCompletions(slashItems)],
+      extensions: [
+        ...citationEditor.extensions,
+        // Lowest, so Esc first closes completions and search and collapses a selection.
+        Prec.lowest(keymap.of([{ key: "Escape", run: () => (toggleOutlineFocus(), true) }])),
+      ],
+    },
   );
   editor.value.focus();
   offDrop = Events.On("filesDropped", filesDropped);

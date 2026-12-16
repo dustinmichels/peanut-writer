@@ -1,9 +1,16 @@
 // What the command palette (⇧⌘P) offers: everything the menus and the ribbon
 // can do, by name.
 
+import {
+  copyLineDown,
+  copyLineUp,
+  deleteLine,
+  moveLineDown,
+  moveLineUp,
+} from "@codemirror/commands";
+import { findNext, findPrevious } from "@codemirror/search";
 import type { EditorView } from "@codemirror/view";
 import {
-  choosePicture,
   choosePictureGrid,
   customizeTemplate,
   openThemeStudio,
@@ -33,6 +40,7 @@ import {
   indentListMore,
   insertBlock,
   insertDivider,
+  selectLine,
   setBlockStyle,
   toggleCodeBlock,
   toggleList,
@@ -149,6 +157,58 @@ const fixed: Command[] = [
   { id: "undo", group: "Edit", label: "Undo", shortcut: "⌘Z", run: () => menu("undo") },
   { id: "redo", group: "Edit", label: "Redo", shortcut: "⇧⌘Z", run: () => menu("redo") },
   { id: "find", group: "Edit", label: "Find…", shortcut: "⌘F", run: () => menu("find") },
+  { id: "findNext", group: "Edit", label: "Find Next", shortcut: "⌘G", run: inEditor(findNext) },
+  {
+    id: "findPrevious",
+    group: "Edit",
+    label: "Find Previous",
+    shortcut: "⇧⌘G",
+    run: inEditor(findPrevious),
+  },
+
+  // Bound in the editor: selectLine in setup.ts, the rest by CodeMirror's defaultKeymap.
+  {
+    id: "selectLine",
+    group: "Selection",
+    label: "Select Line",
+    shortcut: "⌘L",
+    run: inEditor(selectLine),
+  },
+  {
+    id: "moveLineUp",
+    group: "Selection",
+    label: "Move Line Up",
+    shortcut: "⌥↑",
+    run: inEditor(moveLineUp),
+  },
+  {
+    id: "moveLineDown",
+    group: "Selection",
+    label: "Move Line Down",
+    shortcut: "⌥↓",
+    run: inEditor(moveLineDown),
+  },
+  {
+    id: "copyLineUp",
+    group: "Selection",
+    label: "Copy Line Up",
+    shortcut: "⇧⌥↑",
+    run: inEditor(copyLineUp),
+  },
+  {
+    id: "copyLineDown",
+    group: "Selection",
+    label: "Copy Line Down",
+    shortcut: "⇧⌥↓",
+    run: inEditor(copyLineDown),
+  },
+  {
+    id: "deleteLine",
+    group: "Selection",
+    label: "Delete Line",
+    shortcut: "⇧⌘K",
+    run: inEditor(deleteLine),
+  },
 
   {
     id: "bold",
@@ -234,18 +294,23 @@ const fixed: Command[] = [
     id: "indent",
     group: "Format",
     label: "Increase Indent",
-    shortcut: "⇥",
+    shortcut: "⌘]  ⇥",
     run: inEditor(indentListMore),
   },
   {
     id: "outdent",
     group: "Format",
     label: "Decrease Indent",
-    shortcut: "⇧⇥",
+    shortcut: "⌘[  ⇧⇥",
     run: inEditor(indentListLess),
   },
 
-  { id: "picture", group: "Insert", label: "Picture…", run: choosePicture },
+  {
+    id: "picture",
+    group: "Insert",
+    label: "Picture…",
+    run: () => (state.dialog = { kind: "picture" }),
+  },
   { id: "pictureGrid", group: "Insert", label: "Picture Grid…", run: choosePictureGrid },
   { id: "table", group: "Insert", label: "Table…", run: () => (state.dialog = { kind: "table" }) },
   {
@@ -345,6 +410,12 @@ const fixed: Command[] = [
     enabled: () => state.outline.length > 0,
   },
   { id: "versions", group: "View", label: "Toggle Versions", run: () => menu("versions") },
+  {
+    id: "stats",
+    group: "View",
+    label: "Word Stats (Sections, History, Word Cloud)",
+    run: () => (state.dialog = { kind: "stats" }),
+  },
   {
     id: "preview",
     group: "View",

@@ -15,7 +15,7 @@ import { startMove } from "@/lib/editor/move";
 import type { Handlers } from "@/lib/editor/types";
 import { block } from "./block";
 import { type CaptionPart, captionNodes } from "./caption";
-import { deleteButton, gripIcon } from "./icons";
+import { deleteButton, gripIcon, itemBlock } from "./icons";
 
 // Pictures by reference, for the open document (replaceDoc clears it).
 export const imageCache = new Map<string, Promise<string>>();
@@ -163,11 +163,10 @@ export class FigureWidget extends WidgetType {
     const tools = document.createElement("div");
     tools.className = "pw-figure-tools";
     const grip = document.createElement("div");
-    grip.className = "pw-figure-grip";
+    grip.className = "pw-tablebar-grip pw-figure-grip";
     grip.title = "Move: drag to put it elsewhere in the document";
     grip.append(gripIcon());
     grip.onpointerdown = (e) => startMove(view, el, grip, e, current);
-    tools.append(grip);
     for (const p of positions) {
       const b = document.createElement("button");
       b.className = "pw-figure-tool";
@@ -236,9 +235,13 @@ export class FigureWidget extends WidgetType {
     edit.onclick = open;
     cap.append(edit);
     el.append(
+      grip,
       frame,
       cap,
-      deleteButton("Delete figure: remove it from the document", current, this.handlers),
+      deleteButton("Delete figure: remove it from the document", () => {
+        const it = current();
+        if (it) this.handlers.deleteBlock(itemBlock(it));
+      }),
     );
     return block(el, "pw-figure-block");
   }

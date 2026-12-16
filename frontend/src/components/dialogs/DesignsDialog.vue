@@ -2,10 +2,16 @@
 // DesignsDialog lists every template, and shows the document in the one
 // picked. Done keeps it (one undo step); Cancel goes back to the one it had.
 import { computed } from "vue";
-import { FolderOpen, Trash2 } from "lucide-vue-next";
+import { FolderOpen, Palette, SwatchBook, Trash2 } from "lucide-vue-next";
 import Modal from "@/components/ui/Modal.vue";
 import { useTemplatePreviews } from "@/composables/useTemplatePreviews";
-import { deleteTemplate, editTemplate, setTemplate } from "@/lib/actions";
+import {
+  customizeTemplate,
+  deleteTemplate,
+  editTemplate,
+  openThemeStudio,
+  setTemplate,
+} from "@/lib/actions";
 import { docTemplates, pageURL, state } from "@/lib/store";
 
 const emit = defineEmits<{ close: [] }>();
@@ -40,6 +46,14 @@ function done() {
     setTemplate(picked);
   }
   emit("close");
+}
+
+// Keeps the design picked, then opens Customize or Theme Studio on it. Both
+// toggle, so an open pane is closed first.
+function customize(open: () => Promise<void>) {
+  done();
+  state.customizing = false;
+  open();
 }
 
 // The document's pages, as images (see PreviewPane).
@@ -111,6 +125,22 @@ const pages = computed(() =>
       </div>
     </div>
     <template #footer>
+      <button
+        type="button"
+        class="btn"
+        title="Customize: keep the picked design and change its fonts, colors and spacing for this document"
+        @click="customize(customizeTemplate)"
+      >
+        <Palette :size="14" /> Customize
+      </button>
+      <button
+        type="button"
+        class="btn new"
+        title="Create New: keep the picked design and build your own from it in Theme Studio"
+        @click="customize(openThemeStudio)"
+      >
+        <SwatchBook :size="14" /> Create New
+      </button>
       <button
         type="button"
         class="btn"
@@ -239,5 +269,8 @@ small {
 .error {
   margin: 0;
   color: var(--quote);
+}
+.new {
+  margin-right: auto;
 }
 </style>

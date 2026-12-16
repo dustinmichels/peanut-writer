@@ -2,7 +2,7 @@
 // The ribbon's Versions tab: name a new version, and open one of the latest
 // named versions or backups.
 import { nextTick, useTemplateRef, watch } from "vue";
-import { FileClock, Milestone } from "lucide-vue-next";
+import { ChartColumn, FileClock, Milestone } from "lucide-vue-next";
 import RibbonButton from "./RibbonButton.vue";
 import { saveDraft, versionDraft as draft } from "./versionDraft";
 import { loadBackup, loadVersion, toggleVersions } from "@/lib/actions";
@@ -70,6 +70,18 @@ const when = (ms: number) =>
       />
     </div>
     <label>Versions</label>
+  </div>
+  <div class="group">
+    <div class="row">
+      <RibbonButton
+        big
+        :icon="ChartColumn"
+        label="Word Stats"
+        title="Word Stats: words per section, how they've changed since each backup, and a word cloud"
+        @click="state.dialog = { kind: 'stats' }"
+      />
+    </div>
+    <label>Words</label>
   </div>
   <div class="group">
     <div class="row cards">

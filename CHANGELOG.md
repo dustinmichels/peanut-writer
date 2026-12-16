@@ -5,19 +5,45 @@
 - **Theme Studio is a design workspace**: the writing panes tuck away while you inspect styles on the document itself,
   drag margin and spacing guides, and undo or redo theme changes; Done restores your writing layout. Sample text
   shows the theme on lorem ipsum with one of everything.
+- The table of contents' heading can be renamed or removed from its editor bar (`[TOC]{title="Outline"}`,
+  `{title=""}` for none).
+- Typing right under a page break or table of contents starts a new paragraph instead of merging into it and undoing
+  the block.
 
+- **Sync files on quit is now off by default**: PDF and Word copies are only written when you click Sync files or
+  export (turn it back on in Settings).
 - **Export as Web Page** writes `Name.html` straight into the `peanOUT` folder, no dialog, and offers Show in Finder or
   Open in Browser.
+- **Status bar**: the template name opens the Designs dialog, which now has Customize and Create New (Theme Studio)
+  buttons; "Format on save" shows while auto format is on, spins while it runs, and shows why it failed.
+- **Code blocks**: typing ` ``` ` makes a whole block with a language field on its top line, so the fence can't be
+  broken one backtick at a time, and a red × on hover deletes the block after a confirm; inside code, spelling,
+  autocorrect and auto-capitals are off.
+- **Drag grips**: figures, tables, equations, the table of contents, code blocks and page breaks each show a grip on
+  hover, like the ×, to drag them elsewhere; a figure's sits at its top left.
+- **`/` menu**: dialogs it opens (Equation, Paste Table, …) no longer close straight away, and `/Picture…` opens an
+  Insert Picture dialog to drop pictures on or choose them (two or more make a grid).
 - Peanut lifts his cowboy hat over his head instead of pulling it through his body.
+- Opening or creating a document puts the cursor on the first line under its properties, not beside the properties card.
+- **Word Stats** (Versions ribbon or command palette): totals, words per section with trend lines since the oldest
+  backup, a chart of the document's growth across backups, and a word cloud of the document or one section that
+  saves as a PNG. Word counts no longer count `\pagebreak`, `[TOC]` or `[References]` lines.
+- **Increase / Decrease All Heading Levels** (command palette) shift every heading in the document by one level.
 - **Peanut controller** (command palette → "Peanut: Controller"): a small floating handheld, with a nod to the Game Boy,
-  that tells Peanut which trick to do now instead of waiting for him; a bar on its screen counts down the trick.
+  that tells Peanut which trick to do now, cutting short whatever he's doing; a bar on its screen counts down the trick.
 
 - **Pane shortcuts borrowed from Zed**: ⇧⌘B shows or hides the outline, ⌘R the preview, and ⌥⌘Y hides every side
   pane (outline, versions, references, preview) and brings them back.
 - **Page breaks are one piece in the editor**: typing `\` at the start of a line offers `\pagebreak` (Tab or Enter
   fills it in), and the break shows as a small tag that deletes whole with one Backspace.
+- **Slash menu**: typing `/` at the start of a line or after a space lists what you can insert (picture, picture
+  grid, table, paste table, link, footnote, citation, equation, code block, divider, page break, table of contents,
+  cross-reference, Lorem Ipsum); keep typing to narrow it, Enter or Tab to insert.
 - **More writing shortcuts**: ⇧⌘7 numbering, ⇧⌘8 bullets, ⇧⌘9 quote, ⌘\ clear formatting, ⌥⌘F footnote, ⌘↩ page
   break, ⇧⌘F focus on section; ⌥⌘/ (or the keyboard button by the command palette's) lists them all.
+- **Line editing from VS Code and Zed**: ⌘L selects the line (again for the next), ⌥↑/⌥↓ move it, ⇧⌥↑/⇧⌥↓ copy it,
+  ⇧⌘K deletes it, ⌘G/⇧⌘G find next/previous and ⌘]/⌘[ nest list items; the Keyboard Shortcuts dialog is sorted
+  into General, File, Edit, Selection, Text, Paragraph, Insert, View and Outline.
 - **Tooltips everywhere**: hovering any button, toggle, tab or editor widget shows what it does and its keyboard
   shortcut, in the app's own style instead of the system's.
 - **Dark mode**: Settings → Appearance or the command palette ("Appearance: …") picks System (follows macOS), Light or

@@ -85,6 +85,28 @@
   font-family: var(--ui);
   color: var(--muted);
 }
+.cm-editor .pw-fence-open {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.cm-editor .pw-fence-lang {
+  width: 14ch;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px dashed var(--border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-family: var(--mono);
+  text-align: right;
+  outline: none;
+}
+.cm-editor .pw-fence-lang:focus {
+  color: var(--roast);
+  border-bottom-color: var(--accent-ink);
+}
 .cm-editor .pw-heading-mark,
 .cm-editor .pw-quote-mark {
   font-style: normal;

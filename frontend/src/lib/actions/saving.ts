@@ -6,7 +6,7 @@ import { Transaction } from "@codemirror/state";
 import { DocService } from "@bindings/peanut-writer";
 import type { DocInfo, SettingsInfo } from "@bindings/peanut-writer/models";
 import { readFrontMatter } from "@/lib/markdown";
-import { behindCopies, editor, state, toast } from "@/lib/store";
+import { behindCopies, editor, errorText, state, toast } from "@/lib/store";
 import { loadSettings } from "./documents";
 import { syncCopies } from "./export";
 import { run } from "./run";
@@ -140,7 +140,7 @@ export const defaultSettings = {
   peanut: true,
   peanutActivity: "chill",
   syncOnSave: false,
-  syncOnQuit: true,
+  syncOnQuit: false,
 };
 
 // effectiveSettings is what the settings come to: the document's where it
@@ -161,15 +161,26 @@ export function effectiveSettings(s: SettingsInfo) {
 // autoFormat formats the Markdown with oxfmt when the settings turn Auto
 // Format on, as one undoable edit that keeps the cursor among the text it
 // was in. If the text changes meanwhile, formatting fails, or a dialog is
-// open (see afterSave), it's left as it is.
+// open (see afterSave), it's left as it is. The status bar shows it running,
+// and why it last failed.
 export async function autoFormat() {
   const s = await loadSettings();
   const v = editor.value;
   if (!v || !s?.autoFormat) return;
   const { headingCase, topLevelH2 } = s;
   const before = v.state.doc.toString();
-  const after = await run("Auto format", () => DocService.Format(before, headingCase, topLevelH2));
-  if (after === undefined || after === before || v.state.doc.toString() !== before) return;
+  let after: string;
+  state.formatting = true;
+  try {
+    after = await DocService.Format(before, headingCase, topLevelH2);
+    state.formatError = "";
+  } catch (e) {
+    state.formatError = errorText(e);
+    return;
+  } finally {
+    state.formatting = false;
+  }
+  if (after === before || v.state.doc.toString() !== before) return;
   if (state.dialog) return;
   // Formatting may tidy the front matter too, which the properties guard
   // would otherwise keep from changing.

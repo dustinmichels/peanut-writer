@@ -13,6 +13,7 @@ import {
 } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNode, Tree } from "@lezer/common";
+import type { Handlers } from "./types";
 import {
   type Citation,
   type DisplayEquation,
@@ -129,7 +130,7 @@ export const bodyHint = EditorView.decorations.compute(["doc", frontMatterEnd], 
   // Stops at the first word: a long document isn't copied for each keystroke.
   for (const it = doc.iterRange(fmEnd); !it.next().done;)
     if (/\S/.test(it.value)) return Decoration.none;
-  return Decoration.set(Decoration.widget({ widget: new BodyHint(), side: 1 }).range(doc.length));
+  return Decoration.set(Decoration.widget({ widget: new BodyHint(), side: 1 }).range(fmEnd));
 });
 
 // Characters that can start or end code, math, HTML, a figure, table, label,
@@ -174,10 +175,10 @@ export function touches(decos: DecorationSet, changes: ChangeSet): boolean {
 // are built again as it reaches further (see crossRefs).
 export const parsedTo = (state: EditorState) => syntaxTree(state).length;
 
-// startSelection puts the cursor under the properties of a document with no
-// text yet, where its first words go.
-export function startSelection(doc: string): { anchor: number } | undefined {
-  return doc.slice(readFrontMatter(doc).to).trim() ? undefined : { anchor: doc.length };
+// startSelection puts the cursor right under the properties, where the body
+// starts (at 0 it would sit beside the properties card, drawn as tall as it).
+export function startSelection(doc: string): { anchor: number } {
+  return { anchor: readFrontMatter(doc).to };
 }
 
 const refRe = /(^|[^\w])@((?:fig|tbl|eq):[A-Za-z0-9_-]*[A-Za-z0-9_])/g;
@@ -232,6 +233,11 @@ export interface CiteView {
   open(c: Citation): void;
 }
 export const citeView = Facet.define<CiteView, CiteView | null>({
+  combine: (v) => v[0] ?? null,
+});
+
+// The app's handlers, for widgets built where they aren't passed in.
+export const editorHandlers = Facet.define<Handlers, Handlers | null>({
   combine: (v) => v[0] ?? null,
 });
 

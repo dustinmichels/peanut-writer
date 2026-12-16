@@ -27,6 +27,7 @@ export {
 export { cleanUpPictures } from "./cleanup";
 export { menu } from "./menu";
 export {
+  addFigure,
   addPictureFiles,
   addPictures,
   applyFigure,
@@ -81,6 +82,7 @@ export {
   toggleFocusSection,
   toggleMarkdown,
   toggleOutline,
+  toggleOutlineFocus,
   togglePreview,
   toggleReferencesPane,
   toggleVersions,

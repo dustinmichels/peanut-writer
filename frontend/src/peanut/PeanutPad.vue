@@ -23,7 +23,27 @@ const now = () => performance.now();
 const root = useTemplateRef("root");
 const list = useTemplateRef("list");
 const selected = ref(0);
-onMounted(() => root.value?.focus());
+onMounted(() => {
+  root.value?.focus();
+  edges();
+});
+
+// Whether the list runs on past its top or bottom, for the arrows hinting so.
+const more = ref({ up: false, down: false });
+function edges() {
+  const l = list.value!;
+  more.value = { up: l.scrollTop > 0, down: l.scrollTop + l.clientHeight < l.scrollHeight - 1 };
+}
+
+// The wheel moves the selection a line per notch; a trackpad's small deltas
+// add up to one.
+let wheeled = 0;
+function wheel(e: WheelEvent) {
+  wheeled += e.deltaY;
+  if (Math.abs(wheeled) < 30) return;
+  move(Math.sign(wheeled));
+  wheeled = 0;
+}
 
 function move(by: number) {
   const n = props.tricks.length;
@@ -33,9 +53,9 @@ function move(by: number) {
 
 function a() {
   emit("order", props.tricks[selected.value]);
-  // Blink the chosen line, LCD style: invert twice.
+  // Blink the chosen line white twice.
   list.value?.children[selected.value]?.animate(
-    [{ background: "transparent", color: "var(--lcd-ink)" }, {}],
+    [{ background: "#fff", color: "var(--lcd-ink)" }, {}],
     { duration: 140, iterations: 2, easing: "steps(1, end)" },
   );
 }
@@ -133,21 +153,25 @@ function press(e: PointerEvent) {
             }"
           />
         </div>
-        <ul ref="list" role="listbox" aria-label="Tricks">
-          <li
-            v-for="(t, i) in tricks"
-            :key="t.label"
-            role="option"
-            :aria-selected="i === selected"
-            :class="{ on: i === selected }"
-            @click="
-              selected = i;
-              a();
-            "
-          >
-            {{ t.label }}
-          </li>
-        </ul>
+        <div class="list">
+          <span v-if="more.up" class="more up" aria-hidden="true">▲</span>
+          <ul ref="list" role="listbox" aria-label="Tricks" @scroll="edges" @wheel.prevent="wheel">
+            <li
+              v-for="(t, i) in tricks"
+              :key="t.label"
+              role="option"
+              :aria-selected="i === selected"
+              :class="{ on: i === selected }"
+              @click="
+                selected = i;
+                a();
+              "
+            >
+              {{ t.label }}
+            </li>
+          </ul>
+          <span v-if="more.down" class="more down" aria-hidden="true">▼</span>
+        </div>
       </div>
       <div class="controls">
         <div class="arrows">
@@ -306,6 +330,27 @@ header {
   text-overflow: ellipsis;
   color: var(--lcd-dim);
 }
+.list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.more {
+  position: absolute;
+  right: 3px;
+  font-size: 7px;
+  line-height: 1;
+  color: var(--lcd-dim);
+  pointer-events: none;
+  animation: blink 1s steps(2) infinite;
+}
+.more.up {
+  top: 1px;
+}
+.more.down {
+  bottom: 1px;
+}
 ul {
   flex: 1;
   margin: 0;
@@ -380,7 +425,8 @@ li.on {
 }
 @media (prefers-reduced-motion: reduce) {
   .pad,
-  .dot.on {
+  .dot.on,
+  .more {
     animation: none;
   }
 }

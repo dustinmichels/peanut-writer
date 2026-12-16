@@ -45,4 +45,4 @@ export {
   type Table,
   writeTable,
 } from "./tables";
-export { plain, readable, sentenceAround, wordCount } from "./text";
+export { directiveLines, plain, readable, sentenceAround, sectionWords, wordCount } from "./text";

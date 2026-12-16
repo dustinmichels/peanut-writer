@@ -245,7 +245,7 @@ func (w *writer) block(b *doc.Block) {
 	case doc.BlockPageBreak:
 		w.out.WriteString("<div class=\"pagebreak\"></div>\n")
 	case doc.BlockTOC:
-		w.tocBlock(b.Level)
+		w.tocBlock(b.Level, b.TOCTitle())
 	case doc.BlockEquation:
 		w.equation(b)
 	case doc.BlockBibliography:
@@ -494,8 +494,12 @@ func (w *writer) table(b *doc.Block) {
 
 // tocBlock writes the table of contents: headings of levels 1 to depth,
 // linked.
-func (w *writer) tocBlock(depth int) {
-	w.out.WriteString("<nav class=\"toc\">\n<p class=\"toc-title\">Contents</p>\n<ul>\n")
+func (w *writer) tocBlock(depth int, title string) {
+	w.out.WriteString("<nav class=\"toc\">\n")
+	if title != "" {
+		w.out.WriteString("<p class=\"toc-title\">" + esc(title) + "</p>\n")
+	}
+	w.out.WriteString("<ul>\n")
 	for _, e := range w.toc {
 		if e.level > depth {
 			continue

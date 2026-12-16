@@ -11,6 +11,8 @@ folder and shown in the editor.
 - **Drag its corner** to resize it. Its size is a percentage of the text width, so it fits every template.
 - **Drag its grip (⠿)** to move it.
 - **Edit figure** sets its caption, reference name, size and position.
+- **Crop picture** in **Edit figure** keeps only the area you drag out. It's saved as a new file
+  (`photo-cropped.jpg`), so the original stays as it was. SVGs can't be cropped.
 
 A picture with a caption becomes a numbered figure: "Figure 1: Sales over time".
 

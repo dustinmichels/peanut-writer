@@ -7,14 +7,26 @@ import { EditorView, WidgetType } from "@codemirror/view";
 import { textOf } from "@/lib/editor/fields";
 import { type Span, startMove } from "@/lib/editor/move";
 import { block } from "./block";
-import { gripIcon } from "./icons";
+import type { Handlers } from "@/lib/editor/types";
+import { deleteButton, gripIcon } from "./icons";
 
-// tocRe matches internal/doc's: `[TOC]`, or `[TOC]{depth=2}` for levels 1–2.
-export const tocRe = /^\[(?:TOC|toc)\](?:\{\s*depth=([1-6])\s*\})?$/;
+// tocRe matches internal/doc's: `[TOC]`, `[TOC]{depth=2}` for levels 1–2,
+// `[TOC]{title="Outline"}` to rename its heading, `{title=""}` for none.
+export const tocRe = /^\[(?:TOC|toc)\](?:\{\s*(?:depth=([1-6]))?\s*(?:title="([^"]*)")?\s*\})?$/;
 const defaultDepth = 3;
+const defaultTitle = "Contents";
 
 export interface Toc extends Span {
   depth: number;
+  title: string; // "" for none
+}
+
+function tocSource(depth: number, title: string): string {
+  const attrs = [
+    depth !== defaultDepth ? `depth=${depth}` : "",
+    title !== defaultTitle ? `title="${title}"` : "",
+  ].filter(Boolean);
+  return attrs.length ? `[TOC]{${attrs.join(" ")}}` : "[TOC]";
 }
 
 // tocBlocks are the paragraphs of only `[TOC]`, which internal/doc reads as
@@ -25,19 +37,29 @@ export function tocBlocks(state: EditorState): Toc[] {
   for (let n = syntaxTree(state).topNode.firstChild; n; n = n.nextSibling) {
     if (n.name !== "Paragraph" || text[n.from] !== "[") continue;
     const m = tocRe.exec(text.slice(n.from, n.to).trim());
-    if (m) out.push({ from: n.from, to: n.to, depth: m[1] ? Number(m[1]) : defaultDepth });
+    if (m)
+      out.push({
+        from: n.from,
+        to: n.to,
+        depth: m[1] ? Number(m[1]) : defaultDepth,
+        title: m[2] ?? defaultTitle,
+      });
   }
   return out;
 }
 
 // TocWidget stands in for `[TOC]`: it is kept or deleted whole, moved by its
-// grip, and its depth picked from a menu.
+// grip, its heading renamed in place, and its depth picked from a menu.
 export class TocWidget extends WidgetType {
-  constructor(readonly depth: number) {
+  constructor(
+    readonly depth: number,
+    readonly title: string,
+    readonly handlers: Handlers,
+  ) {
     super();
   }
   eq(o: TocWidget) {
-    return o.depth === this.depth;
+    return o.depth === this.depth && o.title === this.title;
   }
   toDOM(view: EditorView) {
     const bar = document.createElement("div");
@@ -54,9 +76,22 @@ export class TocWidget extends WidgetType {
     const badge = document.createElement("span");
     badge.className = "pw-badge";
     badge.textContent = "TOC";
-    const cap = document.createElement("span");
-    cap.className = "pw-tablebar-caption";
-    cap.textContent = "Table of contents";
+    const write = (t: Toc, depth: number, title: string) =>
+      view.dispatch({ changes: { from: t.from, to: t.to, insert: tocSource(depth, title) } });
+    const cap = document.createElement("input");
+    cap.className = "pw-tablebar-caption pw-toc-title";
+    cap.value = this.title;
+    cap.placeholder = "No heading";
+    cap.title = "Heading: what the table of contents is titled; clear it for none";
+    cap.spellcheck = false;
+    cap.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === "Escape") cap.blur();
+    };
+    cap.onchange = () => {
+      const t = current();
+      // A quote would end the attribute, so it's left out.
+      if (t) write(t, t.depth, cap.value.replaceAll('"', "").trim());
+    };
     const depth = document.createElement("select");
     depth.className = "pw-widget-btn";
     depth.title = "Contents depth: heading levels listed";
@@ -66,11 +101,13 @@ export class TocWidget extends WidgetType {
     depth.onchange = () => {
       const t = current();
       if (!t) return;
-      const d = Number(depth.value);
-      const insert = d === defaultDepth ? "[TOC]" : `[TOC]{depth=${d}}`;
-      view.dispatch({ changes: { from: t.from, to: t.to, insert } });
+      write(t, Number(depth.value), t.title);
     };
-    bar.append(grip, badge, cap, depth);
+    const del = deleteButton("Delete table of contents: remove it from the document", () => {
+      const t = current();
+      if (t) this.handlers.deleteBlock({ name: "the table of contents", from: t.from, to: t.to });
+    });
+    bar.append(grip, badge, cap, depth, del);
     return block(bar, "pw-toc-block");
   }
   ignoreEvent() {

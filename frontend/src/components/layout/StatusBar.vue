@@ -1,10 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { AlertTriangle, Minus, PanelRight, Plus, TableOfContents } from "lucide-vue-next";
+import {
+  AlertTriangle,
+  LoaderCircle,
+  Minus,
+  PanelRight,
+  Plus,
+  TableOfContents,
+} from "lucide-vue-next";
 import { menu, toggleOutline, togglePreview } from "@/lib/actions";
 import { docTemplates, state } from "@/lib/store";
 
 const showWarnings = ref(false);
+const showFormatError = ref(false);
 const templateName = computed(
   () => docTemplates.value.find((t) => t.id === state.template)?.name ?? state.template,
 );
@@ -21,7 +29,33 @@ const pages = computed(() => state.pages.length);
     <span v-else
       >{{ state.words.toLocaleString() }} {{ state.words === 1 ? "word" : "words" }}</span
     >
-    <span>Template: <b>{{ templateName }}</b></span>
+    <button
+      class="template"
+      title="See All Designs: choose a template"
+      @click="state.dialog = { kind: 'designs' }"
+    >
+      Template: <b>{{ templateName }}</b>
+    </button>
+    <span
+      v-if="state.autoFormat"
+      class="format"
+      :class="{ warn: state.formatError && !state.formatting }"
+      :title="
+        state.formatting
+          ? 'Auto formatting…'
+          : state.formatError
+            ? 'Auto format failed: show why'
+            : 'Auto format on save is on (Settings)'
+      "
+      @click="showFormatError = !!state.formatError && !showFormatError"
+    >
+      <AlertTriangle v-if="state.formatError && !state.formatting" :size="13" />
+      Format on save
+      <LoaderCircle v-if="state.formatting" :size="12" class="spin" />
+      <div v-if="showFormatError && state.formatError" class="popover" @click.stop>
+        {{ state.formatError }}
+      </div>
+    </span>
     <span
       v-if="state.warnings.length"
       class="warn"
@@ -96,6 +130,17 @@ b {
 .spacer {
   flex: 1;
 }
+.template {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.template:hover b {
+  text-decoration: underline;
+}
 .warn {
   position: relative;
   display: inline-flex;
@@ -120,6 +165,23 @@ b {
   color: var(--ink);
   line-height: 1.6;
   user-select: text;
+}
+.format {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.format .popover {
+  white-space: pre-wrap;
+}
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .typesetting {
   display: inline-flex;

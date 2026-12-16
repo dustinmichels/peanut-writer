@@ -548,6 +548,22 @@ function indentList(view: EditorView, more: boolean): boolean {
 export const indentListMore = (view: EditorView) => indentList(view, true);
 export const indentListLess = (view: EditorView) => indentList(view, false);
 
+// selectLine selects the whole lines the selection touches; again, it takes in
+// the next line too (VS Code's and Zed's ⌘L).
+export function selectLine(view: EditorView) {
+  const { doc } = view.state;
+  const { from, to } = view.state.selection.main;
+  view.dispatch({
+    selection: EditorSelection.single(
+      doc.lineAt(from).from,
+      Math.min(doc.lineAt(to).to + 1, doc.length),
+    ),
+    scrollIntoView: true,
+    userEvent: "select",
+  });
+  return true;
+}
+
 // toggleCodeBlock fences the selected lines, or removes the fences around
 // the code block the cursor is in.
 export function toggleCodeBlock(view: EditorView) {

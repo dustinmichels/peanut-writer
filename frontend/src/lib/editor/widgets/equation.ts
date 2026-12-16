@@ -3,10 +3,10 @@
 
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { DisplayEquation } from "@/lib/markdown";
-import { equationsField } from "@/lib/editor/fields";
+import { equationsField, itemsField } from "@/lib/editor/fields";
 import { startMove } from "@/lib/editor/move";
 import type { Handlers } from "@/lib/editor/types";
-import { gripIcon } from "./icons";
+import { deleteButton, gripIcon, itemBlock } from "./icons";
 
 export class EquationWidget extends WidgetType {
   constructor(
@@ -53,7 +53,18 @@ export class EquationWidget extends WidgetType {
     edit.title = "Edit equation: change the TeX and label";
     edit.onmousedown = (e) => e.preventDefault();
     edit.onclick = open;
-    bar.append(grip, badge, name, edit);
+    // A labelled equation is a numbered item, which references may point to.
+    const del = deleteButton("Delete equation: remove it from the document", () => {
+      const eq = current();
+      if (!eq) return;
+      const item = view.state
+        .field(itemsField)
+        .find((x) => x.kind === "equation" && x.from === eq.from);
+      this.handlers.deleteBlock(
+        item ? itemBlock(item) : { name: "this equation", from: eq.from, to: eq.to },
+      );
+    });
+    bar.append(grip, badge, name, edit, del);
 
     // The TeX until it's drawn, and in its place when it can't be.
     const body = document.createElement("div");

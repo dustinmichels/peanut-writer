@@ -81,6 +81,6 @@ The **Export** button saves a copy wherever you choose (the web page goes straig
 ## Sync files
 
 **Sync files** (⇧⌘Y, File → Sync Files) saves the document and writes `Name.pdf` and `Name.docx` into a `peanOUT`
-folder beside it (created if needed), replacing the previous copies without asking. With **Sync files on quit** (on by
+folder beside it (created if needed), replacing the previous copies without asking. With **Sync files on quit** (off by
 default) they're also refreshed when you quit or open another document, and with **Sync files on save** each time you
 save, whenever the document changed since they were written. Both are in [Settings](./settings).

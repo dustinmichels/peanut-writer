@@ -6,7 +6,7 @@ import { itemsField } from "@/lib/editor/fields";
 import { startMove } from "@/lib/editor/move";
 import type { Handlers } from "@/lib/editor/types";
 import { type CaptionPart, captionNodes, captionParts } from "./caption";
-import { deleteButton, gripIcon } from "./icons";
+import { deleteButton, gripIcon, itemBlock } from "./icons";
 
 // TableBar stands in for a table's Markdown: it names the table, opens it
 // for editing and draws it below.
@@ -70,7 +70,10 @@ export class TableBar extends WidgetType {
       badge,
       cap,
       edit,
-      deleteButton("Delete table: remove it from the document", current, this.handlers),
+      deleteButton("Delete table: remove it from the document", () => {
+        const it = current();
+        if (it) this.handlers.deleteBlock(itemBlock(it));
+      }),
     );
 
     root.className = "pw-table";

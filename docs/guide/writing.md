@@ -24,7 +24,18 @@ Commands that wouldn't do anything right now are dimmed.
 ![The command palette, finding the export commands from "ex"](/screenshots/command-palette.png)
 
 _Lorem Ipsum_ (palette only) inserts sample headings, text, footnotes, math, figures and tables, handy for trying a
-template.
+template. _Increase All Heading Levels_ and _Decrease All Heading Levels_ (palette only) move every heading down or up a
+level (`#` → `##`), and do nothing if one would go past `#` or `######`.
+
+## The slash menu
+
+Type `/` at the start of a line or after a space to list what you can insert: picture, picture grid, table, paste
+table, link, footnote, citation, equation, code block, divider, page break, table of contents, cross-reference and
+Lorem Ipsum (the palette's Insert commands, plus Citation). Keep typing to narrow the list (`/tab` finds the tables),
+then Enter or Tab inserts it at the cursor and the `/word` goes. A `/` inside a word (`and/or`, `1/2`, a URL), in code
+or in the front matter doesn't open it; Esc closes it and leaves the `/` as typed.
+
+Typing `\` at the start of a line offers `\pagebreak` in the same way.
 
 ## Text that looks like itself
 

@@ -20,6 +20,7 @@ export {
   type LinkAt,
   linkAt,
   noteText,
+  selectLine,
   type Mark,
   setBlockStyle,
   toggleCodeBlock,
@@ -27,10 +28,11 @@ export {
   toggleMark,
   writeNote,
 } from "./commands";
+export { type SlashItem, slashCompletions } from "./completion";
 export { crossRefs, equationsField, itemsField, textOf } from "./fields";
 export { focusedLines, focusSection } from "./focus";
 export { goTo, goToFlash, lineScrollTop, revealLine, revealMargin, revealSource } from "./reveal";
 export { createEditor, replaceDoc } from "./setup";
 export { setShowMarkdown } from "./theme";
-export type { Handlers } from "./types";
+export type { BlockToDelete, Handlers } from "./types";
 export { pictureURL } from "./widgets/figure";

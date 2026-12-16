@@ -42,6 +42,14 @@ export function AddImageFile(path: string): $CancellablePromise<string> {
 }
 
 /**
+ * BackupTexts returns the text of each of the open document's backups,
+ * newest first, skipping any that can't be read; none while it's untitled.
+ */
+export function BackupTexts(): $CancellablePromise<$models.BackupText[] | null> {
+    return $Call.ByID(3089308659);
+}
+
+/**
  * Backups lists the open document's backups, newest first; none while it's
  * untitled.
  */
@@ -354,6 +362,15 @@ export function SaveAs(content: string): $CancellablePromise<$models.DocInfo> {
  */
 export function SaveCustomTemplate(name: string, description: string): $CancellablePromise<string> {
     return $Call.ByID(2349127179, name, description);
+}
+
+/**
+ * SavePNG asks where to save a PNG picture (base64 data) made in the app,
+ * offering name.png beside the document, and writes it. It returns the
+ * file's path, or "" if canceled.
+ */
+export function SavePNG(name: string, data: string): $CancellablePromise<string> {
+    return $Call.ByID(1025285249, name, data);
 }
 
 /**

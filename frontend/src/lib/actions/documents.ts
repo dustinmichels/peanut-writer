@@ -44,6 +44,7 @@ export async function loadSettings() {
   const s = effectiveSettings(info);
   state.showPeanut = s.peanut;
   state.peanutBusy = s.peanutActivity === "busy";
+  state.autoFormat = s.autoFormat;
   state.syncOnSave = s.syncOnSave;
   state.syncOnQuit = s.syncOnQuit;
   return s;

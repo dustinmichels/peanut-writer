@@ -3,7 +3,7 @@
 // `@fig:caf`, `cat` as no reference). Not in code, math or the front matter,
 // where `@` is no reference (and Enter would take a `@fi…` decorator).
 
-import type { Completion, CompletionContext } from "@codemirror/autocomplete";
+import type { Completion, CompletionContext, CompletionSource } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import { type Item, kindName, plain } from "@/lib/markdown";
@@ -34,6 +34,34 @@ export function commandCompletions(ctx: CompletionContext) {
   if (word.from < ctx.state.field(frontMatterEnd)) return null;
   if (inCode(ctx, word.from)) return null;
   return { from: word.from, options: commands, validFor: /^\\\w*$/ };
+}
+
+// Something the `/` menu inserts, as the command palette's Insert commands.
+export interface SlashItem {
+  label: string;
+  shortcut?: string;
+  run: () => unknown;
+}
+
+// slashCompletions offers a menu of things to insert after a `/` that starts
+// a line or follows a space (so not in `and/or`, `1/2` or a URL). Taking one
+// removes the `/word`, then runs it at the cursor.
+export function slashCompletions(items: () => SlashItem[]): CompletionSource {
+  return (ctx) => {
+    const word = ctx.matchBefore(/\/\w*/);
+    if (!word || /\S/.test(ctx.state.sliceDoc(word.from - 1, word.from))) return null;
+    if (word.from < ctx.state.field(frontMatterEnd)) return null;
+    if (inCode(ctx, word.from)) return null;
+    const options = items().map((x): Completion => ({
+      label: x.label,
+      detail: x.shortcut,
+      apply: (view, _c, from, to) => {
+        view.dispatch({ changes: { from: from - 1, to }, userEvent: "delete" });
+        x.run();
+      },
+    }));
+    return { from: word.from + 1, options, validFor: /^\w*$/ };
+  };
 }
 
 function inCode(ctx: CompletionContext, pos: number): boolean {

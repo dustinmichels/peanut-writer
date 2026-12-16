@@ -156,7 +156,7 @@ type Settings struct {
 	Peanut         *bool   `json:"peanut,omitempty"`         // Peanut keeps you company beside the ribbon tabs; nil means on
 	PeanutActivity *string `json:"peanutActivity,omitempty"` // how much Peanut gets up to: "busy", or anything else (nil too) for "chill"
 	SyncOnSave     *bool   `json:"syncOnSave,omitempty"`     // saving also writes the PDF and Word copies, as Sync Files does; nil means off
-	SyncOnQuit     *bool   `json:"syncOnQuit,omitempty"`     // quitting or opening another document also writes the copies; nil means on
+	SyncOnQuit     *bool   `json:"syncOnQuit,omitempty"`     // quitting or opening another document also writes the copies; nil means off
 }
 
 // SettingsInfo is both sets of settings, and the files they're kept in.
@@ -1499,6 +1499,28 @@ func (s *DocService) Backups() []backup.Backup {
 	return backup.List(p)
 }
 
+// BackupText is a backup's time and Markdown text.
+type BackupText struct {
+	Saved int64  `json:"saved"` // when it was made, in Unix milliseconds
+	Text  string `json:"text"`
+}
+
+// BackupTexts returns the text of each of the open document's backups,
+// newest first, skipping any that can't be read; none while it's untitled.
+func (s *DocService) BackupTexts() []BackupText {
+	p := s.openPath()
+	if p == "" {
+		return nil
+	}
+	var out []BackupText
+	for _, b := range backup.List(p) {
+		if text, err := os.ReadFile(b.Path); err == nil {
+			out = append(out, BackupText{Saved: b.Saved, Text: withoutBOM(string(text))})
+		}
+	}
+	return out
+}
+
 // LoadVersion asks, then replaces the saved document, its own template and
 // its settings with the version named name, after backing the document up.
 func (s *DocService) LoadVersion(name string) (DocInfo, error) {
@@ -2052,6 +2074,36 @@ func (s *DocService) ShareTemplate(id string) (string, error) {
 		return "", err
 	}
 	return p, s.Reveal(p)
+}
+
+// SavePNG asks where to save a PNG picture (base64 data) made in the app,
+// offering name.png beside the document, and writes it. It returns the
+// file's path, or "" if canceled.
+func (s *DocService) SavePNG(name, data string) (string, error) {
+	b, err := base64.StdEncoding.DecodeString(data)
+	if err != nil {
+		return "", err
+	}
+	dlg := s.app.Dialog.SaveFile().
+		SetFilename(safeFileName(name)+".png").
+		AddFilter("PNG picture", "*.png").
+		CanCreateDirectories(true).
+		AttachToWindow(s.window)
+	if p := s.openPath(); p != "" {
+		dlg.SetDirectory(filepath.Dir(shownPath(p)))
+	}
+	p, err := dlg.PromptForSingleSelection()
+	if err != nil || p == "" {
+		return "", err
+	}
+	if !strings.EqualFold(filepath.Ext(p), ".png") {
+		// As for exports: the dialog only asked about the name without it.
+		p += ".png"
+		if _, err := os.Stat(p); err == nil && !s.confirmReplace(filepath.Base(p), "Replacing it overwrites its contents.") {
+			return "", nil
+		}
+	}
+	return p, atomicfile.Write(p, b, 0o644)
 }
 
 // ImportTemplate asks for a shared template .zip and adds it to the user's

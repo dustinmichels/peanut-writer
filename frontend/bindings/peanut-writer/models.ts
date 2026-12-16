@@ -12,6 +12,17 @@ import * as render$0 from "./internal/render/models.js";
 import * as templates$0 from "./internal/templates/models.js";
 
 /**
+ * BackupText is a backup's time and Markdown text.
+ */
+export interface BackupText {
+    /**
+     * when it was made, in Unix milliseconds
+     */
+    "saved": number;
+    "text": string;
+}
+
+/**
  * DocInfo describes the open document.
  */
 export interface DocInfo {
@@ -102,7 +113,7 @@ export interface Settings {
     "syncOnSave"?: boolean | null;
 
     /**
-     * quitting or opening another document also writes the copies; nil means on
+     * quitting or opening another document also writes the copies; nil means off
      */
     "syncOnQuit"?: boolean | null;
 }

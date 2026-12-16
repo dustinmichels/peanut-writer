@@ -3,9 +3,10 @@
 // over it.
 import FigureDialog from "./FigureDialog.vue";
 import TableDialog from "./TableDialog.vue";
-import DeleteItemDialog from "./DeleteItemDialog.vue";
+import DeleteBlockDialog from "./DeleteBlockDialog.vue";
 import EquationDialog from "./EquationDialog.vue";
 import PasteTableDialog from "./PasteTableDialog.vue";
+import PictureDialog from "./PictureDialog.vue";
 import CrossRefDialog from "./CrossRefDialog.vue";
 import { CitationDialog, ReferenceSettingsDialog } from "@/features/citations";
 import LinkDialog from "./LinkDialog.vue";
@@ -22,6 +23,7 @@ import DesignsDialog from "./DesignsDialog.vue";
 import SaveTemplateDialog from "./SaveTemplateDialog.vue";
 import CommandPalette from "./CommandPalette.vue";
 import ShortcutsDialog from "./ShortcutsDialog.vue";
+import StatsDialog from "./StatsDialog.vue";
 import CleanupDialog from "./CleanupDialog.vue";
 import { editor, state } from "@/lib/store";
 
@@ -55,9 +57,9 @@ function closeCheatSheet() {
       :table="state.dialog.table"
       @close="close"
     />
-    <DeleteItemDialog
-      v-else-if="state.dialog.kind === 'deleteItem'"
-      :item="state.dialog.item"
+    <DeleteBlockDialog
+      v-else-if="state.dialog.kind === 'deleteBlock'"
+      :block="state.dialog.block"
       @close="close"
     />
     <EquationDialog
@@ -69,6 +71,7 @@ function closeCheatSheet() {
       @close="close"
     />
     <PasteTableDialog v-else-if="state.dialog.kind === 'pasteTable'" @close="close" />
+    <PictureDialog v-else-if="state.dialog.kind === 'picture'" @close="close" />
     <CitationDialog v-else-if="state.dialog.kind === 'citation'" @close="close" />
     <ReferenceSettingsDialog v-else-if="state.dialog.kind === 'referenceSettings'" @close="close" />
     <CrossRefDialog
@@ -102,6 +105,7 @@ function closeCheatSheet() {
     <SaveTemplateDialog v-else-if="state.dialog.kind === 'saveTemplate'" @close="close" />
     <CommandPalette v-else-if="state.dialog.kind === 'commands'" @close="close" />
     <ShortcutsDialog v-else-if="state.dialog.kind === 'shortcuts'" @close="close" />
+    <StatsDialog v-else-if="state.dialog.kind === 'stats'" @close="close" />
     <CleanupDialog
       v-else-if="state.dialog.kind === 'cleanup'"
       v-bind="state.dialog"

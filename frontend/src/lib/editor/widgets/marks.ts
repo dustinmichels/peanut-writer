@@ -1,7 +1,12 @@
 // Widgets standing in for hidden Markdown marks: a heading's #s, a quote's
 // >, bullets, rules and code fences.
 
-import { WidgetType } from "@codemirror/view";
+import { syntaxTree } from "@codemirror/language";
+import { type EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
+import type { SyntaxNode } from "@lezer/common";
+import { editorHandlers } from "@/lib/editor/fields";
+import { startMove } from "@/lib/editor/move";
+import { deleteButton, gripIcon } from "./icons";
 
 // HeadingMarkWidget shows a heading's #s, which stay out of the cursor's way
 // like the rest of the line's prefix. The space after them shows only when
@@ -60,17 +65,144 @@ export class RuleWidget extends WidgetType {
   }
 }
 
+// FenceWidget stands in for a code fence. The opening one (lang not null)
+// holds a field for the block's language, so it's set without touching the
+// backticks, and a grip moving the block and a button deleting it (shown
+// while it's hovered).
 export class FenceWidget extends WidgetType {
-  constructor(readonly lang: string) {
+  constructor(readonly lang: string | null) {
     super();
   }
   eq(o: FenceWidget) {
     return o.lang === this.lang;
   }
-  toDOM() {
+  // Typing in the field changes lang: keep the field (and its focus).
+  updateDOM(dom: HTMLElement) {
+    const input = dom.querySelector("input");
+    if (!input || this.lang === null) return false;
+    if (input.value !== this.lang) input.value = this.lang;
+    return true;
+  }
+  toDOM(view: EditorView) {
     const el = document.createElement("span");
     el.className = "pw-fence";
-    el.textContent = this.lang;
+    if (this.lang === null) return el;
+    el.classList.add("pw-fence-open");
+    const grip = document.createElement("span");
+    grip.className = "pw-tablebar-grip";
+    grip.title = "Move: drag to put it elsewhere in the document";
+    grip.append(gripIcon());
+    grip.onpointerdown = (e) =>
+      startMove(view, el, grip, e, () => {
+        const { line, block } = fenceAt(view, el);
+        return block ? { from: line.from, to: block.to } : undefined;
+      });
+    const del = deleteButton("Delete code block: remove it from the document", () => {
+      const { line, block } = fenceAt(view, el);
+      if (block)
+        view.state
+          .facet(editorHandlers)
+          ?.deleteBlock({ name: "this code block", from: line.from, to: block.to });
+    });
+    const input = document.createElement("input");
+    input.className = "pw-fence-lang";
+    input.placeholder = "language";
+    input.value = this.lang;
+    input.spellcheck = false;
+    input.setAttribute("autocapitalize", "off");
+    input.setAttribute("autocorrect", "off");
+    input.addEventListener("input", () => {
+      const { info, fence } = fenceAt(view, el);
+      if (!info) return;
+      // A backtick fence's info string can't hold a backtick.
+      const insert = fence === "`" ? input.value.replaceAll("`", "") : input.value;
+      view.dispatch({ changes: { ...info, insert }, userEvent: "input.type" });
+    });
+    input.addEventListener("keydown", (e) => {
+      const { line, block } = fenceAt(view, el);
+      if (!block || e.metaKey || e.ctrlKey || e.altKey) return;
+      const doc = view.state.doc;
+      let anchor: number;
+      if (
+        e.key === "Enter" ||
+        e.key === "Escape" ||
+        e.key === "ArrowDown" ||
+        (e.key === "Tab" && !e.shiftKey)
+      )
+        anchor = Math.min(line.to + 1, doc.length);
+      else if (e.key === "ArrowUp" && line.from > 0) anchor = line.from - 1;
+      else if (e.key === "Backspace" && !input.value && !block.body.trim()) {
+        // A block just begun, with nothing in it, goes as a typed fence would.
+        e.preventDefault();
+        view.dispatch({
+          changes: { from: line.from, to: block.to },
+          selection: { anchor: line.from },
+          userEvent: "delete.backward",
+        });
+        view.focus();
+        return;
+      } else return;
+      e.preventDefault();
+      view.dispatch({ selection: { anchor }, scrollIntoView: true });
+      view.focus();
+    });
+    el.append(grip, input, del);
     return el;
   }
+}
+
+// codeHover marks the opening fence of the code block under the pointer, to
+// show its delete button.
+export const codeHover = ViewPlugin.fromClass(
+  class {
+    el: Element | null = null;
+    set(el: Element | null) {
+      if (el === this.el) return;
+      this.el?.classList.remove("pw-hover");
+      el?.classList.add("pw-hover");
+      this.el = el;
+    }
+  },
+  {
+    eventHandlers: {
+      mousemove(e, view) {
+        const lineEl = (e.target as Element).closest?.(".cm-line");
+        let open: Element | null = null;
+        if (lineEl) {
+          const pos = view.posAtDOM(lineEl);
+          let n: SyntaxNode | null = syntaxTree(view.state).resolveInner(pos, 1);
+          while (n && n.name !== "FencedCode") n = n.parent;
+          if (n) {
+            const { node } = view.domAtPos(n.from);
+            open =
+              (node instanceof Element ? node : node.parentElement)
+                ?.closest(".cm-line")
+                ?.querySelector(".pw-fence-open") ?? null;
+          }
+        }
+        this.set(open);
+      },
+      mouseleave() {
+        this.set(null);
+      },
+    },
+  },
+);
+
+// fenceAt reads the opening fence a FenceWidget's el stands in for: its
+// line, info string range, fence character and the block's body and end.
+function fenceAt(view: EditorView, el: HTMLElement) {
+  const state = view.state;
+  const line = state.doc.lineAt(view.posAtDOM(el));
+  let n = syntaxTree(state).resolveInner(line.to, -1);
+  while (n.name !== "FencedCode" && n.parent) n = n.parent;
+  const mark = n.name === "FencedCode" ? n.getChild("CodeMark") : null;
+  if (!mark || mark.to > line.to) return { line, info: null, fence: "", block: null };
+  const close = n.lastChild?.name === "CodeMark" && n.lastChild !== mark ? n.lastChild.from : n.to;
+  return {
+    line,
+    info: { from: mark.to, to: line.to },
+    fence: state.sliceDoc(mark.from, mark.from + 1),
+    block: { to: n.to, body: state.sliceDoc(line.to, Math.max(line.to, close)) },
+  };
 }

@@ -96,7 +96,17 @@ function later(ms: number, f: () => void) {
   timers.add(t);
   return t;
 }
-const pause = (ms: number) => new Promise<void>((resolve) => later(ms, resolve));
+// The pauses of the trick under way. Cutting it short clears them, so the
+// pause it's waiting on never ends and the rest of it never runs.
+const trickTimers = new Set<ReturnType<typeof setTimeout>>();
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => {
+    const t = setTimeout(() => {
+      trickTimers.delete(t);
+      resolve();
+    }, ms);
+    trickTimers.add(t);
+  });
 
 // The bubble goes on whichever side has more open room in the tab row: left
 // up to the last tab, right up to the window edge. One line stays below both
@@ -310,6 +320,8 @@ async function jam() {
 const lift = ref(0);
 const liftTransition = ref("");
 let lifting = false;
+// From the crouch until he lands, a hang can't be cut short.
+let airborne = false;
 function raise(px: number, ms: number, easing: string) {
   liftTransition.value = `transform ${ms}ms ${easing}`;
   lift.value = px;
@@ -320,9 +332,7 @@ function raise(px: number, ms: number, easing: string) {
 // same way he does, until its top meets the window's.
 async function hang() {
   const dangle = rand(3000, 5000);
-  plan(
-    standMs() + 1100 + HANG_CROUCH_MS + HANG_LEAP_MS + dangle + HANG_FALL_MS + 500 + 900,
-  );
+  plan(standMs() + 1100 + HANG_CROUCH_MS + HANG_LEAP_MS + dangle + HANG_FALL_MS + 500 + 900);
   const wasPerched = perched;
   if (perched) {
     perch(false);
@@ -330,6 +340,7 @@ async function hang() {
   }
   stage?.setFacingAway(true);
   await pause(1100);
+  airborne = true;
   stage?.setHanging(true);
   await pause(HANG_CROUCH_MS);
   lifting = true;
@@ -340,6 +351,7 @@ async function hang() {
   raise(0, HANG_FALL_MS, "cubic-bezier(0.55, 0.085, 0.68, 0.53)"); // his fall's ease-in
   await pause(HANG_FALL_MS);
   lifting = false;
+  airborne = false;
   await pause(500);
   stage?.setFacingAway(false);
   await pause(900);
@@ -538,10 +550,33 @@ async function perform(t: Trick) {
   else scheduleActivity();
 }
 
-// An order from the controller happens now, or right after what he's in the
-// middle of; a newer order replaces one still waiting.
+// Stop the trick under way and tidy up after it: he stays where he is (still
+// inside the ledge), standing or sitting, facing the room, with his own hat.
+function cutShort() {
+  trickTimers.forEach(clearTimeout);
+  trickTimers.clear();
+  const shown = new DOMMatrixReadOnly(getComputedStyle(walkerEl.value!).transform).m41;
+  const [min, max] = strollRange();
+  walkMs.value = 0;
+  x.value = Math.min(max, Math.max(min, shown));
+  stage?.walk(0);
+  stage?.setFacingAway(false);
+  stage?.setJamming(false);
+  jamming.value = false;
+  stage?.setHat(hat); // off with headphones, and a hat being pulled out goes straight on
+  if (visiting) {
+    straighten(visiting);
+    visiting = null;
+    stage?.setInspecting(false);
+  }
+  strolling = false;
+  span.value = null;
+}
+
+// An order from the controller cuts short what he's doing and happens now;
+// mid-hang it waits until he lands, and a newer order replaces one waiting.
 function order(t: Trick) {
-  if (acting) {
+  if (airborne) {
     queued = t;
     next.value = t.label;
     return;
@@ -550,6 +585,7 @@ function order(t: Trick) {
     clearTimeout(nextActivity);
     timers.delete(nextActivity);
   }
+  if (acting) cutShort();
   perform(t);
 }
 
@@ -592,6 +628,7 @@ onBeforeUnmount(() => {
   window.removeEventListener("pointerdown", onPointerDown);
   window.removeEventListener("resize", onResize);
   timers.forEach(clearTimeout);
+  trickTimers.forEach(clearTimeout);
   clearTimeout(hideTimer);
   if (visiting) straighten(visiting);
   stage?.dispose();

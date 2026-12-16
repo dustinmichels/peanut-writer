@@ -9,7 +9,7 @@
 //   - components/ribbon/RibbonCleanup.vue: cleanUpSources
 //   - components/dialogs/CaptionField.vue: openCitations
 //   - App.vue: ReferencesPane
-//   - components/panes/EditorPane.vue: citationEditor
+//   - components/panes/EditorPane.vue: citationEditor, openCitations
 //   - lib/store/state.ts: the `citation` and `referenceSettings` dialog kinds
 
 import { captionCitations, citationCompletions, citationHover, citationWidgets } from "./editor";

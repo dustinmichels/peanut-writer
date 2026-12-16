@@ -453,19 +453,23 @@ var (
 	tableCaptionRe  = regexp.MustCompile(`(?i)^(table:|:\s)`)
 	figureCaptionRe = regexp.MustCompile(`(?i)^figure:`)
 	// tocRe matches frontend/src/lib/editor/widgets/toc.ts's.
-	tocRe = regexp.MustCompile(`^\[(?:TOC|toc)\](?:\{\s*depth=([1-6])\s*\})?$`)
+	tocRe = regexp.MustCompile(`^\[(?:TOC|toc)\](?:\{\s*(?:depth=([1-6]))?\s*(?:title="([^"]*)")?\s*\})?$`)
 )
 
 func isTableCaption(raw string) bool { return tableCaptionRe.MatchString(raw) }
 
 func (p *parser) paragraph(n ast.Node) Block {
 	raw := p.raw(n)
-	if m := tocRe.FindStringSubmatch(raw); m != nil {
-		depth := 3 // as in Word's default
-		if m[1] != "" {
-			depth = int(m[1][0] - '0')
+	if m := tocRe.FindStringSubmatchIndex(raw); m != nil {
+		b := Block{Type: BlockTOC, Level: 3} // as in Word's default
+		if m[2] >= 0 {
+			b.Level = int(raw[m[2]] - '0')
 		}
-		return Block{Type: BlockTOC, Level: depth}
+		if m[4] >= 0 {
+			title := raw[m[4]:m[5]]
+			b.Title = &title
+		}
+		return b
 	}
 	switch raw {
 	case "[References]", "[references]":

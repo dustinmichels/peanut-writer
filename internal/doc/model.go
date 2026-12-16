@@ -25,7 +25,8 @@
 //     equations: a block from a line starting `$$` to one ending `$$`,
 //     optionally followed by `{#eq:name}`, which numbers it.
 //   - `[TOC]` (table of contents; `[TOC]{depth=2}` lists levels 1–2, not
-//     1–3) and `\pagebreak` on a line of their own.
+//     1–3; `{title="Outline"}` renames its heading, `{title=""}` drops it)
+//     and `\pagebreak` on a line of their own.
 //   - Heading levels count from the shallowest used: with no `#`, `##` is
 //     level 1.
 package doc
@@ -118,6 +119,15 @@ const (
 	BlockBibliography = "bibliography"
 )
 
+// TOCTitle is a toc's heading as written out: "Contents" unless renamed, ""
+// for none.
+func (b *Block) TOCTitle() string {
+	if b.Title == nil {
+		return "Contents"
+	}
+	return *b.Title
+}
+
 // Block is a block-level element. Which fields are set depends on Type.
 type Block struct {
 	Type string `json:"type"`
@@ -128,6 +138,8 @@ type Block struct {
 
 	// heading: 1–6. toc: the deepest heading level it lists, 1–6.
 	Level int `json:"level,omitempty"`
+	// toc: its heading, "" for none; nil for the template's ("Contents").
+	Title *string `json:"title,omitempty"`
 	// The 1-based source line the block starts on (0 when unknown). The
 	// preview marks blocks with it to map pages back to the source.
 	Line int `json:"line,omitempty"`

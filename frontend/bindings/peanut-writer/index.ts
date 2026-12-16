@@ -7,6 +7,7 @@ export {
 };
 
 export type {
+    BackupText,
     DocInfo,
     RecentFile,
     RenderResult,

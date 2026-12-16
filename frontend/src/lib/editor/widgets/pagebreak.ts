@@ -1,10 +1,12 @@
-// Page breaks in the editor: `\pagebreak` shown as a tag, deleted whole.
+// Page breaks in the editor: `\pagebreak` shown as a tag, moved or deleted whole.
 
 import { syntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
-import { WidgetType } from "@codemirror/view";
+import { EditorView, WidgetType } from "@codemirror/view";
 import { textOf } from "@/lib/editor/fields";
-import type { Span } from "@/lib/editor/move";
+import { type Span, startMove } from "@/lib/editor/move";
+import type { Handlers } from "@/lib/editor/types";
+import { deleteButton, gripIcon } from "./icons";
 
 // pageBreakRe matches the paragraphs internal/doc reads as a page break.
 export const pageBreakRe = /^\\(?:pagebreak|newpage)$/;
@@ -20,13 +22,34 @@ export function pageBreaks(state: EditorState): Span[] {
 }
 
 export class PageBreakWidget extends WidgetType {
+  constructor(readonly handlers: Handlers) {
+    super();
+  }
   eq() {
     return true;
   }
-  toDOM() {
+  toDOM(view: EditorView) {
+    const wrap = document.createElement("span");
+    wrap.className = "pw-pagebreak-wrap";
+    const current = () => {
+      const pos = view.posAtDOM(wrap);
+      return pageBreaks(view.state).find((x) => Math.abs(x.from - pos) <= 1);
+    };
+    const grip = document.createElement("span");
+    grip.className = "pw-tablebar-grip";
+    grip.title = "Move: drag to put it elsewhere in the document";
+    grip.append(gripIcon());
+    grip.onpointerdown = (e) => startMove(view, wrap, grip, e, current);
     const tag = document.createElement("span");
     tag.className = "pw-badge pw-pagebreak";
     tag.textContent = "Page break";
-    return tag;
+    const del = deleteButton("Delete page break", () => {
+      const p = current();
+      if (p) this.handlers.deleteBlock({ name: "the page break", from: p.from, to: p.to });
+    });
+    const line = () =>
+      Object.assign(document.createElement("span"), { className: "pw-pagebreak-line" });
+    wrap.append(grip, line(), tag, line(), del);
+    return wrap;
   }
 }

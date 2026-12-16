@@ -24,7 +24,8 @@ is underneath.
 
 Don't want to wait? Pick **Peanut: Controller** in the command palette (⇧⌘P) for a little handheld that floats over
 the window. Choose a trick on its screen with its arrow keys (or ↑ ↓) and press the **⏎** key (or Enter), or just
-click it; besides his tricks he can walk left or right, or say something. If he's busy, he does it right after. Drag
+click it; besides his tricks he can walk left or right, or say something. He drops whatever he's doing to do it, unless
+he's hanging from the top of the window: then he does it once he lands. Drag
 the case to move it; Esc or × puts it away.
 
 ## Turning him down or off

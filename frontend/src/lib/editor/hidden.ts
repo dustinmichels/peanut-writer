@@ -188,7 +188,7 @@ function buildHidden(view: EditorView): Hidden {
     deco.push(d);
     atomic.push(d);
   };
-  const fence = (line: Line, lang: string) => {
+  const fence = (line: Line, lang: string | null) => {
     hide(line.from, line.to, "line", new FenceWidget(lang));
     deco.push(Decoration.line({ class: "pw-code-fence" }).range(line.from));
   };
@@ -278,9 +278,10 @@ function buildHidden(view: EditorView): Hidden {
           case "FencedCode": {
             const open = doc.lineAt(n.from);
             const close = doc.lineAt(n.to);
-            const info = n.node.getChild("CodeInfo");
-            fence(open, info ? doc.sliceString(info.from, info.to) : "");
-            if (close.number > open.number && fenceRe.test(close.text)) fence(close, "");
+            // All after the backticks, as the language field holds it.
+            const mark = n.node.getChild("CodeMark");
+            fence(open, mark ? doc.sliceString(mark.to, open.to) : "");
+            if (close.number > open.number && fenceRe.test(close.text)) fence(close, null);
             return false;
           }
         }
@@ -381,6 +382,48 @@ export const settleCursor = EditorState.transactionFilter.of((tr) => {
     !tr.docChanged,
   );
   return pos === sel.head ? tr : [tr, { selection: { anchor: pos }, sequential: true }];
+});
+
+// typedFence turns ``` (or ~~~) typed on a line of its own into a whole code
+// block, its language field focused: a lone fence would take the rest of the
+// document, and its line is one the cursor can't stay on.
+export const typedFence = EditorView.inputHandler.of((view, from, to, text) => {
+  const state = view.state;
+  if (state.facet(showMarkdown) || from !== to || (text !== "`" && text !== "~")) return false;
+  const line = state.doc.lineAt(from);
+  const typed = line.text + text;
+  if (from !== line.to || typed !== text.repeat(3) || coverage(state)(line.from)) return false;
+  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(line.from, 1); n; n = n.parent)
+    if (n.name === "FencedCode") return false; // closing a block
+  view.dispatch({
+    // At the end, with a line after it to go on writing.
+    changes: { from, insert: `${text}\n\n${typed}${from === state.doc.length ? "\n" : ""}` },
+    selection: { anchor: from + 2 },
+    userEvent: "input.type",
+  });
+  const { node } = view.domAtPos(line.from);
+  (node instanceof Element ? node : node.parentElement)
+    ?.closest(".cm-line")
+    ?.querySelector<HTMLInputElement>(".pw-fence-lang")
+    ?.focus();
+  return true;
+});
+
+// typedBelowBlock keeps text typed on the empty line right under a page break
+// or table of contents out of that paragraph, which would undo the block, by
+// putting a blank line between.
+export const typedBelowBlock = EditorView.inputHandler.of((view, from, to, text) => {
+  const state = view.state;
+  if (state.facet(showMarkdown) || from !== to) return false;
+  const line = state.doc.lineAt(from);
+  if (line.number === 1 || line.text.trim() !== "") return false;
+  if (deadLine(state, state.doc.line(line.number - 1)) !== "block") return false;
+  view.dispatch({
+    changes: { from: line.from, to: line.to, insert: `\n${text}` },
+    selection: { anchor: line.from + 1 + text.length },
+    userEvent: "input.type",
+  });
+  return true;
 });
 
 // moveChar moves the cursor one character, stepping over hidden marks as if

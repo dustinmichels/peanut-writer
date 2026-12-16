@@ -18,19 +18,21 @@ let before: HTMLElement | null = null;
 
 function key(e: KeyboardEvent) {
   if (stack.at(-1) !== me) return;
+  // Not the key that opened the dialog (↩ on a `/` menu or palette item), still on its way up.
+  const t = e.target as Node | null;
+  if (t !== document.body && !form.value?.contains(t)) return;
   if (e.key === "Tab") {
     tabbing = e.shiftKey ? -1 : 1;
     setTimeout(() => (tabbing = 0));
   } else if (e.key === "Escape") emit("close");
   // ⌘↩ anywhere; ↩ alone when no field or button has the focus.
-  else if (e.key === "Enter" && (e.metaKey || e.ctrlKey || !inField(e.target))) {
+  else if (e.key === "Enter" && (e.metaKey || e.ctrlKey || !inField(t))) {
     e.preventDefault(); // or a focused field submits the form as well
     emit("submit");
   }
 }
 
-const inField = (t: EventTarget | null) =>
-  t !== form.value && !!form.value?.contains(t as Node | null);
+const inField = (t: Node | null) => t !== form.value && !!form.value?.contains(t);
 
 // The focus stays in the dialog: typing in the document under it would
 // change what the dialog is about to replace. Tab past either end comes

@@ -1,25 +1,22 @@
 // Icons drawn for the editor's widgets, and the × that deletes one.
 
-import type { Item } from "@/lib/markdown";
-import type { Handlers } from "@/lib/editor/types";
+import { type Item, kindName } from "@/lib/markdown";
+import type { BlockToDelete } from "@/lib/editor/types";
 
-// deleteButton is the red × shown on hover over a figure or table; item is
-// the block as the document has it at the click.
-export function deleteButton(
-  title: string,
-  item: () => Item | undefined,
-  handlers: Handlers,
-): HTMLButtonElement {
+// deleteButton is the red × shown on hover over a block widget.
+export function deleteButton(title: string, onDelete: () => void): HTMLButtonElement {
   const b = document.createElement("button");
   b.className = "pw-delete";
   b.title = title;
   b.textContent = "×";
   b.onmousedown = (e) => e.preventDefault();
-  b.onclick = () => {
-    const it = item();
-    if (it) handlers.deleteItem(it);
-  };
+  b.onclick = onDelete;
   return b;
+}
+
+// itemBlock is a numbered item as a block to delete.
+export function itemBlock(it: Item): BlockToDelete {
+  return { name: `${kindName[it.kind]} ${it.number}`, from: it.from, to: it.to, label: it.label };
 }
 
 // gripIcon draws two columns of dots: something to take hold of.

@@ -87,6 +87,10 @@ it links to; hovering a citation says the same. A file that isn't a document (an
 of opened. Sources copied from Zotero carry a `zotero-library` field naming the library; ones copied before it was
 added read as manual until **Update** fetches them again.
 
+A PDF, EPUB or web snapshot that Zotero keeps for a source in **My Library** opens in Zotero's own reader, with your
+annotations. Opened from a citation with a page ("p. 245", "p. ix"), it goes to the page printed with that number
+(on macOS). Without Zotero, and for files of a group library, the file opens in its usual app.
+
 ## Syncing with Zotero
 
 Every document keeps its own references in `Name.bib`; the question is whether they sync with
@@ -94,7 +98,8 @@ Every document keeps its own references in `Name.bib`; the question is whether t
 or **All of Zotero**, and writes it in the front matter (`zotero: My Library / Thesis`). Then **Citation** searches that
 collection (with its subcollections; with nothing typed, it lists all of it), much as Zotero's plugin for Word does, and
 each source you cite is copied into `Name.bib`. **Update** fetches the cited ones again. **New reference** and **Import**
-step aside while it syncs. The Citation dialog's **Synced with** menu changes the collection.
+step aside while it syncs, and hovering a citation of a key the document doesn't have offers **Find in Zotero…**
+instead of **Add reference…**. The Citation dialog's **Synced with** menu changes the collection.
 
 Clicking **Sync Zotero** again stops syncing: the front matter line goes, and the references stay in `Name.bib` as they
 are, to edit by hand. If the front matter names a collection Zotero doesn't have (renamed, say), the Citation dialog

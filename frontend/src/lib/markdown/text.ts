@@ -8,10 +8,16 @@ import { readFrontMatter } from "./frontMatter";
 // hyphenated word (`self-driving`) is one.
 const cjk = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}ー]/gu;
 
+// Lines that are directives, not words (as internal/doc reads them): page
+// breaks, the table of contents and where the references go.
+export const directiveLines =
+  /^[ \t]*(?:\\pagebreak|\\newpage|\[TOC\](?:\{[^}\n]*\})?|\[[Rr]eferences\])[ \t]*$/gm;
+
 export function wordCount(text: string): number {
   const body = text
     .slice(readFrontMatter(text).to)
     .replace(/```[\s\S]*?```/g, " ")
+    .replace(directiveLines, " ")
     .replace(/!\[[^\]]*\]\([^)]*\)(\{[^}]*\})?/g, " ")
     .replace(/\{#[^}]*\}/g, " ")
     .replace(/[#>*_`~|:]+/g, " ");
@@ -20,6 +26,43 @@ export function wordCount(text: string): number {
   return (
     n + (rest.match(/[\p{L}\p{N}][\p{L}\p{N}'’]*(?:-[\p{L}\p{N}][\p{L}\p{N}'’]*)*/gu)?.length ?? 0)
   );
+}
+
+// sectionWords splits text at its ATX headings (not those in code fences)
+// and counts each section's words, its heading's included, so they add up
+// to wordCount(text). Words before the first heading are a section titled "".
+// from–to is where the section is in text.
+export function sectionWords(
+  text: string,
+): { level: number; title: string; words: number; from: number; to: number }[] {
+  const start = readFrontMatter(text).to;
+  const cuts: { at: number; level: number; title: string }[] = [{ at: start, level: 0, title: "" }];
+  let fence = "";
+  for (let at = start; at < text.length;) {
+    const nl = text.indexOf("\n", at);
+    const end = nl < 0 ? text.length : nl;
+    const line = text.slice(at, end);
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (f && (!fence || (f[0] === fence[0] && f.length >= fence.length))) fence = fence ? "" : f;
+    else if (!fence) {
+      const h = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
+      if (h)
+        cuts.push({ at, level: h[1].length, title: plain(h[2].replace(/\{#[^}]*\}/g, "")).trim() });
+    }
+    at = end + 1;
+  }
+  return cuts
+    .map((c, i) => {
+      const to = cuts[i + 1]?.at ?? text.length;
+      return {
+        level: c.level,
+        title: c.title,
+        words: wordCount(text.slice(c.at, to)),
+        from: c.at,
+        to,
+      };
+    })
+    .filter((s, i) => i > 0 || s.words > 0);
 }
 
 // plain strips Markdown inline marks and footnote marks, for showing captions

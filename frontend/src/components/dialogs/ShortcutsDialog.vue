@@ -1,32 +1,57 @@
 <script setup lang="ts">
-// ShortcutsDialog lists every keyboard shortcut: the commands' own, by group,
-// then the ones that belong to no command.
+// ShortcutsDialog lists every keyboard shortcut: the commands' own, in
+// sections, with the ones that belong to no command.
 import Modal from "@/components/ui/Modal.vue";
 import { commands } from "@/lib/commands";
 
 const emit = defineEmits<{ close: [] }>();
 
-const other: [string, string][] = [
-  ["⇧⌘P", "Command Palette"],
-  ["⌃⇥  ⌃⇧⇥", "Next / previous ribbon tab"],
-  ["J  K", "Next / previous section, in the focused outline"],
-  ["Esc", "Leave the outline, or close a dialog"],
-];
+type Row = [keys: string, what: string];
 
-const groups = new Map<string, [string, string][]>();
+// The palette's groups, except where a section reads better: Format splits in
+// two, and the app-wide keys gather under General.
+const sectionOf: Record<string, string> = {
+  settings: "General",
+  shortcuts: "General",
+  ...Object.fromEntries(
+    ["normal", "h1", "h2", "h3", "h4", "quote", "bullets", "numbering", "indent", "outdent"].map(
+      (id) => [id, "Paragraph"],
+    ),
+  ),
+  outline: "Outline",
+  outlineFocus: "Outline",
+  focusSection: "Outline",
+};
+const rename: Record<string, string> = { Format: "Text" };
+
+const sections = new Map<string, Row[]>(
+  ["General", "File", "Edit", "Selection", "Text", "Paragraph", "Insert", "View", "Outline"].map(
+    (s) => [s, []],
+  ),
+);
+sections
+  .get("General")!
+  .push(
+    ["⇧⌘P", "Command Palette"],
+    ["⌃⇥  ⌃⇧⇥", "Next / Previous Ribbon Tab"],
+    ["Esc", "Close a Dialog"],
+  );
 for (const c of commands()) {
   if (!c.shortcut) continue;
-  if (!groups.has(c.group)) groups.set(c.group, []);
-  groups.get(c.group)!.push([c.shortcut, c.label]);
+  const s = sectionOf[c.id] ?? rename[c.group] ?? c.group;
+  if (!sections.has(s)) sections.set(s, []);
+  sections.get(s)!.push([c.shortcut, c.label]);
 }
-groups.set("Other", other);
+sections
+  .get("Outline")!
+  .push(["J  K", "Next / Previous Section (in the Outline)"], ["Esc", "Leave the Outline"]);
 </script>
 
 <template>
   <Modal title="Keyboard Shortcuts" wide @close="emit('close')" @submit="emit('close')">
     <div class="groups">
-      <section v-for="[group, rows] in groups" :key="group">
-        <h3>{{ group }}</h3>
+      <section v-for="[title, rows] in sections" :key="title">
+        <h3>{{ title }}</h3>
         <table>
           <tr v-for="[keys, what] in rows" :key="what">
             <td>{{ what }}</td>
@@ -43,7 +68,7 @@ groups.set("Other", other);
 
 <style scoped>
 .groups {
-  columns: 2;
+  columns: 3;
   column-gap: 28px;
 }
 section {

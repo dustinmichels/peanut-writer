@@ -17,6 +17,8 @@ it's what you'll see in **View → Markdown** (⌘/). This is the same list as H
 | `Text[^1]` … `[^1]: The note.`     | A footnote                             |
 | `[TOC]`                            | Table of contents                      |
 | `[TOC]{depth=2}`                   | Table of contents of levels 1–2        |
+| `[TOC]{title="Outline"}`           | Table of contents headed "Outline"     |
+| `[TOC]{title=""}`                  | Table of contents with no heading      |
 | `\pagebreak`                       | Start a new page                       |
 | `---`                              | A divider line                         |
 
@@ -148,7 +150,7 @@ the document keeps but doesn't show.
 `harvard-cite-them-right`, `ieee`, `mla`, `nature` or `vancouver`.
 
 `zotero` syncs the document's sources with a Zotero collection, named with its library and the collections it's in
-(`My Library / Thesis / Chapter 1`), or `all` for the whole library; **Citations & Footnotes → Sync Zotero** sets it. See
+(`My Library / Thesis / Chapter 1`), or `all` for the whole library; **Citations & Footnotes → Zotero → Sync Zotero** sets it. See
 [Citations](../guide/citations#syncing-with-zotero).
 
 `paragraphs` sets paragraphs apart with a gap (`spaced`) or an indented first line (`indented`) instead of the
