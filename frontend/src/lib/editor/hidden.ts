@@ -58,7 +58,12 @@ function linePrefix(state: EditorState, line: Line): PrefixMark[] {
     if (n.from !== pos) break;
     const heading = n.name === "HeaderMark" && /^ATXHeading/.test(n.parent?.name ?? "");
     const bullet = n.name === "ListMark" && n.parent?.parent?.name === "BulletList";
-    const quote = n.name === "QuoteMark";
+    // A `>` shows as typed until its space (or alone on a line inside a longer
+    // quote), so the space it needs isn't hidden.
+    const quote =
+      n.name === "QuoteMark" &&
+      (line.text[n.to - line.from] === " " ||
+        (n.to === line.to && !!n.parent && (n.parent.from < line.from || n.parent.to > line.to)));
     if (!heading && !bullet && !quote) break;
     let to = n.to;
     if (heading) while (to < line.to && line.text[to - line.from] === " ") to++;
