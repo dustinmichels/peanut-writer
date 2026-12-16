@@ -47,6 +47,7 @@ export {
   reloadIfChanged,
   save,
   saveAs,
+  shiftHeadings,
 } from "./saving";
 export { applyTable } from "./tables";
 export {

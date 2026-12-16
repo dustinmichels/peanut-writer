@@ -19,6 +19,7 @@ import {
   showInFolder,
   showPackageContents,
   showStart,
+  shiftHeadings,
   restoreView,
   toggleFocusSection,
   appearance,
@@ -196,6 +197,18 @@ const fixed: Command[] = [
   { id: "h2", group: "Format", label: "Heading 2", shortcut: "⌥⌘2", run: style("h2") },
   { id: "h3", group: "Format", label: "Heading 3", shortcut: "⌥⌘3", run: style("h3") },
   { id: "h4", group: "Format", label: "Heading 4", shortcut: "⌥⌘4", run: style("h4") },
+  {
+    id: "headings-down",
+    group: "Format",
+    label: "Increase All Heading Levels (# → ##)",
+    run: () => shiftHeadings(1),
+  },
+  {
+    id: "headings-up",
+    group: "Format",
+    label: "Decrease All Heading Levels (## → #)",
+    run: () => shiftHeadings(-1),
+  },
   {
     id: "quote",
     group: "Format",

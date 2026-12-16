@@ -273,6 +273,28 @@ func LowerHeadings(src string) string {
 	})
 }
 
+// ShiftHeadings moves every heading of src by levels (+1: `#` → `##`). It
+// returns src as it is if any heading would go past `#` or `######`, so the
+// outline keeps its shape.
+func ShiftHeadings(src string, by int) string {
+	top, deepest := 6, 1
+	eachHeading(src, func(body string, m []int) string {
+		n := strings.Count(body[m[2]:m[3]], "#")
+		top, deepest = min(top, n), max(deepest, n)
+		return body
+	})
+	if by == 0 || top+by < 1 || deepest+by > 6 {
+		return src
+	}
+	return eachHeading(src, func(body string, m []int) string {
+		at := strings.IndexByte(body, '#')
+		if by > 0 {
+			return body[:at] + strings.Repeat("#", by) + body[at:]
+		}
+		return body[:at] + body[at-by:]
+	})
+}
+
 // eachHeading replaces each of src's ATX headings outside front matter and
 // code blocks (the line without its line break, and atxHeading's submatch
 // indexes in it) with what edit gives.

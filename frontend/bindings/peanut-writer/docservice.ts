@@ -440,6 +440,14 @@ export function ShareTemplate(id: string): $CancellablePromise<string> {
 }
 
 /**
+ * ShiftHeadings moves every heading of content by levels (see
+ * mdfmt.ShiftHeadings).
+ */
+export function ShiftHeadings(content: string, by: number): $CancellablePromise<string> {
+    return $Call.ByID(1269558110, content, by);
+}
+
+/**
  * Startup opens the document Finder launched the app with, if any; else a
  * blank document, with the recent ones for the editor to offer beside it.
  */

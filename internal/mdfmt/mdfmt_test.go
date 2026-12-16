@@ -74,6 +74,26 @@ func TestLowerHeadings(t *testing.T) {
 	}
 }
 
+func TestShiftHeadings(t *testing.T) {
+	in := "---\ntitle: x\n---\n\n## Part\n\n```\n## fenced\n```\n\n  ### Detail ##\n"
+	down := "---\ntitle: x\n---\n\n# Part\n\n```\n## fenced\n```\n\n  ## Detail ##\n"
+	if got := ShiftHeadings(in, -1); got != down {
+		t.Errorf("ShiftHeadings -1:\n%s\nwant:\n%s", got, down)
+	}
+	if got := ShiftHeadings(down, 1); got != in {
+		t.Errorf("ShiftHeadings +1:\n%s\nwant:\n%s", got, in)
+	}
+	// Past # or ######: left alone, not flattened.
+	for _, c := range []struct {
+		in string
+		by int
+	}{{"# Part\n\n## Detail\n", -1}, {"## Part\n\n###### Deepest\n", 1}} {
+		if got := ShiftHeadings(c.in, c.by); got != c.in {
+			t.Errorf("ShiftHeadings(%q, %d) = %q", c.in, c.by, got)
+		}
+	}
+}
+
 // messy uses the document format's extensions, untidily.
 const messy = `---
 title:   My Report

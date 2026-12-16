@@ -1625,6 +1625,12 @@ func (s *DocService) Format(content, headingCase string, topLevelH2 bool) (strin
 	return out, nil
 }
 
+// ShiftHeadings moves every heading of content by levels (see
+// mdfmt.ShiftHeadings).
+func (s *DocService) ShiftHeadings(content string, by int) string {
+	return mdfmt.ShiftHeadings(content, by)
+}
+
 // --- Templates ---------------------------------------------------------------
 
 // Templates lists the output templates.

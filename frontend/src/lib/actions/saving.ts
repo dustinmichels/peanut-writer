@@ -176,6 +176,18 @@ export async function autoFormat() {
   v.dispatch({ changes: edits(before, after), userEvent: "input.format", filter: false });
 }
 
+// shiftHeadings moves every heading by levels (+1: `#` → `##`) as one
+// undoable edit; nothing happens if one would go past `#` or `######`.
+export async function shiftHeadings(by: number) {
+  const v = editor.value;
+  if (!v) return;
+  const before = v.state.doc.toString();
+  const after = await DocService.ShiftHeadings(before, by);
+  if (after === before || v.state.doc.toString() !== before) return;
+  v.dispatch({ changes: edits(before, after), userEvent: "input.format" });
+  v.focus();
+}
+
 // edits are the changes that turn before into after, so the cursor stays
 // among the text it was in.
 function edits(before: string, after: string) {
