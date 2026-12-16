@@ -13,17 +13,10 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
-  Captions,
-  Heading,
-  Heading2,
   Link2,
-  List,
-  PanelsTopLeft,
-  Quote,
-  RectangleVertical,
-  SquareCode,
-  Table,
-  Type,
+  Undo2,
+  Redo2,
+  MousePointer2,
   Unlink2,
   X,
 } from "lucide-vue-next";
@@ -44,6 +37,21 @@ import FontSelect from "@/components/ui/FontSelect.vue";
 import Segmented from "./studio/Segmented.vue";
 import Slider from "./studio/Slider.vue";
 import ColorField from "./studio/ColorField.vue";
+import {
+  regionLabel,
+  sectionForRegion,
+  type ThemeAdjustment,
+  type ThemeSelection,
+} from "@/lib/theme-inspector";
+
+const props = defineProps<{
+  selection?: ThemeSelection | null;
+  adjustment?: ThemeAdjustment | null;
+}>();
+const emit = defineEmits<{
+  draftTheme: [theme: Theme];
+  clearSelection: [];
+}>();
 
 // Theme Studio: every part of the document's own theme, shown in place of the
 // editor; the preview beside it shows each change.
@@ -62,26 +70,62 @@ function filled(t: Theme): Full {
 // The theme, edited here; saved whole (and the preview redrawn) shortly after
 // each change.
 const theme = reactive<Full>(filled(structuredClone(toRaw(state.custom!.theme!))));
+emit("draftTheme", theme);
 
+const undoStack = ref<Theme[]>([]);
+const redoStack = ref<Theme[]>([]);
+let checkpoint: Theme = structuredClone(toRaw(theme));
+let gesture: Theme | undefined;
+let gestureLinked = false;
+const pending = ref(false);
+let restoring = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 // The document the waiting change was made in.
 let changedIn = "";
 function save() {
   clearTimeout(timer);
   timer = undefined;
+  pending.value = false;
   // Not if another document has opened since (which closes this pane): the
   // change would go to its template.
-  if (state.path === changedIn) setTemplateTheme(structuredClone(toRaw(theme)));
+  if (state.path === changedIn) {
+    const next = structuredClone(toRaw(theme));
+    if (!gesture) remember(next);
+    setTemplateTheme(next);
+  }
+}
+function remember(next: Theme) {
+  if (JSON.stringify(checkpoint) === JSON.stringify(next)) return;
+  undoStack.value.push(checkpoint);
+  if (undoStack.value.length > 50) undoStack.value.shift();
+  redoStack.value = [];
+  checkpoint = next;
 }
 function changed() {
+  emit("draftTheme", theme);
+  if (restoring) return;
   clearTimeout(timer);
   changedIn = state.path;
+  pending.value = true;
   timer = setTimeout(save, 150);
 }
 function flush() {
   if (timer !== undefined) save();
 }
-watch(theme, changed);
+watch(theme, changed, { flush: "sync" });
+function travel(back: boolean) {
+  flush();
+  const from = back ? undoStack : redoStack;
+  const to = back ? redoStack : undoStack;
+  const target = from.value.pop();
+  if (!target) return;
+  to.value.push(checkpoint);
+  checkpoint = structuredClone(toRaw(target));
+  restoring = true;
+  Object.assign(theme, filled(structuredClone(toRaw(target))));
+  restoring = false;
+  setTemplateTheme(structuredClone(toRaw(theme)));
+}
 // Leaving with a change still waiting saves it.
 onBeforeUnmount(flush);
 
@@ -149,20 +193,27 @@ async function startFrom(t: Template) {
 
 // Sections.
 const sections = [
-  { id: "page", label: "Page", icon: RectangleVertical },
-  { id: "header", label: "Header & footer", icon: PanelsTopLeft },
-  { id: "text", label: "Text", icon: Type },
-  { id: "title", label: "Title block", icon: Heading },
-  { id: "headings", label: "Headings", icon: Heading2 },
-  { id: "lists", label: "Lists", icon: List },
-  { id: "links", label: "Links & quotes", icon: Quote },
-  { id: "code", label: "Code", icon: SquareCode },
-  { id: "tables", label: "Tables", icon: Table },
-  { id: "captions", label: "Captions & footnotes", icon: Captions },
+  { id: "page", label: "Page" },
+  { id: "header", label: "Header & footer" },
+  { id: "text", label: "Text" },
+  { id: "title", label: "Title block" },
+  { id: "headings", label: "Headings" },
+  { id: "lists", label: "Lists" },
+  { id: "links", label: "Links & quotes" },
+  { id: "code", label: "Code" },
+  { id: "tables", label: "Tables" },
+  { id: "captions", label: "Captions & footnotes" },
 ] as const;
 type Section = (typeof sections)[number]["id"];
 const section = ref<Section>("page");
 const current = computed(() => sections.find((s) => s.id === section.value)!);
+const selectedLabel = computed(() =>
+  props.selection ? regionLabel(props.selection.region) : "Document theme",
+);
+function browse(id: Section) {
+  emit("clearSelection");
+  section.value = id;
+}
 
 // The choices, as the backend's (internal/templates: Aligns, Cases, Weights,
 // HeadingRules, PageNumberStyles, QuoteStyles, TableStyles, CaptionLabels,
@@ -259,105 +310,68 @@ const levels = computed(() =>
 );
 const heading = computed(() => theme.headings[level.value]);
 
-// The hints: small samples of what a section changes.
-function family(name: string, fallback = "var(--writing)") {
-  return `"${name.replace(/["\\]/g, "\\$&")}", ${fallback}`;
-}
-const hex = (c: string) => (c ? `#${c}` : undefined);
-const caseStyle = (c: string) =>
-  c === "upper"
-    ? { textTransform: "uppercase" as const }
-    : c === "smallcaps"
-      ? { fontVariant: "small-caps" }
-      : {};
-const weightOf: Record<string, number> = {
-  regular: 400,
-  medium: 500,
-  bold: 700,
-};
-
-const pageBox = computed(() => {
-  const [w, h] = theme.paper === "a4" ? [8.27, 11.69] : [8.5, 11];
-  const inner = w - theme.marginLeft - theme.marginRight;
-  return {
-    page: { aspectRatio: `${w} / ${h}` },
-    text: {
-      top: `${(100 * theme.marginTop) / h}%`,
-      bottom: `${(100 * theme.marginBottom) / h}%`,
-      left: `${(100 * theme.marginLeft) / w}%`,
-      right: `${(100 * theme.marginRight) / w}%`,
-      columnGap: `${Math.max(0, (100 * theme.columnGap) / Math.max(inner, 0.1))}%`,
-    },
-  };
-});
-
-const bodySample = computed(() => ({
-  fontFamily: family(theme.bodyFont),
-  fontSize: `${Math.min(theme.fontSize, 16)}pt`,
-  color: hex(theme.textColor),
-  lineHeight: theme.lineSpacing * 1.2,
-  textIndent: `${theme.firstLineIndent}em`,
-  textAlign: theme.justify ? ("justify" as const) : ("left" as const),
-  hyphens: theme.hyphenate ? ("auto" as const) : ("manual" as const),
-}));
-
-// The title block keeps its sizes to each other, made small enough to fit.
-const titleScale = computed(() => Math.min(1, 28 / theme.titleSize));
-const titleSample = computed(() => {
-  const k = titleScale.value;
-  return {
-    block: {
-      textAlign: theme.titleAlign as "left",
-      borderBottom: theme.titleRule ? `1.5px solid ${hex(theme.accentColor)}` : undefined,
-      fontFamily: family(theme.headingFont),
-    },
-    title: {
-      fontSize: `${theme.titleSize * k}pt`,
-      color: hex(theme.titleColor),
-      fontWeight: theme.titleBold ? 700 : 400,
-      ...caseStyle(theme.titleCase),
-    },
-    subtitle: {
-      fontSize: `${theme.subtitleSize * k}pt`,
-      color: hex(theme.subtitleColor),
-      fontStyle: theme.subtitleItalic ? "italic" : "normal",
-    },
-    byline: {
-      fontSize: `${theme.bylineSize * k}pt`,
-      color: hex(theme.bylineColor),
-      ...caseStyle(theme.bylineCase),
-    },
-  };
-});
-
-function numberFor(scheme: string, l: number) {
-  if (scheme === "none") return "";
-  const parts = scheme.split(".");
-  return Array.from({ length: l + 1 }, (_, i) => parts[Math.min(i, parts.length - 1)]).join(".");
-}
-const headingSample = computed(() => {
-  const h = heading.value;
-  const rule = `1.5px solid ${hex(theme.accentColor)}`;
-  return {
-    prefix: [
-      theme.headingIcon === "none" ? "" : theme.headingIcon === "peanut" ? "🥜" : theme.headingIcon,
-      numberFor(theme.headingNumbers, level.value),
-    ]
-      .filter(Boolean)
-      .join(" "),
-    style: {
-      fontFamily: family(theme.headingFont, "var(--ui)"),
-      fontSize: `${Math.min(h.size, 28)}pt`,
-      fontWeight: weightOf[h.weight] ?? 700,
-      fontStyle: h.italic ? "italic" : "normal",
-      color: hex(h.color),
-      textAlign: h.align as "left",
-      borderBottom: h.rule === "below" ? rule : undefined,
-      borderTop: h.rule === "above" ? rule : undefined,
-      ...caseStyle(h.case),
-    },
-  };
-});
+const panel = useTemplateRef("panel");
+watch(
+  () => {
+    const r = props.selection?.region;
+    return r ? `${r.kind}:${r.level}:${r.line}` : "";
+  },
+  async () => {
+    const picked = props.selection;
+    if (!picked) return;
+    section.value = sectionForRegion(picked.region);
+    if (picked.region.kind === "heading")
+      level.value = Math.max(0, Math.min(picked.region.level - 1, theme.headings.length - 1));
+    await nextTick();
+    const group = panel.value?.querySelector<HTMLElement>(
+      `[data-inspector="${picked.region.kind}"]`,
+    );
+    if (group && panel.value) panel.value.scrollTop = group.offsetTop - panel.value.offsetTop;
+    else panel.value?.scrollTo({ top: 0 });
+  },
+);
+watch(
+  () => props.adjustment,
+  (change) => {
+    if (!change) return;
+    if (change.phase === "start") {
+      flush();
+      gesture = structuredClone(toRaw(theme));
+      gestureLinked = linked.value;
+      return;
+    }
+    if (change.phase === "cancel" && gesture) {
+      clearTimeout(timer);
+      timer = undefined;
+      pending.value = false;
+      restoring = true;
+      Object.assign(theme, filled(gesture));
+      linked.value = gestureLinked;
+      restoring = false;
+      gesture = undefined;
+      setTemplateTheme(structuredClone(toRaw(theme)));
+      return;
+    }
+    if (change.key === "spaceAbove" || change.key === "spaceBelow") {
+      const index = Math.max(0, Math.min((change.level ?? 1) - 1, theme.headings.length - 1));
+      theme.headings[index][change.key] = change.value;
+      level.value = index;
+      section.value = "headings";
+    } else {
+      theme[change.key] = change.value;
+      if (change.key.startsWith("margin")) {
+        linked.value = false;
+        section.value = "page";
+      }
+    }
+    if (change.phase === "end") {
+      flush();
+      gesture = undefined;
+      remember(structuredClone(toRaw(theme)));
+    }
+  },
+  { flush: "sync" },
+);
 
 function addBullet() {
   theme.bullets.push(theme.bullets[theme.bullets.length - 1]);
@@ -376,11 +390,62 @@ function addBullet() {
         <X :size="18" :stroke-width="2.5" />
       </button>
       <h2 id="studio-title">Theme Studio</h2>
-      <p class="hint">
-        Started from {{ base?.name ?? state.custom?.base }}. Changes are for this document only;
-        save them as a template to use them in others.
-      </p>
+      <p class="hint">Designing this document · {{ base?.name ?? state.custom?.base }}</p>
+      <div class="history">
+        <button
+          type="button"
+          class="btn"
+          :disabled="!undoStack.length && !pending"
+          title="Undo the last theme change"
+          @click="travel(true)"
+        >
+          <Undo2 :size="14" /> Undo
+        </button>
+        <button
+          type="button"
+          class="btn"
+          :disabled="!redoStack.length || pending"
+          title="Redo the theme change"
+          @click="travel(false)"
+        >
+          <Redo2 :size="14" /> Redo
+        </button>
+        <span role="status">{{
+          pending || state.rendering ? "Updating preview…" : "Live preview"
+        }}</span>
+      </div>
     </header>
+
+    <div class="selection" aria-live="polite">
+      <MousePointer2 :size="17" />
+      <div>
+        <strong>{{ selectedLabel }}</strong>
+        <p v-if="selection">
+          {{
+            selection.region.kind === "heading"
+              ? selection.region.level >= theme.headings.length
+                ? `Level ${theme.headings.length} and deeper headings`
+                : `Every level ${selection.region.level} heading`
+              : selection.region.kind === "figure"
+                ? "Caption styles; image layout is set in the figure editor"
+                : selection.region.kind === "equation"
+                  ? "Inherited text style; edit the formula in the editor"
+                  : "Shared style, not just this element"
+          }}
+          <span> · Page {{ selection.page + 1 }}</span>
+        </p>
+        <p v-else>Click the page to inspect a style, or choose one below.</p>
+      </div>
+      <button
+        v-if="selection"
+        type="button"
+        class="mini"
+        aria-label="Clear inspected element"
+        @click="emit('clearSelection')"
+      >
+        <X :size="14" />
+      </button>
+    </div>
 
     <div class="main">
       <nav class="rail" aria-label="Theme sections">
@@ -390,25 +455,17 @@ function addBullet() {
           type="button"
           :aria-current="s.id === section ? 'true' : undefined"
           :title="s.label"
-          @click="section = s.id"
+          @click="browse(s.id)"
         >
-          <component :is="s.icon" :size="17" :stroke-width="2" />
           <span class="name">{{ s.label }}</span>
         </button>
       </nav>
 
-      <div :key="section" class="panel" role="region" :aria-label="current.label">
+      <div :key="section" ref="panel" class="panel" role="region" :aria-label="current.label">
         <h3>{{ current.label }}</h3>
 
         <!-- Page -->
         <template v-if="section === 'page'">
-          <div class="board" aria-hidden="true">
-            <div class="page" :style="pageBox.page">
-              <div class="text" :style="pageBox.text">
-                <i v-for="c in theme.columns" :key="c" />
-              </div>
-            </div>
-          </div>
           <div class="group">
             <Segmented v-model="theme.paper" label="Paper" :options="papers" />
           </div>
@@ -513,7 +570,7 @@ function addBullet() {
               ><input v-model="theme.headerRule" type="checkbox" class="switch"
             /></label>
           </div>
-          <div class="group">
+          <div class="group" data-inspector="footer">
             <h4>Page numbers</h4>
             <p class="note">In the footer, in the header's size and color.</p>
             <Segmented v-model="theme.pageNumbers" label="Style" :options="pageNumberStyles" />
@@ -523,18 +580,6 @@ function addBullet() {
 
         <!-- Text -->
         <template v-else-if="section === 'text'">
-          <div class="board" aria-hidden="true">
-            <div class="sheet">
-              <p :style="bodySample">
-                Peanuts are legumes, not nuts: the pods ripen underground after the flowers bend
-                down into the soil, which is why farmers call them groundnuts.
-              </p>
-              <p :style="[bodySample, { marginTop: `${theme.paragraphSpacing}pt` }]">
-                A second paragraph shows the spacing and indent, and
-                <span :style="{ color: hex(theme.accentColor), fontWeight: 600 }">the accent</span>.
-              </p>
-            </div>
-          </div>
           <div class="group">
             <h4>Fonts</h4>
             <div class="row">
@@ -623,13 +668,6 @@ function addBullet() {
 
         <!-- Title block -->
         <template v-else-if="section === 'title'">
-          <div class="board" aria-hidden="true">
-            <div class="sheet title-sample" :style="titleSample.block">
-              <div :style="titleSample.title">The Groundnut Almanac</div>
-              <div :style="titleSample.subtitle">A season in the field</div>
-              <div :style="titleSample.byline">Ada Pemberton, December 2026</div>
-            </div>
-          </div>
           <div class="group">
             <h4>Title</h4>
             <Slider
@@ -652,7 +690,7 @@ function addBullet() {
               ><input v-model="theme.titleRule" type="checkbox" class="switch"
             /></label>
           </div>
-          <div class="group">
+          <div class="group" data-inspector="subtitle">
             <h4>Subtitle</h4>
             <Slider
               v-model="theme.subtitleSize"
@@ -669,7 +707,7 @@ function addBullet() {
               ><input v-model="theme.subtitleItalic" type="checkbox" class="switch"
             /></label>
           </div>
-          <div class="group">
+          <div class="group" data-inspector="byline">
             <h4>Byline</h4>
             <p class="note">Author, topic and date.</p>
             <Slider
@@ -700,23 +738,6 @@ function addBullet() {
 
         <!-- Headings -->
         <template v-else-if="section === 'headings'">
-          <div class="board" aria-hidden="true">
-            <div class="sheet">
-              <div class="heading-sample" :style="headingSample.style">
-                <span v-if="headingSample.prefix" class="prefix">{{ headingSample.prefix }}</span>
-                Harvest and drying
-              </div>
-              <p
-                class="after"
-                :style="{
-                  fontFamily: family(theme.bodyFont),
-                  color: hex(theme.textColor),
-                }"
-              >
-                Pods are lifted, turned and left to dry in windrows.
-              </p>
-            </div>
-          </div>
           <div class="group">
             <Segmented v-model="level" label="Level" :options="levels" />
             <p v-if="level === theme.headings.length - 1" class="note">
@@ -774,26 +795,6 @@ function addBullet() {
 
         <!-- Lists -->
         <template v-else-if="section === 'lists'">
-          <div class="board" aria-hidden="true">
-            <div
-              class="sheet list-sample"
-              :style="{
-                fontFamily: family(theme.bodyFont),
-                color: hex(theme.textColor),
-              }"
-            >
-              <div
-                v-for="(_, i) in Math.max(3, theme.bullets.length)"
-                :key="i"
-                :style="{ paddingLeft: `${i * theme.listIndent}em` }"
-              >
-                <span class="mark" :style="{ color: hex(theme.bulletColor || theme.textColor) }">{{
-                  theme.bullets[i % theme.bullets.length]
-                }}</span>
-                Level {{ i + 1 }} item
-              </div>
-            </div>
-          </div>
           <div class="group">
             <h4>Bullets</h4>
             <p class="note">Deeper levels cycle back to the first.</p>
@@ -848,7 +849,7 @@ function addBullet() {
               ><input v-model="theme.linkUnderline" type="checkbox" class="switch"
             /></label>
           </div>
-          <div class="group">
+          <div class="group" data-inspector="quote">
             <h4>Block quotes</h4>
             <Segmented v-model="theme.quoteStyle" label="Style" :options="quoteStyles" />
             <ColorField v-model="theme.quoteColor" label="Text color" />
@@ -936,7 +937,7 @@ function addBullet() {
               ><input v-model="theme.tableCaptionTop" type="checkbox" class="switch"
             /></label>
           </div>
-          <div class="group">
+          <div class="group" data-inspector="footnote">
             <h4>Footnotes</h4>
             <Slider
               v-model="theme.footnoteSize"
@@ -1036,7 +1037,7 @@ function addBullet() {
 }
 header {
   position: relative;
-  padding: 18px 48px 12px 22px;
+  padding: 16px 44px 12px 16px;
   border-bottom: 1px solid var(--border);
 }
 .close {
@@ -1069,9 +1070,47 @@ h2 {
   color: var(--muted);
 }
 
+.history {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+.history .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.history > span {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+.selection {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.selection > svg {
+  color: var(--focus);
+  flex: none;
+  margin-top: 2px;
+}
+.selection > div {
+  flex: 1;
+}
+.selection p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--quote);
+}
 .main {
   flex: 1;
   display: flex;
+  flex-direction: column;
   min-height: 0;
 }
 
@@ -1079,11 +1118,11 @@ h2 {
 .rail {
   flex: none;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 168px;
-  padding: 10px 8px;
-  border-right: 1px solid var(--border);
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
   background: var(--panel);
   overflow: auto;
 }
@@ -1091,8 +1130,8 @@ h2 {
   display: flex;
   align-items: center;
   gap: 9px;
-  height: 32px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 8px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -1121,25 +1160,14 @@ h2 {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-@container (max-width: 560px) {
-  .rail {
-    width: auto;
-  }
-  .rail button {
-    justify-content: center;
-    padding: 0 8px;
-  }
-  .rail .name {
-    display: none;
-  }
-}
 
 /* The section's controls. */
 .panel {
   flex: 1;
   min-width: 0;
   overflow: auto;
-  padding: 0 22px 24px;
+  position: relative;
+  padding: 0 16px 24px;
 }
 h3 {
   margin: 16px 0 4px;
@@ -1172,7 +1200,7 @@ h4 {
 }
 .row {
   display: grid;
-  grid-template-columns: 130px minmax(0, 1fr);
+  grid-template-columns: 110px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   min-height: 36px;
@@ -1265,82 +1293,13 @@ h4 {
   font-size: 12px;
 }
 
-/* The hints: a specimen on a board, kept in view while its controls scroll. */
-.board {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  justify-content: center;
-  margin: 8px -22px 4px;
-  padding: 14px 22px;
-  background: var(--canvas);
-  border-block: 1px solid var(--border-strong);
-}
-.sheet {
-  width: 100%;
-  max-width: 420px;
-  padding: 14px 18px;
-  border-radius: 3px;
-  background: white;
-  box-shadow: 0 6px 18px -10px rgba(80, 40, 10, 0.45);
-  overflow: hidden;
-}
-.sheet p {
-  margin: 0;
-}
-.page {
-  position: relative;
-  width: 110px;
-  background: white;
-  border-radius: 2px;
-  box-shadow: 0 6px 18px -10px rgba(80, 40, 10, 0.45);
-  transition: aspect-ratio 0.2s;
-}
-.page .text {
-  position: absolute;
-  display: flex;
-  outline: 1px dashed var(--shell);
-}
-.page .text i {
-  flex: 1;
-  background: repeating-linear-gradient(to bottom, var(--marks) 0 2px, transparent 2px 6px);
-  opacity: 0.7;
-}
-.title-sample > div {
-  line-height: 1.2;
-}
-.title-sample {
-  padding-bottom: 12px;
-}
-.heading-sample {
-  padding: 2px 0;
-  line-height: 1.2;
-}
-.heading-sample .prefix {
-  margin-right: 0.3em;
-}
-.sheet .after {
-  margin-top: 6px;
-  font-size: 10pt;
-  color: var(--muted);
-}
-.list-sample {
-  font-size: 10.5pt;
-  line-height: 1.6;
-}
-.list-sample .mark {
-  display: inline-block;
-  width: 1.2em;
-}
-
 /* Footer and the Start from… menu. */
 footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 12px 22px;
+  padding: 12px 16px;
   border-top: 1px solid var(--border);
 }
 .spacer {
@@ -1404,8 +1363,7 @@ footer {
 
 @media (prefers-reduced-motion: reduce) {
   .switch,
-  .switch::after,
-  .page {
+  .switch::after {
     transition: none;
   }
 }

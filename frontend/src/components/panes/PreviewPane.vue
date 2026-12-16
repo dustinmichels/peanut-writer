@@ -4,7 +4,51 @@ import { AlertTriangle, PanelRightClose } from "lucide-vue-next";
 import { togglePreview } from "@/lib/actions";
 import { inOrder } from "@/lib/bisect";
 import type { PreviewBlocks } from "@/lib/scrollsync";
-import { pageURL, state } from "@/lib/store";
+import { pageURL, scheduleRender, state } from "@/lib/store";
+import type { Theme } from "@bindings/peanut-writer/internal/templates/models";
+import {
+  refreshSelection,
+  type ThemeAdjustment,
+  type ThemeRegion,
+  type ThemeSelection,
+} from "@/lib/theme-inspector";
+import ThemePreviewOverlay from "./ThemePreviewOverlay.vue";
+
+const props = defineProps<{
+  inspectorTheme?: Theme;
+  selection?: ThemeSelection | null;
+}>();
+const guides = shallowRef(true);
+// showSample shows Theme Studio's sample text, or the document again, from the top.
+function showSample(sample: boolean) {
+  if (state.sampleDoc === sample) return;
+  state.sampleDoc = sample;
+  emit("inspect", null);
+  scheduleRender(0);
+  scroller.value?.scrollTo({ top: 0 });
+}
+const noRegions: ThemeRegion[] = [];
+const regions = computed(() =>
+  props.inspectorTheme
+    ? state.pages.map(
+        (page) => (page as typeof page & { regions?: ThemeRegion[] }).regions ?? noRegions,
+      )
+    : [],
+);
+watch(
+  () => state.pages,
+  (next, previous) => {
+    if (!props.inspectorTheme || !props.selection) return;
+    emit(
+      "inspect",
+      refreshSelection(
+        props.selection,
+        previous as ((typeof previous)[number] & { regions?: ThemeRegion[] })[],
+        next as ((typeof next)[number] & { regions?: ThemeRegion[] })[],
+      ),
+    );
+  },
+);
 
 // A page as shown: its SVG, drawn as an image.
 interface Page {
@@ -20,6 +64,8 @@ const emit = defineEmits<{
   pick: [line: number, next: number, t: number];
   // jump: a click on a table of contents entry, of the heading at `line`.
   jump: [line: number];
+  inspect: [selection: ThemeSelection | null];
+  adjustTheme: [adjustment: ThemeAdjustment];
 }>();
 
 const scroller = useTemplateRef("scroller");
@@ -158,19 +204,51 @@ function clicked(e: MouseEvent, i: number) {
   emit("pick", line, next, t);
 }
 // pickable: a click on a page shows that spot in the editor.
-const pickable = computed(() => !state.scrollLinked && !state.customizing);
+const pickable = computed(() => !state.scrollLinked && !state.customizing && !props.inspectorTheme);
 defineExpose({ scroller, blocks });
 </script>
 
 <template>
   <section class="pane" aria-label="Preview">
     <header>
-      <span>Preview</span>
+      <span>{{ inspectorTheme ? "Style preview" : "Preview" }}</span>
       <!-- Customizing needs the preview, so it can't be hidden then. -->
       <button v-if="!state.customizing" title="Hide Preview (⌘R)" @click="togglePreview">
         <PanelRightClose :size="14" />
       </button>
     </header>
+    <div v-if="inspectorTheme" class="inspector-toolbar" aria-label="Preview inspector">
+      <div class="inspector-tools">
+        <span class="inspector-guidance"
+          >Click anything on the page to inspect its style. Drag a guide to change spacing; Escape
+          cancels.</span
+        >
+        <span class="inspector-doc" role="group" aria-label="Preview shows">
+          <button
+            type="button"
+            :aria-pressed="!state.sampleDoc"
+            title="Your Document: preview the theme on this document"
+            @click="showSample(false)"
+          >
+            Your document
+          </button>
+          <button
+            type="button"
+            :aria-pressed="state.sampleDoc"
+            title="Sample Text: preview the theme on placeholder text with one of everything"
+            @click="showSample(true)"
+          >
+            Sample text
+          </button>
+        </span>
+        <button type="button" :aria-pressed="guides" @click="guides = !guides">
+          Margin guides
+        </button>
+        <button type="button" :disabled="!selection" @click="emit('inspect', null)">
+          Clear selection
+        </button>
+      </div>
+    </div>
     <div ref="scroller" class="preview">
       <div v-if="state.typstError" class="banner error">
         <AlertTriangle :size="16" />
@@ -202,7 +280,7 @@ defineExpose({ scroller, blocks });
           <img v-if="near.has(i)" :src="p.url" :alt="`Page ${i + 1}`" draggable="false" />
           <!-- From state.pages: a page kept for its looks may have moved lines. -->
           <button
-            v-for="(l, j) in state.pages[i]?.links ?? []"
+            v-for="(l, j) in inspectorTheme ? [] : (state.pages[i]?.links ?? [])"
             :key="j"
             class="goto"
             title="Go to Heading: jump to it in the document"
@@ -213,6 +291,19 @@ defineExpose({ scroller, blocks });
               height: `${l.h * PX * zoom}px`,
             }"
             @click.stop="emit('jump', l.line)"
+          />
+          <ThemePreviewOverlay
+            v-if="inspectorTheme && near.has(i)"
+            :page="i"
+            :width="p.width"
+            :height="p.height"
+            :scale="PX * zoom"
+            :regions="regions[i] ?? noRegions"
+            :theme="inspectorTheme"
+            :selection="selection"
+            :guides="guides"
+            @inspect="emit('inspect', $event)"
+            @adjust-theme="emit('adjustTheme', $event)"
           />
         </div>
         <div v-if="!pages.length && !state.renderError && !state.typstError" class="empty">
@@ -256,6 +347,58 @@ header button {
 }
 header button:hover {
   background: var(--hover);
+}
+.inspector-toolbar {
+  flex: none;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-strong);
+  background: var(--surface);
+  font-size: 11px;
+}
+.inspector-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.inspector-guidance {
+  flex: 1 1 200px;
+  color: var(--quote);
+}
+.inspector-tools button {
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  padding: 4px 7px;
+  background: transparent;
+  color: var(--quote);
+  font: inherit;
+  cursor: pointer;
+}
+.inspector-doc {
+  display: inline-flex;
+}
+.inspector-doc button:first-child {
+  border-radius: 5px 0 0 5px;
+}
+.inspector-doc button:last-child {
+  margin-left: -1px;
+  border-radius: 0 5px 5px 0;
+}
+.inspector-doc button[aria-pressed="true"] {
+  position: relative;
+}
+.inspector-tools button[aria-pressed="true"] {
+  color: var(--focus);
+  border-color: var(--focus);
+  background: color-mix(in srgb, var(--focus) 7%, transparent);
+}
+.inspector-tools button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.inspector-tools button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 .preview {
   flex: 1;

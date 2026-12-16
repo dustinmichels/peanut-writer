@@ -2,6 +2,7 @@
 
 import { markRaw } from "vue";
 import { DocService } from "@bindings/peanut-writer";
+import { themeSample } from "@/lib/theme-sample";
 import { state } from "./state";
 import { errorText } from "./toasts";
 
@@ -43,13 +44,16 @@ async function renderNow() {
   state.rendering = true;
   const gen = generation;
   try {
-    const res = await DocService.Render(state.content);
+    const sample = state.sampleDoc;
+    const res = await DocService.Render(sample ? themeSample(state.template) : state.content);
     if (res.error === "canceled" || gen !== generation) return;
     // Raw, and kept when unchanged (most edits): re-rendering a long outline
     // on every render stalled typing.
     const outline = res.outline ?? [];
     const prev = state.outline;
-    if (
+    if (sample) {
+      // The outline stays the document's.
+    } else if (
       outline.length !== prev.length ||
       outline.some(
         (h, i) => h.line !== prev[i].line || h.level !== prev[i].level || h.text !== prev[i].text,

@@ -3,6 +3,7 @@
 // none; sizes in points unless noted.
 
 #import "style.typ": ruled
+#import "peanut.typ": region
 
 #let th = json("theme.json")
 
@@ -51,10 +52,10 @@
         width: 100%,
         inset: (bottom: if th.headerRule { 4pt } else { 0pt }),
         stroke: if th.headerRule { (bottom: 0.5pt + color(th.headerColor)) },
-        align(align-of(th.headerAlign), get("header")),
+        align(align-of(th.headerAlign), region("header", get("header"))),
       )
     },
-    footer: if th.pageNumbers != "none" { align(align-of(th.pageNumberAlign), text(..small, page-number)) },
+    footer: if th.pageNumbers != "none" { align(align-of(th.pageNumberAlign), text(..small, region("footer", page-number))) },
   )
   set columns(gutter: th.columnGap * 1in)
   set text(font: body-font, size: th.fontSize * 1pt, fill: ink, lang: "en", hyphenate: th.hyphenate)
@@ -64,6 +65,12 @@
     spacing: leading + th.paragraphSpacing * 1pt,
     first-line-indent: th.firstLineIndent * 1em,
   )
+
+  show list: it => region("list", it)
+  show enum: it => region("list", it)
+  show figure: it => region(if it.kind == table { "table" } else { "figure" }, it)
+  show math.equation: it => region("equation", it)
+  show outline: it => region("toc", it)
 
   // Headings: each level drawn as Theme Studio sets it.
   set heading(numbering: if th.headingNumbers != "none" { th.headingNumbers })
@@ -86,9 +93,9 @@
       width: 100%,
       stroke: if s.rule == "below" { (bottom: rule) } else if s.rule == "above" { (top: rule) },
       inset: if s.rule == "below" { (bottom: 0.3em) } else if s.rule == "above" { (top: 0.45em) } else { 0pt },
-      align(align-of(s.align))[
+      align(align-of(s.align), region(if it.outlined { "heading" } else { "toc" }, level: it.level)[
         #if it.numbering != none [#counter(heading).display(it.numbering)#h(0.5em)]#cased(s.case, it.body)
-      ],
+      ]),
     )
   }
 
@@ -106,7 +113,7 @@
 
   // Block quotes.
   show quote.where(block: true): it => {
-    let body = text(fill: color(th.quoteColor), style: style-of(th.quoteItalic), it.body)
+    let body = region("quote", text(fill: color(th.quoteColor), style: style-of(th.quoteItalic), it.body))
     if th.quoteStyle == "bar" {
       block(inset: (left: 1em, y: 2pt), stroke: (left: 2pt + accent), body)
     } else if th.quoteStyle == "box" {
@@ -116,6 +123,7 @@
 
   // Code.
   show raw: set text(font: mono-font, size: th.codeSize * 1em)
+  show raw: it => region("code", it)
   show raw.where(block: true): block.with(
     width: 100%,
     fill: color(th.codeFill),
@@ -151,16 +159,17 @@
       else if th.captionLabel == "smallcaps" { smallcaps(l) }
       else if th.captionLabel == "accent" { text(fill: accent, weight: "bold", l) }
       else { l }
-    align(align-of(th.captionAlign), text(
+    region("caption", align(align-of(th.captionAlign), text(
       size: th.captionSize * 1pt,
       fill: color(th.captionColor),
       style: style-of(th.captionItalic),
-    )[#l#it.separator#it.body])
+    )[#l#it.separator#it.body]))
   }
   show figure.where(kind: table): set figure.caption(position: if th.tableCaptionTop { top } else { bottom })
   show figure: set block(above: 1.6em, below: 1.6em)
 
   show footnote.entry: set text(size: th.footnoteSize * 1pt)
+  show footnote.entry: it => region("footnote", it)
   set outline(title: [Contents], indent: auto)
 
   // The title block, across every column.
@@ -174,7 +183,7 @@
         size: th.titleSize * 1pt,
         weight: if th.titleBold { "bold" } else { "regular" },
         fill: color(th.titleColor),
-        cased(th.titleCase, get("title")),
+        region("title", cased(th.titleCase, get("title"))),
       ))
     }
     if get("subtitle") != "" {
@@ -183,7 +192,7 @@
         size: th.subtitleSize * 1pt,
         fill: color(th.subtitleColor),
         style: style-of(th.subtitleItalic),
-        get("subtitle"),
+        region("subtitle", get("subtitle")),
       ))
     }
     if byline.len() > 0 {
@@ -191,7 +200,7 @@
         size: th.bylineSize * 1pt,
         fill: color(th.bylineColor),
         tracking: if th.bylineCase == "upper" { 0.08em } else { 0pt },
-        cased(th.bylineCase, byline.join([#h(0.5em)·#h(0.5em)])),
+        region("byline", cased(th.bylineCase, byline.join([#h(0.5em)·#h(0.5em)]))),
       ))
     }
     if th.titleRule { block(above: 1em, line(length: 100%, stroke: 0.7pt + accent)) }

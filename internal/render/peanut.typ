@@ -4,12 +4,13 @@
 
 // LaTeX math is read by mitex (bundled, so nothing is downloaded).
 #import "mitex/lib.typ": mimath
-#import "style.typ": heading-icon
+#import "style.typ": heading-icon, style
 
 #let _align(a) = if a == "left" { left } else if a == "center" { center } else if a == "right" { right } else { auto }
 
 // The live preview (not PDF export) compiles with `--input peanut-preview=1`.
 #let _preview = sys.inputs.at("peanut-preview", default: "") == "1"
+#let _inspect = _preview and style.at("inspector", default: false)
 
 // _math is LaTeX math (display: on its own line), or its source in red when
 // it can't be read: displayed, still an equation, so its number and the
@@ -55,6 +56,14 @@
   }
   if c.has("body") { return _source-line(c.body) }
   0
+}
+
+// Link annotations use Typst's actual laid-out fragments, including page
+// breaks. They add no ink or boxes; readPage removes their SVG anchors.
+#let region(kind, body, level: 0, line: 0) = {
+  if not _preview { return body }
+  let line = if line > 0 { line } else { _source-line(body) }
+  link("peanut-region:" + kind + ":" + str(level) + ":" + str(line), body)
 }
 
 // Whether content is being laid out inside the outline.
@@ -118,12 +127,13 @@
 // in Word and the web page, a heading is bold text, kept out of the outline
 // and its numbering, and a note within the note is its text in brackets,
 // not a note numbered among the others.
-#let node(n, note: false) = {
+#let node(n, note: false, body-style: "text") = {
   // doc.json omits empty fields: an empty code block's text, a link's
   // children (`[](url)`) or URL (`[a]()`), an empty quote's blocks.
-  let all(xs) = { for x in xs { node(x, note: note) } }
+  let body-style = if note { "footnote" } else if n.type in ("list", "quote") { n.type } else { body-style }
+  let all(xs) = { for x in xs { node(x, note: note, body-style: body-style) } }
   let kids = n.at("children", default: ())
-  let marked(x) = { _placed(x); node(x, note: note) }
+  let marked(x) = { _placed(x); node(x, note: note, body-style: body-style) }
   // Quotes, list items and notes are containers, where a page break (ours,
   // or a template's before chapter headings) is an error that stops the
   // whole document: there they're left out.
@@ -172,7 +182,10 @@
   }
 
   // Blocks. Paragraphs are separated with parbreak() by whoever lays them out.
-  else if t == "paragraph" { all(n.at("inlines", default: ())) }
+  else if t == "paragraph" {
+    let body = all(n.at("inlines", default: ()))
+    if _inspect { region(body-style, body, line: n.at("line", default: 0)) } else { body }
+  }
   else if t == "heading" {
     if note { strong(all(n.at("inlines", default: ()))) } else {
       // The heading's mark is in its text, where the outline pane looks for

@@ -100,6 +100,9 @@ export function syncScroll(
   // follow tracks the editor's heading and, while linked, brings the preview
   // along.
   function follow() {
+    // Hidden (the template is being customized), the editor has no place
+    // for the preview to follow: a new render would send it to the top.
+    if (!ed.clientHeight) return;
     state.currentHeading = currentHeading();
     if (!state.scrollLinked) return;
     previewUntil = performance.now() + echoMs;

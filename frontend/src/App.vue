@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The app: the title bar and ribbon over the panes, the editor beside the
 // preview, and the status bar below.
-import { computed, useTemplateRef, watch } from "vue";
+import { computed, shallowRef, useTemplateRef, watch } from "vue";
 import { Link, Unlink } from "lucide-vue-next";
 import DialogHost from "@/components/dialogs/DialogHost.vue";
 import PaneRail from "@/components/layout/PaneRail.vue";
@@ -23,11 +23,28 @@ import { useSplitter } from "@/composables/useSplitter";
 import { useStartup } from "@/composables/useStartup";
 import { focusCurrentSection, sectionOf, toggleOutline, togglePreview } from "@/lib/actions";
 import { focusedLines, focusSection, revealLine, revealSource } from "@/lib/editor";
-import { editor, state } from "@/lib/store";
+import { editor, scheduleRender, state } from "@/lib/store";
+import type { Theme } from "@bindings/peanut-writer/internal/templates/models";
+import type { ThemeAdjustment, ThemeSelection } from "@/lib/theme-inspector";
 
 const main = useTemplateRef("main");
 const preview = useTemplateRef("preview");
 const { startResize } = useSplitter(main);
+
+const studioOpen = computed(() => state.customizing && !!state.custom?.theme);
+const studioTheme = shallowRef<Theme>();
+const selection = shallowRef<ThemeSelection | null>(null);
+const adjustment = shallowRef<ThemeAdjustment | null>(null);
+watch(studioOpen, () => {
+  // Out of Theme Studio, the preview is the document's again.
+  if (state.sampleDoc) {
+    state.sampleDoc = false;
+    scheduleRender(0);
+  }
+  studioTheme.value = undefined;
+  selection.value = null;
+  adjustment.value = null;
+});
 
 // The customize pane needs the preview to show its changes, so it stays open then.
 const previewShown = computed(() => state.previewOpen || state.customizing);
@@ -35,11 +52,12 @@ const previewShown = computed(() => state.previewOpen || state.customizing);
 // A hidden outline or preview leaves a thin rail to show it again.
 const side = "clamp(150px, 16%, 240px) ";
 const rail = "26px ";
-const columns = computed(
-  () =>
-    `${state.outlineOpen ? side : rail}${state.versionsOpen ? side : ""}` +
-    (citationState.paneOpen ? side : "") +
-    (previewShown.value ? `${state.split}fr 6px ${1 - state.split}fr` : `1fr ${rail}`),
+const columns = computed(() =>
+  studioOpen.value
+    ? "minmax(0, 1fr) clamp(340px, 34%, 460px)"
+    : `${state.outlineOpen ? side : rail}${state.versionsOpen ? side : ""}` +
+      (citationState.paneOpen ? side : "") +
+      (previewShown.value ? `${state.split}fr 6px ${1 - state.split}fr` : `1fr ${rail}`),
 );
 
 const sync = useScrollSync(preview, previewShown);
@@ -90,19 +108,30 @@ watch(() => state.outline, focusCurrentSection);
 </script>
 
 <template>
-  <div class="app">
+  <div class="app" :class="{ designing: studioOpen }">
     <TitleBar />
-    <Ribbon />
-    <main ref="main" class="main" :style="{ gridTemplateColumns: columns }">
-      <OutlinePane v-if="state.outlineOpen" @jump="jump" />
-      <PaneRail v-else label="Outline" side="left" @open="toggleOutline" />
-      <VersionsPane v-if="state.versionsOpen" />
-      <ReferencesPane v-if="citationState.paneOpen" />
+    <Ribbon v-show="!studioOpen" />
+    <main
+      ref="main"
+      class="main"
+      :class="{ designing: studioOpen }"
+      :style="{ gridTemplateColumns: columns }"
+    >
+      <OutlinePane v-if="state.outlineOpen && !studioOpen" @jump="jump" />
+      <PaneRail v-else-if="!studioOpen" label="Outline" side="left" @open="toggleOutline" />
+      <VersionsPane v-if="state.versionsOpen && !studioOpen" />
+      <ReferencesPane v-if="citationState.paneOpen && !studioOpen" />
       <!-- The editor stays mounted (hidden) while the template is customized. -->
       <EditorPane v-show="!state.customizing" />
-      <StudioPane v-if="state.customizing && state.custom?.theme" />
+      <StudioPane
+        v-if="studioOpen"
+        :selection="selection"
+        :adjustment="adjustment"
+        @draft-theme="studioTheme = $event"
+        @clear-selection="selection = null"
+      />
       <CustomizePane v-else-if="state.customizing" />
-      <div v-show="previewShown" class="splitter" @pointerdown="startResize">
+      <div v-show="previewShown && !studioOpen" class="splitter" @pointerdown="startResize">
         <button
           v-if="!state.customizing"
           class="link"
@@ -121,7 +150,16 @@ watch(() => state.outline, focusCurrentSection);
         </button>
         <span v-else />
       </div>
-      <PreviewPane v-show="previewShown" ref="preview" @pick="pick" @jump="jump" />
+      <PreviewPane
+        v-show="previewShown"
+        ref="preview"
+        :inspector-theme="studioOpen ? studioTheme : undefined"
+        :selection="selection"
+        @inspect="selection = $event"
+        @adjust-theme="adjustment = $event"
+        @pick="pick"
+        @jump="jump"
+      />
       <PaneRail v-if="!previewShown" label="Preview" side="right" @open="togglePreview" />
     </main>
     <StatusBar />
@@ -139,6 +177,18 @@ watch(() => state.outline, focusCurrentSection);
   grid-template-rows: auto auto 1fr auto;
   grid-template-columns: minmax(0, 1fr);
   height: 100%;
+}
+.app.designing {
+  grid-template-rows: auto 1fr auto;
+}
+.main.designing > .studio {
+  grid-column: 2;
+  grid-row: 1;
+  border-left: 1px solid var(--border-strong);
+}
+.main.designing > .pane {
+  grid-column: 1;
+  grid-row: 1;
 }
 .main {
   display: grid;

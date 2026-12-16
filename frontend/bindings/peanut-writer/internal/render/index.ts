@@ -4,5 +4,6 @@
 export type {
     Link,
     Mark,
-    Page
+    Page,
+    Region
 } from "./models.js";

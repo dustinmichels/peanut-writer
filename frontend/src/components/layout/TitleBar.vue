@@ -8,7 +8,6 @@ import {
   Folder,
   FolderOpen,
   Globe,
-  Keyboard,
   Redo2,
   RefreshCw,
   Save,
@@ -70,13 +69,6 @@ function pick(f: () => unknown) {
         @click="menu('commands')"
       >
         <Command :size="15" />
-      </button>
-      <button
-        class="icon"
-        title="Keyboard Shortcuts: list every shortcut (⌥⌘/)"
-        @click="menu('shortcuts')"
-      >
-        <Keyboard :size="15" />
       </button>
       <button
         class="icon"

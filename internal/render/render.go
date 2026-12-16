@@ -490,7 +490,10 @@ func inputs(d *doc.Document, tpl templates.Template, bad unreadable) (map[string
 	if err != nil {
 		return nil, nil, fmt.Errorf("template %s: %w", tpl.Name, err)
 	}
-	style, err := json.Marshal(tpl.TypstStyle())
+	style, err := json.Marshal(struct {
+		templates.Style
+		Inspector bool `json:"inspector"`
+	}{tpl.TypstStyle(), tpl.Theme != nil})
 	if err != nil {
 		return nil, nil, err
 	}

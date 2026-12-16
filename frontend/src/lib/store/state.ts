@@ -82,6 +82,7 @@ export const state = reactive({
   template: "classic", // the template the preview used
   custom: null as Template | null, // the document's own template (Design → Customize), if it has one
   customizing: false, // the editor pane shows the document's own template's fonts and colors
+  sampleDoc: false, // Theme Studio's preview shows sample text in place of the document
   items: markRaw([] as Item[]),
   words: 0,
   selectedWords: null as number | null, // words in the selection; null when nothing's selected

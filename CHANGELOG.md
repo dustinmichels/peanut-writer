@@ -2,11 +2,15 @@
 
 ## 2026-12-16
 
+- **Theme Studio is a design workspace**: the writing panes tuck away while you inspect styles on the document itself,
+  drag margin and spacing guides, and undo or redo theme changes; Done restores your writing layout. Sample text
+  shows the theme on lorem ipsum with one of everything.
+
 - **Export as Web Page** writes `Name.html` straight into the `peanOUT` folder, no dialog, and offers Show in Finder or
   Open in Browser.
 - Peanut lifts his cowboy hat over his head instead of pulling it through his body.
 - **Peanut controller** (command palette → "Peanut: Controller"): a small floating handheld, with a nod to the Game Boy,
-  that tells Peanut which trick to do now instead of waiting for him.
+  that tells Peanut which trick to do now instead of waiting for him; a bar on its screen counts down the trick.
 
 - **Pane shortcuts borrowed from Zed**: ⇧⌘B shows or hides the outline, ⌘R the preview, and ⌥⌘Y hides every side
   pane (outline, versions, references, preview) and brings them back.

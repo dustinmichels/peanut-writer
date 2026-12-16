@@ -116,7 +116,7 @@ input[type="range"]:focus-visible {
   padding: 0 8px 0 0;
   border: 1px solid var(--border-strong);
   border-radius: 7px;
-  background: white;
+  background: var(--field);
 }
 .box:focus-within {
   border-color: var(--accent);

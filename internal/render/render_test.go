@@ -332,6 +332,150 @@ func TestPageKeyIgnoresLinesAbove(t *testing.T) {
 	}
 }
 
+func TestStudioRegions(t *testing.T) {
+	ty, err := Find()
+	if err != nil {
+		t.Skip(err)
+	}
+	th := templates.ThemeOf(templates.List()[0])
+	th.PageNumbers = "page"
+	tpl := templates.Custom{Base: templates.List()[0].ID, Theme: &th}.Template()
+	src := "---\ntitle: Title\nsubtitle: Subtitle\nauthor: Author\nheader: Header\n---\n\n[TOC]\n\n# Heading\n\nBody with `code` and [web](https://example.com) and a note[^n].\n\n- Item\n\n> Quoted text\n\n```go\nvar x = 1\n```\n\n![Caption](missing.png)\n\n| A | B |\n|---|---|\n" + strings.Repeat("| 1 | 2 |\n", 65) + "\nTable: Table caption\n\n$$ x = 1 $$\n\n[^n]: Footnote text.\n\n" + strings.Repeat("Long paragraph continues across pages. ", 240)
+	d := doc.Parse(src, t.TempDir())
+	pages, _, err := ty.Preview(context.Background(), d, tpl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]bool{}
+	bodyPages, tablePages := 0, 0
+	for _, p := range pages {
+		bodyHere, tableHere := false, false
+		for _, r := range p.Regions {
+			kinds[r.Kind] = true
+			bodyHere = bodyHere || r.Kind == "text"
+			tableHere = tableHere || r.Kind == "table"
+			if r.W <= 0 || r.H <= 0 || r.X < 0 || r.Y < 0 || r.X+r.W > p.Width+0.1 || r.Y+r.H > p.Height+0.1 {
+				t.Errorf("region outside page: %+v (%g x %g)", r, p.Width, p.Height)
+			}
+			if r.Kind == "heading" && r.Level != 1 {
+				t.Errorf("heading level: %+v", r)
+			}
+		}
+		if bodyHere {
+			bodyPages++
+		}
+		if tableHere {
+			tablePages++
+		}
+		if strings.Contains(p.SVG, regionHref) {
+			t.Error("style metadata remains in SVG")
+		}
+	}
+	for _, kind := range []string{"text", "heading", "title", "subtitle", "byline", "header", "footer", "list", "quote", "link", "code", "table", "caption", "footnote", "figure", "equation", "toc"} {
+		if !kinds[kind] {
+			t.Errorf("missing %s regions; got %v", kind, kinds)
+		}
+	}
+	if bodyPages < 2 {
+		t.Errorf("multipage paragraph has fragments on only %d pages", bodyPages)
+	}
+	if tablePages < 2 {
+		t.Errorf("multipage table has fragments on only %d pages", tablePages)
+	}
+
+	// Removing annotations must not change any ink, layout, or scroll marks.
+	dir, _, err := ty.workspace(d, tpl, unreadable{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	templatePath := filepath.Join(dir, "template.typ")
+	studio, err := os.ReadFile(templatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unannotated := bytes.Replace(studio, []byte(`#import "peanut.typ": region`), []byte(`#let region(kind, body, level: 0, line: 0) = body`), 1)
+	if err := os.WriteFile(templatePath, unannotated, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stylePath := filepath.Join(dir, "style.json")
+	style, err := os.ReadFile(stylePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stylePath, bytes.Replace(style, []byte(`"inspector":true`), []byte(`"inspector":false`), 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ty.compile(context.Background(), dir, "main.typ", "plain-{0p}.svg", "--input", "peanut-preview=1"); err != nil {
+		t.Fatal(err)
+	}
+	paths, err := filepath.Glob(filepath.Join(dir, "plain-*.svg"))
+	if err != nil || len(paths) != len(pages) {
+		t.Fatalf("unannotated pages: %d, want %d: %v", len(paths), len(pages), err)
+	}
+	for i, path := range paths {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plain := readPage(string(b))
+		if !slices.Equal(plain.Marks, pages[i].Marks) {
+			t.Errorf("annotations changed scroll marks on page %d", i+1)
+		}
+		if plain.Key != pages[i].Key {
+			t.Errorf("annotations changed visible SVG on page %d", i+1)
+		}
+	}
+	// The export path does not emit preview-only regions.
+	if err := os.WriteFile(templatePath, studio, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stylePath, style, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ty.compile(context.Background(), dir, "main.typ", "export-{0p}.svg"); err != nil {
+		t.Fatal(err)
+	}
+	exported, err := os.ReadFile(filepath.Join(dir, "export-1.svg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(exported), "peanut") {
+		t.Error("preview metadata leaked into export")
+	}
+}
+
+func TestRegionMetadata(t *testing.T) {
+	wrap := func(href, rect string) string {
+		return `<svg viewBox="0 0 100 100"><g transform="translate(10 20) scale(2 3)"><a href="` + href + `" transform="translate(1 2)">` + rect + `</a></g><path d="M0 0"/></svg>`
+	}
+	rect := `<rect x="2" y="3" width="4" height="5"/>`
+	a := readPage(wrap("peanut-region:heading:2:10", rect))
+	b := readPage(wrap("peanut-region:heading:2:99", rect))
+	want := Region{Kind: "heading", Level: 2, Line: 10, X: 16, Y: 35, W: 8, H: 15}
+	if len(a.Regions) != 1 || a.Regions[0] != want {
+		t.Fatalf("regions %v, want %v", a.Regions, want)
+	}
+	if a.Key != b.Key || strings.Contains(a.SVG, "peanut-region") || b.Regions[0].Line != 99 {
+		t.Error("source-only region changes invalidate SVG cache or leak metadata")
+	}
+	reflected := readPage(`<svg><g transform="matrix(0 -1 -1 0 80 90)"><a href="peanut-region:figure:0:3">` + rect + `</a></g></svg>`)
+	if got := reflected.Regions[0]; got.X != 72 || got.Y != 84 || got.W != 5 || got.H != 4 {
+		t.Errorf("transformed region: %+v", got)
+	}
+	for _, href := range []string{"peanut-region:unknown:0:1", "peanut-region:text:0:-1", "peanut-region:heading:no:1", "peanut-region:text:0"} {
+		p := readPage(wrap(href, rect))
+		if len(p.Regions) != 0 || strings.Contains(p.SVG, "peanut-region") {
+			t.Errorf("invalid metadata not discarded: %q", href)
+		}
+	}
+	web := `<a href="https://example.com"><rect width="12" height="8"/></a>`
+	p := readPage(strings.Replace(wrap("peanut-region:text:0:1", rect), "</svg>", web+"</svg>", 1))
+	if !strings.Contains(p.SVG, web) || len(p.Regions) != 2 || p.Regions[1].Kind != "link" {
+		t.Error("real hyperlink lost its action or link-style hit region")
+	}
+}
+
 // Each entry of a table of contents in the preview links to its heading's
 // source line, down to the depth asked for, and the links are out of the SVG.
 func TestTOCLinks(t *testing.T) {

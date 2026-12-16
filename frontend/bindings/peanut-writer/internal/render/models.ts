@@ -48,4 +48,20 @@ export interface Page {
      */
     "marks": Mark[] | null;
     "links": Link[] | null;
+    "regions": Region[] | null;
+}
+
+/**
+ * Region is an actual rendered fragment of a Theme Studio style, in page
+ * points. A style can have several fragments, across lines and pages.
+ * Line is zero for template content or when no source mark is available.
+ */
+export interface Region {
+    "kind": string;
+    "level": number;
+    "line": number;
+    "x": number;
+    "y": number;
+    "w": number;
+    "h": number;
 }

@@ -56,7 +56,23 @@ The customization is saved beside the document as `Name.template.json` and reach
 ## Designing a theme in Theme Studio
 
 **Design → Theme Studio** lets you set every part of the look, not just a few choices. It starts from the template the
-document uses (with any Customize changes), and the editor becomes the studio, with the preview following each change:
+document uses (with any Customize changes). The editor, outline and toolbar step aside, leaving the document on the left
+and its styles on the right; **Done** brings them back.
+
+Work on the page itself, like a browser's inspector:
+
+- **Click anything** (the title, a heading, a paragraph, a list, a quote, a link, code, a table, a caption, a
+  footnote, the header or the page number) to see the settings that style it. A change applies to every element
+  of that kind, not only the one you clicked.
+- **Drag the dashed margin guides** to move a margin. With a heading, the title block or a paragraph selected, drag
+  the guide above or below it to change its spacing. Escape cancels a drag.
+- **From the keyboard**: Tab to the page, the arrow keys step through its elements, Tab again reaches the guides,
+  and the arrow keys nudge them.
+- **Undo** and **Redo** step through theme changes; a whole drag is one step.
+- **Sample text** swaps the page for placeholder text with one of everything (headings, lists, a quote, a table,
+  code, an equation, a footnote), for styling what your document doesn't have yet; **Your document** swaps back.
+
+The settings, by section:
 
 - **Page**: paper, each margin, one to three columns and the gap between them.
 - **Header & footer**: where the header sits, its size, color, italics and a rule under it; page numbers as `1`,
@@ -71,7 +87,7 @@ document uses (with any Customize changes), and the editor becomes the studio, w
   underline; quotes as a bar, an indent or a box; code background and size; tables ruled, gridded, lined or minimal,
   with header colors and striped rows; caption size, color, label style and placement.
 
-![Theme Studio: sections on the left, each heading level's look, the preview following on the right](/screenshots/theme-studio.png)
+![Theme Studio: the document with its margin guides on the left, each heading level's settings on the right](/screenshots/theme-studio.png)
 
 **Start from…** replaces the theme with any template's look. **Save as Template** adds the theme to your templates;
 a document using one of them can open it in Theme Studio and **Update** it. The theme is saved beside the document as
