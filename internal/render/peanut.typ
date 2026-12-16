@@ -31,7 +31,7 @@
 // preview scrolled together, and to show where a click on a page is in the
 // source. _mark puts it where a block (or a heading's text) starts, without
 // moving anything; lists and quotes have their blocks marked instead.
-#let _mark(line) = if _preview and line > 0 { place(link("peanut:" + str(line), box(width: 0.01pt, height: 0.01pt))) }
+#let _mark(line, dy: 0pt) = if _preview and line > 0 { place(dy: dy, link("peanut:" + str(line), box(width: 0.01pt, height: 0.01pt))) }
 #let _placed(n) = if n.type in ("paragraph", "codeblock", "equation", "figure", "table") { _mark(n.at("line", default: 0)) }
 // _unmarked drops the marks from content shown twice (the outline's copy of
 // headings) or out of source order (footnotes, at the page's foot). The
@@ -189,9 +189,10 @@
   else if t == "heading" {
     if note { strong(all(n.at("inlines", default: ()))) } else {
       // The heading's mark is in its text, where the outline pane looks for
-      // it; boxed, as a bare place would split the number from the text. A
-      // custom template's icon is left out of the outline's copy.
-      let mark = _mark(n.at("line", default: 0))
+      // it; boxed, as a bare place would split the number from the text, and
+      // raised from the baseline to the text's top, where scroll sync puts it.
+      // A custom template's icon is left out of the outline's copy.
+      let mark = _mark(n.at("line", default: 0), dy: -1em)
       let icon = if heading-icon != none { context if not _in_outline.get() { heading-icon } }
       heading(level: n.level, [#if mark != none { box(mark) }#icon#all(n.at("inlines", default: ()))])
     }

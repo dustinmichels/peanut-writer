@@ -49,9 +49,9 @@ export function syncScroll(
   let previewUntil = 0; // preview scroll events before this are echoes
   let editorUntil = 0; // editor scroll events before this are echoes
   // The heading last revealed: where the editor shows it at the top, the
-  // preview shows it at its top too, rather than where the anchors put it,
-  // and the difference fades out over a third of the editor away. An edit or
-  // scrolling the preview drops it.
+  // preview shows it at its top too, moving with the editor pixel for pixel
+  // rather than where the anchors put it, and the difference fades out over
+  // a third of the editor away. An edit or scrolling the preview drops it.
   let pin: { line: number; doc: typeof view.state.doc } | undefined;
 
   // headings are the outline's headings the editor shows: those in the
@@ -112,9 +112,13 @@ export function syncScroll(
     const pe = pin && lineScrollTop(view, pin.line);
     if (pin && pe !== undefined) {
       const e = Math.min(a.end[0], Math.max(0, pe));
-      const fade = 1 - Math.abs(ed.scrollTop - e) / (ed.clientHeight / 3);
+      const off = ed.scrollTop - e;
+      const fade = 1 - Math.abs(off) / (ed.clientHeight / 3);
       const py = fade > 0 ? blocks().y(pin.line) : undefined;
-      if (py !== undefined) p += fade * (py - revealMargin - along(a, e, 0));
+      // 1:1, not through the anchors: revealLine lines up a heading's text,
+      // a few px off its line box, and past a page break the anchors would
+      // magnify that into hiding the heading's first line.
+      if (py !== undefined) p += fade * (py - revealMargin + off - p);
     }
     preview.scrollTop = p;
   }

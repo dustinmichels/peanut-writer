@@ -40,7 +40,8 @@
 - **No more freezes while typing in long documents**: the preview loads only the pages near what it shows, so typing
   in a 144-page document no longer stalls the editor for 1–3 seconds at a time.
 - **The preview stays lined up with the editor between headings**: scroll sync anchors on every paragraph, figure,
-  table and equation, not just headings, so long sections and tall figures no longer pull the panes apart.
+  table and equation, not just headings, so long sections and tall figures no longer pull the panes apart. Jumping to a
+  heading from the outline puts it, whole, at the top of both panes, even right after a page break.
 - **Half a screen fits neatly**: tabs that don't fit go under a More menu, the title bar buttons drop their words, the
   outline folds away, and Peanut keeps his spot on the ledge.
 - The figure dialog can **crop a picture**: drag over it to keep a part, saved as a new `-cropped` file so other
