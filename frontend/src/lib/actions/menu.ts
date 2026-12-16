@@ -9,6 +9,8 @@ import { exportDocx, exportHtml, exportPdf, syncFiles } from "./export";
 import { docsUrl } from "./run";
 import { save, saveAs } from "./saving";
 import {
+  toggleAllPanes,
+  toggleFocusSection,
   toggleMarkdown,
   toggleOutline,
   toggleOutlineFocus,
@@ -53,6 +55,12 @@ export function menu(action: string) {
     case "cheatsheet":
       state.cheatSheet = true;
       return;
+    case "shortcuts":
+      state.dialog = state.dialog?.kind === "shortcuts" ? null : { kind: "shortcuts" };
+      return;
+    case "focusSection":
+      if (state.outline.length) toggleFocusSection();
+      return;
     case "about":
       state.dialog = { kind: "about" };
       return;
@@ -91,6 +99,8 @@ export function menu(action: string) {
       return toggleVersions();
     case "preview":
       return togglePreview();
+    case "allPanes":
+      return toggleAllPanes();
     case "markdown":
       return toggleMarkdown();
   }

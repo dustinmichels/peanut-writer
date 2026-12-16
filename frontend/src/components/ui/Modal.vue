@@ -74,7 +74,9 @@ onUnmounted(() => {
       <header>
         <img src="/peanut.svg" alt="" />
         <h2>{{ title }}</h2>
-        <button type="button" class="x" @click="emit('close')"><X :size="16" /></button>
+        <button type="button" class="x" title="Close (Esc)" @click="emit('close')">
+          <X :size="16" />
+        </button>
       </header>
       <div class="body"><slot /></div>
       <footer><slot name="footer" /></footer>
@@ -89,7 +91,7 @@ onUnmounted(() => {
   z-index: 80;
   display: grid;
   place-items: center;
-  background: rgba(60, 38, 20, 0.28);
+  background: var(--overlay);
   backdrop-filter: blur(2px);
   animation: fade 0.15s ease-out;
 }

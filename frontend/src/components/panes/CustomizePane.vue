@@ -5,6 +5,7 @@ import { DocService } from "@bindings/peanut-writer";
 import type { DocxStyle, Style } from "@bindings/peanut-writer/internal/templates/models";
 import {
   customizeTemplate,
+  openThemeStudio,
   removeCustomTemplate,
   setTemplateBase,
   setTemplateStyle,
@@ -147,7 +148,7 @@ const fileHint = computed(() =>
 <template>
   <section class="customize">
     <header>
-      <button class="close" title="Close" aria-label="Close" @click="customizeTemplate">
+      <button class="close" title="Close Customize" aria-label="Close" @click="customizeTemplate">
         <X :size="18" :stroke-width="2.5" />
       </button>
       <h2>Customize {{ base?.name ?? "template" }}</h2>
@@ -163,7 +164,10 @@ const fileHint = computed(() =>
             :value="state.custom?.base"
             @change="changeBase(($event.target as HTMLSelectElement).value)"
           >
-            <option v-for="t in state.templates" :key="t.id" :value="t.id">{{ t.name }}</option>
+            <!-- A theme's template is changed in Theme Studio. -->
+            <template v-for="t in state.templates" :key="t.id">
+              <option v-if="!t.theme" :value="t.id">{{ t.name }}</option>
+            </template>
           </select>
         </label>
       </fieldset>
@@ -201,7 +205,9 @@ const fileHint = computed(() =>
             @change="set('lineSpacing', Number(($event.target as HTMLSelectElement).value))"
           >
             <option :value="0">Template's ({{ baseStyle?.lineSpacing || 1 }})</option>
-            <option v-for="s in spacings" :key="s.value" :value="s.value">{{ s.label }}</option>
+            <option v-for="s in spacings" :key="s.value" :value="s.value">
+              {{ s.label }}
+            </option>
           </select>
         </label>
         <label class="row">
@@ -224,7 +230,9 @@ const fileHint = computed(() =>
           >
             <option value="">{{ iconLabel }}</option>
             <template v-for="i in icons" :key="i.value">
-              <option v-if="i.value !== baseIcon" :value="i.value">{{ i.label }}</option>
+              <option v-if="i.value !== baseIcon" :value="i.value">
+                {{ i.label }}
+              </option>
             </template>
           </select>
         </label>
@@ -237,7 +245,9 @@ const fileHint = computed(() =>
             <option value="">
               Template's ({{ baseStyle?.numberedHeadings ? "1, 1.1, 1.1.1" : "none" }})
             </option>
-            <option v-for="n in numberings" :key="n.value" :value="n.value">{{ n.label }}</option>
+            <option v-for="n in numberings" :key="n.value" :value="n.value">
+              {{ n.label }}
+            </option>
           </select>
         </label>
         <label class="row">
@@ -249,7 +259,9 @@ const fileHint = computed(() =>
             <option value="">
               Template's ({{ baseStyle?.pageNumbers ? "page number" : "none" }})
             </option>
-            <option v-for="f in footers" :key="f.value" :value="f.value">{{ f.label }}</option>
+            <option v-for="f in footers" :key="f.value" :value="f.value">
+              {{ f.label }}
+            </option>
           </select>
         </label>
       </fieldset>
@@ -272,7 +284,7 @@ const fileHint = computed(() =>
             <button
               type="button"
               class="btn icon"
-              title="Back to the template's"
+              title="Reset: go back to the template's value"
               :disabled="!style[f.key]"
               @click="set(f.key, undefined)"
             >
@@ -284,10 +296,39 @@ const fileHint = computed(() =>
     </div>
 
     <footer>
-      <button type="button" class="btn danger" @click="remove">Remove Customization</button>
+      <button
+        type="button"
+        class="btn danger"
+        title="Remove Customization: go back to the template's look"
+        @click="remove"
+      >
+        Remove Customization
+      </button>
       <span class="spacer" />
-      <button type="button" class="btn" @click="saveAsTemplate">Save as Template</button>
-      <button type="button" class="btn primary" @click="state.customizing = false">Done</button>
+      <button
+        type="button"
+        class="btn"
+        title="Theme Studio: set every part of the look, starting from these changes"
+        @click="(flush(), openThemeStudio())"
+      >
+        More in Theme Studio…
+      </button>
+      <button
+        type="button"
+        class="btn"
+        title="Save as Template: reuse this look in other documents"
+        @click="saveAsTemplate"
+      >
+        Save as Template
+      </button>
+      <button
+        type="button"
+        class="btn primary"
+        title="Done: keep the changes and return to the editor"
+        @click="state.customizing = false"
+      >
+        Done
+      </button>
     </footer>
   </section>
 </template>
@@ -321,7 +362,7 @@ header {
   cursor: pointer;
 }
 .close:hover {
-  background: #fbe3dc;
+  background: var(--danger-soft);
 }
 h2 {
   margin: 0 0 4px;
@@ -363,7 +404,7 @@ input[type="text"] {
   padding: 0 8px;
   border: 1px solid var(--border-strong);
   border-radius: 7px;
-  background: white;
+  background: var(--field);
   color: var(--ink);
 }
 .color {
@@ -377,7 +418,7 @@ input[type="color"] {
   padding: 1px;
   border: 1px solid var(--border-strong);
   border-radius: 6px;
-  background: white;
+  background: var(--field);
 }
 .color .hint,
 .changed {

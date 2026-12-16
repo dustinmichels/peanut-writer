@@ -39,8 +39,15 @@ async function submit() {
       <input v-model="description" placeholder="Optional" />
     </label>
     <template #footer>
-      <button type="button" class="btn" @click="emit('close')">Cancel</button>
-      <button type="submit" class="btn primary" :disabled="!name.trim() || saving">Save</button>
+      <button type="button" class="btn" title="Cancel (Esc)" @click="emit('close')">Cancel</button>
+      <button
+        type="submit"
+        class="btn primary"
+        title="Save the template (⌘↩)"
+        :disabled="!name.trim() || saving"
+      >
+        Save
+      </button>
     </template>
   </Modal>
 </template>

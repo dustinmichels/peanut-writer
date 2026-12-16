@@ -41,7 +41,7 @@ const rows: [string, string][] = [
       </tr>
     </table>
     <template #footer>
-      <button type="submit" class="btn primary">Got it</button>
+      <button type="submit" class="btn primary" title="Close the cheat sheet (⌘↩)">Got it</button>
     </template>
   </Modal>
 </template>

@@ -14,7 +14,7 @@ import { cleanUpSources } from "@/features/citations";
         big
         :icon="ImageOff"
         label="Unused Pictures"
-        title="Find pictures in the images folder that nothing shows, to move them to the Trash"
+        title="Unused Pictures: find pictures in the images folder that nothing shows, to move them to the Trash"
         @click="cleanUpPictures"
       />
     </div>
@@ -26,7 +26,7 @@ import { cleanUpSources } from "@/features/citations";
         big
         :icon="BookX"
         label="Unused Sources"
-        title="Find references the document doesn't cite, to delete them"
+        title="Unused Sources: find references the document doesn't cite, to delete them"
         @click="cleanUpSources"
       />
     </div>

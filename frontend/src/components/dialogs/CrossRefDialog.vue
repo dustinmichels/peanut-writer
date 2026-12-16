@@ -74,6 +74,7 @@ onUnmounted(() => window.removeEventListener("keydown", key));
         :key="k.id"
         type="button"
         :class="{ on: kind === k.id }"
+        :title="`Show ${k.label.toLowerCase()}`"
         @click="((kind = k.id), (picked = 0))"
       >
         {{ k.label }}
@@ -87,6 +88,7 @@ onUnmounted(() => window.removeEventListener("keydown", key));
         class="row"
         :class="{ on: i === picked, current: isCurrent(it) }"
         :aria-current="isCurrent(it) || undefined"
+        :title="`Refer to ${kindName[it.kind]} ${it.number} (↩)`"
         @mousemove="hover($event, i)"
         @click="insert(it)"
       >
@@ -115,12 +117,25 @@ onUnmounted(() => window.removeEventListener("keydown", key));
       <code>@</code> in the text.
     </p>
     <template #footer>
-      <button v-if="at" type="button" class="btn" @click="unlink">
+      <button
+        v-if="at"
+        type="button"
+        class="btn"
+        :title="
+          at.text ? 'Unlink: keep the text, drop the reference' : 'Remove the cross-reference'
+        "
+        @click="unlink"
+      >
         <Unlink :size="14" /> {{ at.text ? "Unlink" : "Remove" }}
       </button>
       <span v-if="at" style="flex: 1" />
-      <button type="button" class="btn" @click="emit('close')">Cancel</button>
-      <button type="submit" class="btn primary" :disabled="!list.length">
+      <button type="button" class="btn" title="Cancel (Esc)" @click="emit('close')">Cancel</button>
+      <button
+        type="submit"
+        class="btn primary"
+        :title="at ? 'Change the cross-reference (⌘↩)' : 'Insert the cross-reference (⌘↩)'"
+        :disabled="!list.length"
+      >
         {{ at ? "Change" : "Insert" }}
       </button>
     </template>
@@ -144,7 +159,7 @@ onUnmounted(() => window.removeEventListener("keydown", key));
   color: var(--quote);
 }
 .seg button.on {
-  background: white;
+  background: var(--surface);
   color: var(--roast);
   font-weight: 600;
   box-shadow: 0 1px 3px rgba(90, 50, 20, 0.15);

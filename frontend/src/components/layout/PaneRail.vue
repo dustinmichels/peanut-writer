@@ -7,7 +7,7 @@ defineEmits<{ open: [] }>();
 </script>
 
 <template>
-  <button :class="['rail', side]" :title="`Show ${label.toLowerCase()}`" @click="$emit('open')">
+  <button :class="['rail', side]" :title="`Show ${label}`" @click="$emit('open')">
     <PanelLeftOpen v-if="side === 'left'" :size="14" />
     <PanelRightOpen v-else :size="14" />
     <span>{{ label }}</span>

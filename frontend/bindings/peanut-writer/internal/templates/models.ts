@@ -120,6 +120,37 @@ export interface DocxStyle {
 }
 
 /**
+ * HeadingStyle is one heading level's look. Sizes and spaces in points.
+ */
+export interface HeadingStyle {
+    "size": number;
+
+    /**
+     * one of Weights
+     */
+    "weight": string;
+    "italic": boolean;
+    "color": string;
+
+    /**
+     * one of Cases
+     */
+    "case": string;
+
+    /**
+     * one of Aligns
+     */
+    "align": string;
+    "spaceAbove": number;
+    "spaceBelow": number;
+
+    /**
+     * one of HeadingRules, in the accent color
+     */
+    "rule": string;
+}
+
+/**
  * Style is the fonts, colors and look a document's custom template changes
  * in the template it's based on; "" and 0 keep the base's. Colors are RRGGBB.
  * 
@@ -201,7 +232,272 @@ export interface Template {
     "style": Style;
 
     /**
+     * the whole look, for a template drawn by Theme Studio's (see Theme); nil for others
+     */
+    "theme": Theme | null;
+
+    /**
      * when a user template's files last changed, in Unix milliseconds; 0 for a built-in one
      */
     "modified": number;
+}
+
+/**
+ * Theme is a whole look, every part of it set: what Theme Studio edits. A
+ * template with one is drawn by studio.typ, which reads it as theme.json, and
+ * its Word styles come from it (see Docx). Colors are RRGGBB; one that may be
+ * "" is none (or, where noted, another's).
+ */
+export interface Theme {
+    /**
+     * Page. Margins and the gap are in inches.
+     * "letter" or "a4"
+     */
+    "paper": string;
+    "marginTop": number;
+    "marginBottom": number;
+    "marginLeft": number;
+    "marginRight": number;
+
+    /**
+     * below the title block: 1–3
+     */
+    "columns": number;
+    "columnGap": number;
+
+    /**
+     * The header (front matter's header) and the page numbers in the footer.
+     * one of Aligns
+     */
+    "headerAlign": string;
+
+    /**
+     * points; the page numbers' too
+     */
+    "headerSize": number;
+
+    /**
+     * the page numbers' too
+     */
+    "headerColor": string;
+    "headerItalic": boolean;
+
+    /**
+     * a hairline under the header
+     */
+    "headerRule": boolean;
+
+    /**
+     * one of PageNumberStyles
+     */
+    "pageNumbers": string;
+
+    /**
+     * one of Aligns
+     */
+    "pageNumberAlign": string;
+
+    /**
+     * Body text.
+     */
+    "bodyFont": string;
+
+    /**
+     * headings and the title
+     */
+    "headingFont": string;
+
+    /**
+     * code
+     */
+    "monoFont": string;
+
+    /**
+     * points
+     */
+    "fontSize": number;
+    "textColor": string;
+
+    /**
+     * rules, quote bars, heading rules
+     */
+    "accentColor": string;
+
+    /**
+     * multiple of single spacing
+     */
+    "lineSpacing": number;
+
+    /**
+     * points between paragraphs
+     */
+    "paragraphSpacing": number;
+
+    /**
+     * em; 0 for none
+     */
+    "firstLineIndent": number;
+    "justify": boolean;
+    "hyphenate": boolean;
+
+    /**
+     * The title block. Sizes in points.
+     */
+    "titleSize": number;
+    "titleColor": string;
+    "titleBold": boolean;
+
+    /**
+     * one of Cases
+     */
+    "titleCase": string;
+
+    /**
+     * one of Aligns
+     */
+    "titleAlign": string;
+
+    /**
+     * a rule under the title block
+     */
+    "titleRule": boolean;
+    "subtitleSize": number;
+    "subtitleColor": string;
+    "subtitleItalic": boolean;
+
+    /**
+     * author, topic and date
+     */
+    "bylineSize": number;
+    "bylineColor": string;
+
+    /**
+     * one of Cases
+     */
+    "bylineCase": string;
+
+    /**
+     * points between the title block and the text
+     */
+    "titleSpaceBelow": number;
+
+    /**
+     * Headings: levels 1–3, deeper ones as the last.
+     */
+    "headings": HeadingStyle[] | null;
+
+    /**
+     * one of HeadingNumbers
+     */
+    "headingNumbers": string;
+
+    /**
+     * one of HeadingIcons
+     */
+    "headingIcon": string;
+
+    /**
+     * each level-1 heading starts a page
+     */
+    "chapterBreak": boolean;
+
+    /**
+     * Lists.
+     * each level's marker, cycling, one of Bullets
+     */
+    "bullets": string[] | null;
+
+    /**
+     * "" for the text's
+     */
+    "bulletColor": string;
+
+    /**
+     * em
+     */
+    "listIndent": number;
+
+    /**
+     * Links.
+     * "" for the text's
+     */
+    "linkColor": string;
+    "linkUnderline": boolean;
+
+    /**
+     * Block quotes.
+     * one of QuoteStyles
+     */
+    "quoteStyle": string;
+
+    /**
+     * the quote's text
+     */
+    "quoteColor": string;
+    "quoteItalic": boolean;
+
+    /**
+     * Code.
+     * behind code; "" for none
+     */
+    "codeFill": string;
+
+    /**
+     * em of the text around it
+     */
+    "codeSize": number;
+
+    /**
+     * points: a code block's corners
+     */
+    "codeRadius": number;
+
+    /**
+     * Tables.
+     * one of TableStyles
+     */
+    "tableStyle": string;
+    "tableRuleColor": string;
+    "tableHeaderFill": string;
+
+    /**
+     * "" for the text's
+     */
+    "tableHeaderColor": string;
+    "tableHeaderBold": boolean;
+
+    /**
+     * every other row; "" for none
+     */
+    "tableStripeFill": string;
+
+    /**
+     * em of the text
+     */
+    "tableSize": number;
+
+    /**
+     * Captions.
+     * points
+     */
+    "captionSize": number;
+    "captionColor": string;
+    "captionItalic": boolean;
+
+    /**
+     * "Figure 1" as one of CaptionLabels
+     */
+    "captionLabel": string;
+
+    /**
+     * one of Aligns
+     */
+    "captionAlign": string;
+    "tableCaptionTop": boolean;
+
+    /**
+     * Footnotes.
+     * points
+     */
+    "footnoteSize": number;
 }

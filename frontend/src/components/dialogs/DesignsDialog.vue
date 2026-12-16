@@ -79,7 +79,7 @@ const pages = computed(() =>
                 <button
                   type="button"
                   class="btn icon"
-                  title="Show in Finder"
+                  title="Show in Finder: open the design's files"
                   aria-label="Show in Finder"
                   @click="editTemplate(t.id)"
                 >
@@ -88,7 +88,7 @@ const pages = computed(() =>
                 <button
                   type="button"
                   class="btn icon danger"
-                  title="Delete"
+                  title="Delete design"
                   aria-label="Delete"
                   @click="remove(t.id)"
                 >
@@ -111,8 +111,15 @@ const pages = computed(() =>
       </div>
     </div>
     <template #footer>
-      <button type="button" class="btn" @click="cancel">Cancel</button>
-      <button type="submit" class="btn primary">Done</button>
+      <button
+        type="button"
+        class="btn"
+        title="Cancel: undo the design changes (Esc)"
+        @click="cancel"
+      >
+        Cancel
+      </button>
+      <button type="submit" class="btn primary" title="Done (⌘↩)">Done</button>
     </template>
   </Modal>
 </template>

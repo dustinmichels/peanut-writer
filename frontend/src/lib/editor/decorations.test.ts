@@ -48,6 +48,10 @@ $$ {#eq:x}
 
 Last words.
 
+\\pagebreakx
+
+\\pagebreak
+
 [^a]: The note.
 [^b]: Another note.
 `;

@@ -17,7 +17,15 @@ Peanut is your writing buddy: a little 3D peanut who keeps you company in the to
 - **Click him** for a word of encouragement: "One word at a time.", "Shell yeah! Keep writing!", "Done is better than
   perfect." The bubble fades after a few seconds, and he never says the same thing twice running.
 
-He never speaks unless you click him, and clicks beside him reach whatever is underneath.
+He never speaks unless you click him (or ask from the controller below), and clicks beside him reach whatever
+is underneath.
+
+## Telling him what to do
+
+Don't want to wait? Pick **Peanut: Controller** in the command palette (⇧⌘P) for a little handheld that floats over
+the window. Choose a trick on its screen with its arrow keys (or ↑ ↓) and press the **⏎** key (or Enter), or just
+click it; besides his tricks he can walk left or right, or say something. If he's busy, he does it right after. Drag
+the case to move it; Esc or × puts it away.
 
 ## Turning him down or off
 

@@ -85,7 +85,7 @@ onMounted(() => nextTick(() => area.value?.focus()));
         spellcheck="false"
       />
     </label>
-    <button type="button" class="btn" @click="file?.click()">
+    <button type="button" class="btn" title="Choose a .bib or .ris file" @click="file?.click()">
       <FileUp :size="16" /> Choose file…
     </button>
     <input ref="file" type="file" accept=".bib,.ris,.txt" hidden @change="choose" />

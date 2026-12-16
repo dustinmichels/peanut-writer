@@ -65,8 +65,17 @@ async function remove(id: string) {
               <FileCode :size="15" /> Edit Files…
             </button>
             <span class="spacer" />
-            <button type="button" class="btn" @click="editing.id = ''">Cancel</button>
-            <button type="submit" class="btn primary" :disabled="!editing.name.trim()">Save</button>
+            <button type="button" class="btn" title="Cancel editing" @click="editing.id = ''">
+              Cancel
+            </button>
+            <button
+              type="submit"
+              class="btn primary"
+              title="Save (⌘↩)"
+              :disabled="!editing.name.trim()"
+            >
+              Save
+            </button>
           </div>
         </template>
         <template v-else>
@@ -87,7 +96,12 @@ async function remove(id: string) {
             >
               <Check :size="15" /> Use
             </button>
-            <button type="button" class="btn icon" title="Edit" @click="edit(t.id)">
+            <button
+              type="button"
+              class="btn icon"
+              title="Edit: rename or describe"
+              @click="edit(t.id)"
+            >
               <Pencil :size="15" />
             </button>
             <button
@@ -98,7 +112,12 @@ async function remove(id: string) {
             >
               <Share :size="15" />
             </button>
-            <button type="button" class="btn icon danger" title="Delete" @click="remove(t.id)">
+            <button
+              type="button"
+              class="btn icon danger"
+              title="Delete template"
+              @click="remove(t.id)"
+            >
               <Trash2 :size="15" />
             </button>
           </div>
@@ -128,7 +147,9 @@ async function remove(id: string) {
         <Import :size="15" /> Import…
       </button>
       <span class="spacer" />
-      <button type="button" class="btn primary" @click="emit('close')">Done</button>
+      <button type="button" class="btn primary" title="Done (Esc)" @click="emit('close')">
+        Done
+      </button>
     </template>
   </Modal>
 </template>

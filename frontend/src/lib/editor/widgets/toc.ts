@@ -48,7 +48,7 @@ export class TocWidget extends WidgetType {
     };
     const grip = document.createElement("div");
     grip.className = "pw-tablebar-grip";
-    grip.title = "Drag to move";
+    grip.title = "Move: drag to put it elsewhere in the document";
     grip.append(gripIcon());
     grip.onpointerdown = (e) => startMove(view, bar, grip, e, current);
     const badge = document.createElement("span");
@@ -59,7 +59,7 @@ export class TocWidget extends WidgetType {
     cap.textContent = "Table of contents";
     const depth = document.createElement("select");
     depth.className = "pw-widget-btn";
-    depth.title = "Heading levels listed";
+    depth.title = "Contents depth: heading levels listed";
     for (let d = 1; d <= 6; d++)
       depth.append(new Option(d === 1 ? "Level 1 only" : `Levels 1–${d}`, String(d)));
     depth.value = String(this.depth);

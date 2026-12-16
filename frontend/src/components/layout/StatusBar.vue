@@ -22,7 +22,12 @@ const pages = computed(() => state.pages.length);
       >{{ state.words.toLocaleString() }} {{ state.words === 1 ? "word" : "words" }}</span
     >
     <span>Template: <b>{{ templateName }}</b></span>
-    <span v-if="state.warnings.length" class="warn" @click="showWarnings = !showWarnings">
+    <span
+      v-if="state.warnings.length"
+      class="warn"
+      title="Notes: show problems found while typesetting"
+      @click="showWarnings = !showWarnings"
+    >
       <AlertTriangle :size="13" /> {{ state.warnings.length }}
       {{ state.warnings.length === 1 ? "note" : "notes" }}
       <div v-if="showWarnings" class="popover" @click.stop>
@@ -43,23 +48,31 @@ const pages = computed(() => state.pages.length);
     <span class="zoom">
       <button
         :class="{ on: state.outlineOpen }"
-        :title="state.outlineOpen ? 'Hide outline' : 'Show outline'"
+        :title="state.outlineOpen ? 'Hide Outline (⇧⌘B)' : 'Show Outline (⇧⌘B)'"
         @click="toggleOutline"
       >
         <TableOfContents :size="12" />
       </button>
       <button
         :class="{ on: state.previewOpen }"
-        :title="state.previewOpen ? 'Hide preview' : 'Show preview'"
+        :title="state.previewOpen ? 'Hide Preview (⌘R)' : 'Show Preview (⌘R)'"
         @click="togglePreview"
       >
         <PanelRight :size="12" />
       </button>
-      <button title="Zoom out (⌘−)" @click="menu('zoomOut')"><Minus :size="12" /></button>
-      <button class="pct" title="Fit to width (⌘0)" @click="menu('zoomReset')">
+      <button title="Zoom Out (⌘-)" @click="menu('zoomOut')">
+        <Minus :size="12" />
+      </button>
+      <button
+        class="pct"
+        title="Fit to Width: reset the preview zoom (⌘0)"
+        @click="menu('zoomReset')"
+      >
         {{ state.zoom ? `${zoomPct}%` : "Fit" }}
       </button>
-      <button title="Zoom in (⌘+)" @click="menu('zoomIn')"><Plus :size="12" /></button>
+      <button title="Zoom In (⌘=)" @click="menu('zoomIn')">
+        <Plus :size="12" />
+      </button>
     </span>
   </footer>
 </template>
@@ -88,7 +101,7 @@ b {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #a46a10;
+  color: var(--warn);
   cursor: pointer;
 }
 .popover {

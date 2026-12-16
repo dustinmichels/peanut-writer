@@ -17,6 +17,8 @@ export interface Handlers {
   editLink(at: LinkAt): void;
   // A footnote mark was clicked: open its note to edit (or write, if none).
   editNote(label: string): void;
+  // ⌥⌘F: write a new footnote at the cursor.
+  newNote(): void;
   // Dropped files arrive through Wails (see EditorPane), not DOM drop events.
   pasteImages(files: File[], pos: number): void;
   imageURL(src: string): Promise<string>;

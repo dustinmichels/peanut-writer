@@ -195,6 +195,7 @@ function fontStyle(name: string | undefined) {
       type="button"
       class="current"
       :aria-label="label"
+      :title="`${label}: choose a font`"
       aria-haspopup="listbox"
       :aria-expanded="open"
       @click="open ? close() : show()"
@@ -255,7 +256,7 @@ function fontStyle(name: string | undefined) {
   padding: 0 8px;
   border: 1px solid var(--border-strong);
   border-radius: 7px;
-  background: white;
+  background: var(--field);
   color: var(--ink);
   font: inherit;
   text-align: left;

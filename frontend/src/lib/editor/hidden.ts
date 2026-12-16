@@ -27,6 +27,7 @@ import {
   QuoteMarkWidget,
   RuleWidget,
 } from "./widgets/marks";
+import { pageBreakRe } from "./widgets/pagebreak";
 import { tocRe } from "./widgets/toc";
 
 // Unless the Markdown is shown, its marks are replaced by nothing (or a
@@ -73,9 +74,35 @@ function prefixEnd(state: EditorState, line: Line): number {
   return p.length ? p[p.length - 1].to : line.from;
 }
 
+// The hidden marks opening styled text, by the node they open.
+const openingMarks: Record<string, string> = {
+  EmphasisMark: "",
+  StrikethroughMark: "",
+  HighlightMark: "",
+  CodeMark: "InlineCode",
+  LinkMark: "Link",
+};
+
+// leadingMarksEnd is where the hidden opening marks (`**`, `[`, …) right after
+// from end: the start of the text they style, drawn at the same spot as from.
+function leadingMarksEnd(state: EditorState, from: number): number {
+  const tree = syntaxTree(state);
+  for (let p = from; ;) {
+    const n = tree.resolveInner(p, 1);
+    const parent = openingMarks[n.name];
+    const open =
+      n.from === p &&
+      n.to > p &&
+      parent !== undefined &&
+      (!parent || (n.parent?.name === parent && n.parent.from === p));
+    if (!open) return p;
+    p = n.to;
+  }
+}
+
 // deadLine tells whether line is shown whole as a widget, where the cursor
-// can't usefully be: a rule or table of contents ("block", deleted whole) or
-// a code fence.
+// can't usefully be: a rule, table of contents or page break ("block",
+// deleted whole) or a code fence.
 function deadLine(state: EditorState, line: Line): "block" | "fence" | null {
   const indent = line.text.length - line.text.trimStart().length;
   for (
@@ -84,10 +111,12 @@ function deadLine(state: EditorState, line: Line): "block" | "fence" | null {
     n = n.parent
   ) {
     if (n.name === "HorizontalRule") return "block";
-    if (n.name === "Paragraph")
-      return n.parent?.name === "Document" && tocRe.test(state.sliceDoc(n.from, n.to).trim())
+    if (n.name === "Paragraph") {
+      const text = state.sliceDoc(n.from, n.to).trim();
+      return n.parent?.name === "Document" && (tocRe.test(text) || pageBreakRe.test(text))
         ? "block"
         : null;
+    }
     if (n.name === "FencedCode") {
       const open = state.doc.lineAt(n.from).number;
       if (open === line.number) return "fence";
@@ -310,7 +339,7 @@ function hiddenAt(
 // settle moves a cursor out of places hidden marks make meaningless: off a
 // rule or code fence line (onward, in the direction it was going), and past
 // a line's hidden prefix, so typing lands in the text.
-function settle(state: EditorState, pos: number, forward: boolean): number {
+function settle(state: EditorState, pos: number, forward: boolean, moved: boolean): number {
   // The properties are edited in their dialog, never in place.
   const fmEnd = state.field(frontMatterEnd);
   if (pos < fmEnd) return fmEnd;
@@ -327,7 +356,11 @@ function settle(state: EditorState, pos: number, forward: boolean): number {
       else pos = next;
       continue;
     }
-    return Math.max(pos, prefixEnd(state, line));
+    const start = prefixEnd(state, line);
+    // A cursor put (not typed) right after a line's opening marks goes before
+    // them, so a quote, heading or bullet typed there isn't styled text.
+    if (moved && pos > start && pos === leadingMarksEnd(state, start)) return start;
+    return Math.max(pos, start);
   }
   return pos;
 }
@@ -336,7 +369,12 @@ export const settleCursor = EditorState.transactionFilter.of((tr) => {
   if (!tr.selection || tr.state.facet(showMarkdown)) return tr;
   const sel = tr.state.selection.main;
   if (!sel.empty) return tr;
-  const pos = settle(tr.state, sel.head, sel.head >= tr.startState.selection.main.head);
+  const pos = settle(
+    tr.state,
+    sel.head,
+    sel.head >= tr.startState.selection.main.head,
+    !tr.docChanged,
+  );
   return pos === sel.head ? tr : [tr, { selection: { anchor: pos }, sequential: true }];
 });
 

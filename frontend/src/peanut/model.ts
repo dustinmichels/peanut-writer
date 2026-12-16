@@ -93,10 +93,8 @@ const BEAT_HZ = 2; // 120 bpm in his headphones
 // The shoulder socket on the x > 0 side, in bodyContainer space: at the top
 // of the lower bulb, a little forward. The other is its mirror image.
 const SHOULDER = new THREE.Vector3(0.76, 1.86, 0.08);
-// Where he holds a hat he's pulled out (its base, from his hand, in the
-// body's space): by the brim, the crown behind his middle, so it stays within
-// the stage.
-const HAT_GRIP = new THREE.Vector3(-0.6, 0, -0.2);
+// Keep the whole brim behind his back until it has cleared his head.
+const HAT_GRIP = new THREE.Vector3(-0.6, 0, -2.05);
 
 // Standing & perched pose transform definitions. Perched, the bottom of the
 // body (local y 0.75, squashed to ~0.71) rests on the ledge.
@@ -735,7 +733,6 @@ export function createPeanutModel(ceiling: number): PeanutModelHandle {
   let pullHat: HatHandle | null = null;
   const hand = new THREE.Vector3();
   const hatAt = new THREE.Vector3();
-  const hatToRest = new THREE.Vector3();
   // Hanging, and when he last grabbed on or let go
   let hanging = false;
   let hangChangedAt = -Infinity;
@@ -1067,15 +1064,20 @@ export function createPeanutModel(ceiling: number): PeanutModelHandle {
       arm.shoulder.scale.setScalar(Math.max(0.001, smoothstep(0, 1, armsOut)));
     }
 
-    // The hat in his hand: held by the brim, drifting from beside his hand
-    // onto his head as he swings it up, and let go there
+    // Lift behind his back, move above his head, then lower into place;
+    // a direct interpolation from hand to head cuts the brim through his body.
     if (pullHat && pullP >= 0.3) {
       if (pullP >= 0.8) letGoOfHat();
       else {
         hatArm.hand(hand);
-        hatToRest.copy(pullHat.rest).sub(hand);
-        hatAt.copy(HAT_GRIP).lerp(hatToRest, pullUp).add(hand);
-        pullHat.carry(hatAt, -0.3 * (1 - pullUp));
+        const lift = smoothstep(0, 0.45, pullUp);
+        const over = smoothstep(0.45, 0.8, pullUp);
+        const lower = smoothstep(0.8, 1, pullUp);
+        hatAt.copy(hand).add(HAT_GRIP);
+        hatAt.x = lerp(hatAt.x, pullHat.rest.x, over);
+        hatAt.z = lerp(hatAt.z, pullHat.rest.z, over);
+        hatAt.y = lerp(lerp(hatAt.y, 3.6, lift), pullHat.rest.y, lower);
+        pullHat.carry(hatAt, -0.3 * (1 - lift));
       }
     }
     hats.cowboy.update(deltaSeconds);

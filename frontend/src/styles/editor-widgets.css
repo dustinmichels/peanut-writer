@@ -42,6 +42,9 @@
 .pw-toc-block {
   padding: 4px 0 10px;
 }
+.pw-pagebreak {
+  font-family: var(--ui);
+}
 .pw-table table {
   width: 100%;
   margin-top: 6px;
@@ -370,7 +373,7 @@
 }
 .pw-ref.broken {
   color: var(--danger);
-  background: #fbe3dc;
+  background: var(--danger-soft);
 }
 .pw-nowrap {
   white-space: nowrap;

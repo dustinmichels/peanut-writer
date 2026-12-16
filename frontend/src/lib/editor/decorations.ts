@@ -49,6 +49,7 @@ import { PropertiesCard } from "./widgets/properties";
 import { RefWidget } from "./widgets/refs";
 import { TableBar } from "./widgets/table";
 import { captionParts } from "./widgets/caption";
+import { pageBreakRe, pageBreaks, PageBreakWidget } from "./widgets/pagebreak";
 import { tocBlocks, TocWidget } from "./widgets/toc";
 
 interface Decos {
@@ -161,6 +162,15 @@ function buildDecorations(state: EditorState, handlers: Handlers): Decos {
       atomic: true,
     });
   }
+  for (const p of pageBreaks(state)) {
+    if (p.from < fm.to) continue;
+    ranges.push({
+      from: p.from,
+      to: p.to,
+      deco: Decoration.replace({ widget: new PageBreakWidget() }),
+      atomic: true,
+    });
+  }
 
   // Cross-references and footnote marks, outside code and math.
   const out = coverage(state);
@@ -259,6 +269,12 @@ function moved(d: Decos, tr: Transaction): Decos | null {
     inNote ||= fa.notes.some((n) => n.from <= toA && n.to >= fromA);
   });
   if (inNote) return null;
+  // Typing the last letter of `\pagebreak` is plain text, but makes one.
+  let pageBreak = false;
+  tr.changes.iterChangedRanges((_fa, _ta, fromB) => {
+    pageBreak ||= pageBreakRe.test(b.doc.lineAt(fromB).text.trim());
+  });
+  if (pageBreak) return null;
   return {
     deco: d.deco.map(tr.changes),
     atomic: d.atomic.map(tr.changes),

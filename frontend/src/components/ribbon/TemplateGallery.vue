@@ -24,7 +24,7 @@ const preview = useTemplatePreviews(() => shown.value);
       <button
         class="card"
         :class="{ active: state.template === t.id }"
-        :title="t.description || t.name"
+        :title="t.description ? `${t.name}: ${t.description}` : t.name"
         @mousedown.prevent
         @click="setTemplate(t.id)"
       >
@@ -39,7 +39,7 @@ const preview = useTemplatePreviews(() => shown.value);
     </template>
     <button
       class="card"
-      title="See every design, with your document in it"
+      title="See All Designs: every design, with your document in it"
       @mousedown.prevent
       @click="state.dialog = { kind: 'designs' }"
     >
@@ -111,7 +111,7 @@ const preview = useTemplatePreviews(() => shown.value);
 }
 .loading {
   height: 100%;
-  background: linear-gradient(90deg, #fff, #f6ece0, #fff);
+  background: linear-gradient(90deg, var(--surface), var(--cream), var(--surface));
   background-size: 200% 100%;
   animation: shimmer 1.2s infinite linear;
 }

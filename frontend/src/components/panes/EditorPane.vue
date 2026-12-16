@@ -53,6 +53,7 @@ onMounted(() => {
       editRef: (at) => (state.dialog = { kind: "crossref", at }),
       editLink: (at) => (state.dialog = { kind: "link", at }),
       editNote: (label) => (state.dialog = { kind: "footnote", label }),
+      newNote: () => (state.dialog = { kind: "footnote" }),
       pasteImages: insertImages,
       imageURL: (src) => DocService.ImageURL(src),
       equationURL,
@@ -89,7 +90,7 @@ onBeforeUnmount(() => {
       v-if="state.showMarkdown"
       type="button"
       class="exit-markdown"
-      title="Hide the Markdown again (⌘/)"
+      title="Hide Markdown (⌘/)"
       @mousedown.prevent
       @click="toggleMarkdown"
     >
@@ -147,7 +148,7 @@ onBeforeUnmount(() => {
   gap: 10px;
   border: 2.5px dashed var(--shell);
   border-radius: 18px;
-  background: rgba(255, 248, 238, 0.82);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
   font-family: var(--rounded);
   font-size: 16px;
   font-weight: 600;

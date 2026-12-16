@@ -319,7 +319,7 @@ function remove() {
               <button
                 type="button"
                 :class="{ on: position === 'left' }"
-                title="Left"
+                title="Position: left"
                 @click="position = 'left'"
               >
                 <AlignLeft :size="15" />
@@ -327,7 +327,7 @@ function remove() {
               <button
                 type="button"
                 :class="{ on: position === '' }"
-                title="Centered"
+                title="Position: centered"
                 @click="position = ''"
               >
                 <AlignCenter :size="15" />
@@ -335,7 +335,7 @@ function remove() {
               <button
                 type="button"
                 :class="{ on: position === 'right' }"
-                title="Right"
+                title="Position: right"
                 @click="position = 'right'"
               >
                 <AlignRight :size="15" />
@@ -411,10 +411,16 @@ function remove() {
       >
         <LocateFixed :size="14" /> Go to
       </button>
-      <button type="button" class="btn" style="margin-left: auto" @click="emit('close')">
+      <button
+        type="button"
+        class="btn"
+        style="margin-left: auto"
+        title="Cancel (Esc)"
+        @click="emit('close')"
+      >
         Cancel
       </button>
-      <button type="submit" class="btn primary">Done</button>
+      <button type="submit" class="btn primary" title="Done (⌘↩)">Done</button>
     </template>
   </Modal>
 </template>
@@ -450,7 +456,7 @@ function remove() {
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: white;
+  background: var(--field);
   text-align: left;
 }
 .mention:hover {

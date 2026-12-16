@@ -47,7 +47,12 @@ watch(
     const old = new Map(prev.map((p) => [p.key, p]));
     pages.value = next.map(
       (p) =>
-        old.get(p.key) ?? { key: p.key, url: pageURL(p.key), width: p.width, height: p.height },
+        old.get(p.key) ?? {
+          key: p.key,
+          url: pageURL(p.key),
+          width: p.width,
+          height: p.height,
+        },
     );
     marks = new Map();
     next.forEach((p, page) => {
@@ -160,9 +165,9 @@ defineExpose({ scroller, blocks });
 <template>
   <section class="pane" aria-label="Preview">
     <header>
-      <span class="folder-tab">Preview</span>
+      <span>Preview</span>
       <!-- Customizing needs the preview, so it can't be hidden then. -->
-      <button v-if="!state.customizing" title="Hide preview" @click="togglePreview">
+      <button v-if="!state.customizing" title="Hide Preview (⌘R)" @click="togglePreview">
         <PanelRightClose :size="14" />
       </button>
     </header>
@@ -188,7 +193,10 @@ defineExpose({ scroller, blocks });
           :ref="observePage"
           :data-page="i"
           class="page"
-          :style="{ width: `${p.width * PX * zoom}px`, height: `${p.height * PX * zoom}px` }"
+          :style="{
+            width: `${p.width * PX * zoom}px`,
+            height: `${p.height * PX * zoom}px`,
+          }"
           @click="clicked($event, i)"
         >
           <img v-if="near.has(i)" :src="p.url" :alt="`Page ${i + 1}`" draggable="false" />
@@ -197,7 +205,7 @@ defineExpose({ scroller, blocks });
             v-for="(l, j) in state.pages[i]?.links ?? []"
             :key="j"
             class="goto"
-            title="Go to this heading"
+            title="Go to Heading: jump to it in the document"
             :style="{
               left: `${l.x * PX * zoom}px`,
               top: `${l.y * PX * zoom}px`,
@@ -233,11 +241,8 @@ header {
   font-family: var(--rounded);
   font-weight: 650;
   color: var(--roast);
-  background: var(--grain), var(--bg);
+  background: var(--grain), var(--canvas);
   border-bottom: 1px solid var(--border-strong);
-}
-header > .folder-tab {
-  --tab-card: var(--canvas);
 }
 header button {
   display: grid;
@@ -287,7 +292,7 @@ header button:hover {
   cursor: pointer;
 }
 .goto:hover {
-  background: rgba(60, 35, 15, 0.06);
+  background: var(--hover);
 }
 .page img {
   display: block;
@@ -303,14 +308,14 @@ header button:hover {
   margin: 10px 16px 0;
   padding: 10px 14px;
   border-radius: 12px;
-  background: #fff6e5;
-  border: 1px solid #f0d49a;
-  color: #7a5212;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-ink);
   box-shadow: var(--shadow);
 }
 .banner.error {
-  background: #fdecea;
-  border-color: #f2b8ac;
+  background: var(--error-bg);
+  border-color: var(--error-border);
   color: var(--danger);
 }
 .banner svg {

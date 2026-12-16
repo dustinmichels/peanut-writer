@@ -9,13 +9,16 @@ const N = 8;
 
 <template>
   <div class="picker" @mouseleave="cols = rows = 0">
-    <div class="head">{{ cols && rows ? `${cols} × ${rows} table` : "Insert Table" }}</div>
+    <div class="head">
+      {{ cols && rows ? `${cols} × ${rows} table` : "Insert Table" }}
+    </div>
     <div class="grid">
       <template v-for="r in N" :key="r">
         <span
           v-for="c in N"
           :key="c"
           :class="{ on: c <= cols && r <= rows }"
+          :title="`${c} × ${r} table`"
           @mouseenter="((cols = c), (rows = r))"
           @click="emit('pick', c, r)"
         />
@@ -43,7 +46,7 @@ const N = 8;
   height: 18px;
   border: 1px solid var(--border-strong);
   border-radius: 3px;
-  background: white;
+  background: var(--field);
 }
 .grid span.on {
   background: var(--cream);

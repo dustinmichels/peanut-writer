@@ -29,25 +29,33 @@ const tables = computed(() => previews.value.length - figures.value);
         big
         :icon="Image"
         label="Picture"
-        title="Insert a picture (or drag one in)"
+        title="Picture: insert one, or drag one in"
         @click="choosePicture"
       />
       <RibbonButton
         big
         :icon="Images"
         label="Picture Grid"
-        title="Insert several pictures side by side, sharing one caption"
+        title="Picture Grid: insert several pictures side by side, sharing one caption"
         @click="choosePictureGrid"
       />
       <div class="pop" @mouseleave="tablePicker = false">
-        <RibbonButton big :icon="Table" label="Table" @click="tablePicker = !tablePicker" />
-        <div v-if="tablePicker" class="popover"><TableGridPicker @pick="pickTable" /></div>
+        <RibbonButton
+          big
+          :icon="Table"
+          label="Table"
+          title="Table: pick its size from a grid"
+          @click="tablePicker = !tablePicker"
+        />
+        <div v-if="tablePicker" class="popover">
+          <TableGridPicker @pick="pickTable" />
+        </div>
       </div>
       <RibbonButton
         big
         :icon="Sigma"
         label="Equation"
-        title="Insert an equation (selected text becomes inline math)"
+        title="Equation: insert one; selected text becomes inline math"
         @click="newEquation"
       />
     </div>
@@ -59,7 +67,7 @@ const tables = computed(() => previews.value.length - figures.value);
         big
         :icon="Link2"
         label="Cross-reference"
-        title="Refer to a figure, table or equation by its number"
+        title="Cross-reference: refer to a figure, table or equation by its number"
         @click="state.dialog = { kind: 'crossref' }"
       />
     </div>

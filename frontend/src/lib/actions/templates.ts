@@ -3,7 +3,7 @@
 
 import { Transaction } from "@codemirror/state";
 import { DocService } from "@bindings/peanut-writer";
-import type { Style, Template } from "@bindings/peanut-writer/internal/templates/models";
+import type { Style, Template, Theme } from "@bindings/peanut-writer/internal/templates/models";
 import { type Meta, readFrontMatter, writeFrontMatter } from "@/lib/markdown";
 import { scheduleRender, state, toast } from "@/lib/store";
 import { loadCustom } from "./documents";
@@ -53,6 +53,22 @@ export async function customizeTemplate() {
   state.customizing = true;
 }
 
+// openThemeStudio gives the document its own theme, made from the template
+// it uses (unless it has one already), uses it, and shows Theme Studio in
+// place of the editor. Again, it goes back to the editor.
+export async function openThemeStudio() {
+  if (state.customizing && state.custom?.theme) {
+    state.customizing = false;
+    return;
+  }
+  await styling; // a Customize change still being saved goes into the theme
+  const t = await run("Theme Studio", () => DocService.ThemeStudio(state.template));
+  if (!t) return;
+  state.custom = t;
+  if (state.template !== t.id) setTemplate(t.id);
+  state.customizing = true;
+}
+
 // Style changes are saved one at a time, in order. One made in a document
 // since replaced by another is dropped: the backend would give it to the
 // document open now.
@@ -72,6 +88,26 @@ function restyle(change: () => Promise<Template>) {
 // setTemplateStyle sets the fonts and colors of the document's own template.
 export function setTemplateStyle(style: Style) {
   restyle(() => DocService.SetTemplateStyle(style));
+}
+
+// setTemplateTheme sets the document's own theme.
+export function setTemplateTheme(theme: Theme) {
+  restyle(() => DocService.SetTemplateTheme(theme));
+}
+
+// updateTemplateTheme gives the user's template id, one made in Theme
+// Studio, the document's own theme, and reports whether it did.
+export async function updateTemplateTheme(id: string) {
+  await styling; // its latest changes
+  const ok = await run("Update template", async () => {
+    await DocService.UpdateTemplateTheme(id);
+    return true;
+  });
+  if (!ok) return false;
+  await refreshTemplates();
+  const name = state.templates.find((t) => t.id === id)?.name ?? id;
+  toast(`Updated the template “${name}”.`, "success");
+  return true;
 }
 
 // setTemplateBase bases the document's own template on another template,
@@ -115,8 +151,12 @@ export async function removeCustomTemplate() {
     label: "Undo",
     run: async () => {
       if (state.path !== path) return;
-      if (!(await run("Undo", () => DocService.CustomizeTemplate(old.base)))) return;
-      const t = await run("Undo", () => DocService.SetTemplateStyle(old.style));
+      const theme = old.theme;
+      const t = theme
+        ? (await run("Undo", () => DocService.ThemeStudio(old.base))) &&
+          (await run("Undo", () => DocService.SetTemplateTheme(theme)))
+        : (await run("Undo", () => DocService.CustomizeTemplate(old.base))) &&
+          (await run("Undo", () => DocService.SetTemplateStyle(old.style)));
       if (!t) return;
       state.custom = t;
       setTemplate(t.id);

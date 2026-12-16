@@ -17,7 +17,16 @@ async function exported(kind: string, f: () => Promise<string>) {
 
 export const exportPdf = () => exported("PDF", () => DocService.ExportPDF(state.content));
 export const exportDocx = () => exported("Word", () => DocService.ExportDOCX(state.content));
-export const exportHtml = () => exported("Web Page", () => DocService.ExportHTML(state.content));
+// exportHtml writes the web page into the peanOUT folder (asking where only
+// for an unsaved document).
+export async function exportHtml() {
+  const path = await run("Export as Web Page", () => DocService.ExportHTML(state.content));
+  if (!path) return;
+  toast(`Exported ${path.split("/").pop()}`, "success", [
+    { label: "Show in Finder", run: () => DocService.Reveal(path) },
+    { label: "Open in Browser", run: () => DocService.OpenInBrowser(path) },
+  ]);
+}
 
 // syncFiles saves the document, then writes its PDF and Word copies into the
 // peanOUT folder beside it.

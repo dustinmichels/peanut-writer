@@ -30,7 +30,7 @@ export class PropertiesCard extends WidgetType {
     hint.className = "pw-props-edit";
     hint.textContent = "Edit header";
     // The whole card opens the dialog; keep the editor's focus and selection.
-    el.title = "Edit title, author and other properties";
+    el.title = "Document properties: edit title, author and more";
     el.onmousedown = (e) => e.preventDefault();
     el.onclick = () => this.handlers.editProperties();
     el.append(text, hint);

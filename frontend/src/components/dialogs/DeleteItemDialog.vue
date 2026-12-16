@@ -55,10 +55,16 @@ function remove() {
     </template>
     <p v-else class="none">Nothing in the text refers to it.</p>
     <template #footer>
-      <button type="button" class="btn" style="margin-left: auto" @click="emit('close')">
+      <button
+        type="button"
+        class="btn"
+        style="margin-left: auto"
+        title="Cancel (Esc)"
+        @click="emit('close')"
+      >
         Cancel
       </button>
-      <button type="submit" class="btn danger">Delete</button>
+      <button type="submit" class="btn danger" title="Delete (⌘↩)">Delete</button>
     </template>
   </Modal>
 </template>
@@ -90,7 +96,7 @@ p {
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: white;
+  background: var(--field);
   text-align: left;
 }
 .mention:hover {

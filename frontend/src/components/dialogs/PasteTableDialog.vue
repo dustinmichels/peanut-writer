@@ -38,8 +38,15 @@ function submit() {
       </span>
     </label>
     <template #footer>
-      <button type="button" class="btn" @click="emit('close')">Cancel</button>
-      <button type="submit" class="btn primary" :disabled="!table">Continue</button>
+      <button type="button" class="btn" title="Cancel (Esc)" @click="emit('close')">Cancel</button>
+      <button
+        type="submit"
+        class="btn primary"
+        title="Continue: edit the pasted table (⌘↩)"
+        :disabled="!table"
+      >
+        Continue
+      </button>
     </template>
   </Modal>
 </template>

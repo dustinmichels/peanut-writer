@@ -73,10 +73,16 @@ function key(e: KeyboardEvent) {
     @focusout="(e) => nav?.contains(e.relatedTarget as Node) || (picked = null)"
   >
     <header>
-      <span class="folder-tab">Outline</span>
-      <button title="Hide outline" @click="toggleOutline"><PanelLeftClose :size="14" /></button>
+      <span>Outline</span>
+      <button title="Hide Outline (⇧⌘B)" @click="toggleOutline">
+        <PanelLeftClose :size="14" />
+      </button>
     </header>
-    <label v-if="state.outline.length" class="focus">
+    <label
+      v-if="state.outline.length"
+      class="focus"
+      title="Focus on Section: dim everything but the section you're in (⇧⌘F)"
+    >
       <input :checked="state.focusSection" type="checkbox" @change="toggleFocusSection" />
       Focus on section
     </label>
@@ -94,7 +100,11 @@ function key(e: KeyboardEvent) {
           i === section?.from,
           i + 1 === section?.to,
         ]"
-        :class="{ sect: inSection(i), first: i === section?.from, last: i + 1 === section?.to }"
+        :class="{
+          sect: inSection(i),
+          first: i === section?.from,
+          last: i + 1 === section?.to,
+        }"
       >
         <button
           :class="{ top: h.level === top, current: h.line === current }"
@@ -158,8 +168,7 @@ header {
   font-family: var(--rounded);
   font-weight: 650;
   color: var(--roast);
-  background: var(--grain), var(--bg);
-  border-bottom: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border);
 }
 header button {
   display: grid;

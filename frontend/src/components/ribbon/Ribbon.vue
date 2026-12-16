@@ -103,6 +103,7 @@ const PeanutBuddy = defineAsyncComponent(() => import("@/peanut/PeanutBuddy.vue"
         class="tab folder-tab"
         :class="{ on: !collapsed && tab === t.id, file: t.id === 'file' }"
         :aria-expanded="tab === t.id && !collapsed"
+        :title="`${t.label} tab: click again to collapse the ribbon; ⌃⇥ moves to the next tab`"
         @click="selectTab(t.id)"
       >
         {{ t.label }}
@@ -110,8 +111,11 @@ const PeanutBuddy = defineAsyncComponent(() => import("@/peanut/PeanutBuddy.vue"
       <div v-if="fit < tabs.length" class="more" @mouseleave="moreOpen = false">
         <button
           class="tab folder-tab"
-          :class="{ on: !collapsed && tabs.findIndex((t) => t.id === tab) >= fit }"
+          :class="{
+            on: !collapsed && tabs.findIndex((t) => t.id === tab) >= fit,
+          }"
           :aria-expanded="moreOpen"
+          title="More tabs: the ones that don't fit here"
           @click="moreOpen = !moreOpen"
         >
           More <ChevronDown :size="13" />
@@ -121,6 +125,7 @@ const PeanutBuddy = defineAsyncComponent(() => import("@/peanut/PeanutBuddy.vue"
             v-for="t in tabs.slice(fit)"
             :key="t.id"
             :class="{ on: tab === t.id && !collapsed }"
+            :title="`${t.label} tab`"
             @click="
               moreOpen = false;
               selectTab(t.id);
@@ -163,8 +168,8 @@ const PeanutBuddy = defineAsyncComponent(() => import("@/peanut/PeanutBuddy.vue"
 }
 /* Closed tabs are folders filed behind, their tabs standing on its edge. */
 .tab {
-  --tab-card: #e2d3bb;
-  --tab-edge: #d3bfa2;
+  --tab-card: var(--tab-back);
+  --tab-edge: var(--tab-back-edge);
   height: 27px;
   padding: 0 14px;
   border: 0;
@@ -177,7 +182,7 @@ const PeanutBuddy = defineAsyncComponent(() => import("@/peanut/PeanutBuddy.vue"
   bottom: 0;
 }
 .tab:hover {
-  --tab-card: #e9dcc7;
+  --tab-card: var(--tab-back-hover);
   color: var(--ink);
 }
 /* The open tab is the front folder: cream, and running on into the panel. */

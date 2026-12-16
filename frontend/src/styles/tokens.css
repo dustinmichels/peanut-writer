@@ -24,6 +24,20 @@
   --canvas: #e6d9c5;
   --danger: #b4412f;
   --focus: #3d7bd9; /* the outline's box around the section focused on */
+  --field: white; /* inputs and cards set on the cream */
+  --danger-soft: #fbe3dc;
+  --code-bg: #f8f1e7;
+  --math-bg: #f1f4ea;
+  --warn: #a46a10;
+  --warn-bg: #fff6e5;
+  --warn-border: #f0d49a;
+  --warn-ink: #7a5212;
+  --error-bg: #fdecea;
+  --error-border: #f2b8ac;
+  --overlay: rgba(60, 38, 20, 0.28);
+  --tab-back: #e2d3bb; /* the ribbon's closed tabs */
+  --tab-back-hover: #e9dcc7;
+  --tab-back-edge: #d3bfa2;
 
   --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   --rounded: ui-rounded, "SF Pro Rounded", "Nunito", "Avenir Next", var(--ui);
@@ -42,4 +56,48 @@
   color-scheme: light;
   -webkit-font-smoothing: antialiased;
   font-synthesis: none;
+}
+
+/* Dark: the same folders, roasted dark. Document pages stay white paper.
+   data-theme is set by applyAppearance (lib/actions/view.ts). */
+:root[data-theme="dark"] {
+  --bg: #1d1814;
+  --surface: #2a221c;
+  --panel: #241d18;
+  --cream: #33291f;
+  --border: #3a2f26;
+  --border-strong: #4b3d31;
+  --ink: #ede2d4;
+  --muted: #a3907c;
+  --marks: #75624f;
+  --quote: #c8b29b;
+  --shell: #b87b61;
+  --accent: #d27a5c;
+  --accent-ink: #e3a06f;
+  --roast: #e6a774;
+  --math: #a2c392;
+  --highlight: #66521f;
+  --hover: rgba(217, 158, 130, 0.12);
+  --active: rgba(217, 158, 130, 0.24);
+  --canvas: #171310;
+  --danger: #e57560;
+  --focus: #6aa1f0;
+  --field: #30271f;
+  --danger-soft: rgba(229, 117, 96, 0.2);
+  --code-bg: #30271f;
+  --math-bg: #262d20;
+  --warn: #e0b050;
+  --warn-bg: #362c17;
+  --warn-border: #6b5420;
+  --warn-ink: #ecc97c;
+  --error-bg: #3b221c;
+  --error-border: #7a3a2e;
+  --overlay: rgba(0, 0, 0, 0.5);
+  --tab-back: #2e251e;
+  --tab-back-hover: #362c24;
+  --tab-back-edge: #4b3d31;
+
+  --shadow: 0 10px 30px -8px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3);
+
+  color-scheme: dark;
 }

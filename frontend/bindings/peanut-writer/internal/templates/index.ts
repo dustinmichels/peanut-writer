@@ -3,6 +3,8 @@
 
 export type {
     DocxStyle,
+    HeadingStyle,
     Style,
-    Template
+    Template,
+    Theme
 } from "./models.js";

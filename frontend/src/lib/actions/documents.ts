@@ -134,6 +134,12 @@ export async function showRecent() {
   if (files) state.dialog = { kind: "recent", files };
 }
 
+// showStart brings back the dialog the app opens with.
+export async function showStart() {
+  const files = await run("Recent documents", () => DocService.RecentFiles());
+  if (files) state.dialog = { kind: "start", files };
+}
+
 // forgetRecent takes a document off the recent list.
 export async function forgetRecent(path: string) {
   await run("Recent documents", () => DocService.ForgetRecent(path));

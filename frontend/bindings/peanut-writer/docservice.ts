@@ -148,8 +148,9 @@ export function ExportDOCX(content: string): $CancellablePromise<string> {
 }
 
 /**
- * ExportHTML asks where to save a web page of the document and writes it;
- * returns the path, or "" if the user canceled.
+ * ExportHTML writes a web page of the document into the peanOUT folder beside
+ * it, replacing an earlier one; an unsaved document, having no folder, asks
+ * where. Returns the path, or "" if the user canceled.
  */
 export function ExportHTML(content: string): $CancellablePromise<string> {
     return $Call.ByID(3706447804, content);
@@ -235,6 +236,13 @@ export function NewDocument(): $CancellablePromise<$models.DocInfo> {
  */
 export function OpenDocument(): $CancellablePromise<$models.DocInfo> {
     return $Call.ByID(4107990858);
+}
+
+/**
+ * OpenInBrowser opens a file in the default web browser.
+ */
+export function OpenInBrowser(p: string): $CancellablePromise<void> {
+    return $Call.ByID(2502151820, p);
 }
 
 /**
@@ -390,6 +398,14 @@ export function SetTemplateStyle(style: templates$0.Style): $CancellablePromise<
 }
 
 /**
+ * SetTemplateTheme sets the theme of the open document's own template and
+ * returns it.
+ */
+export function SetTemplateTheme(theme: templates$0.Theme): $CancellablePromise<templates$0.Template> {
+    return $Call.ByID(2571086520, theme);
+}
+
+/**
  * SetUnsynced records whether closing must first sync the PDF and Word
  * copies (Sync on quit is on and they're behind the document).
  */
@@ -452,10 +468,28 @@ export function TemplatePreview(id: string): $CancellablePromise<string> {
 }
 
 /**
+ * TemplateTheme is the template id's look as a theme, for Theme Studio to
+ * start from.
+ */
+export function TemplateTheme(id: string): $CancellablePromise<templates$0.Theme> {
+    return $Call.ByID(1280899798, id);
+}
+
+/**
  * Templates lists the output templates.
  */
 export function Templates(): $CancellablePromise<templates$0.Template[] | null> {
     return $Call.ByID(1919557398);
+}
+
+/**
+ * ThemeStudio gives the open document its own theme, as CustomizeTemplate
+ * gives it its own template: a theme it has already is kept; otherwise it's
+ * made from the template it has (with any changes made in Customize) or the
+ * template base. Returns its template.
+ */
+export function ThemeStudio(base: string): $CancellablePromise<templates$0.Template> {
+    return $Call.ByID(705075778, base);
 }
 
 /**
@@ -475,6 +509,14 @@ export function TrashImages(names: string[] | null): $CancellablePromise<void> {
  */
 export function UnusedImages(content: string): $CancellablePromise<string[] | null> {
     return $Call.ByID(3734199711, content);
+}
+
+/**
+ * UpdateTemplateTheme gives the user's template id, one made in Theme
+ * Studio, the open document's own theme.
+ */
+export function UpdateTemplateTheme(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2842219393, id);
 }
 
 /**

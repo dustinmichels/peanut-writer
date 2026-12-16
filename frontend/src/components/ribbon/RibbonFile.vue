@@ -40,7 +40,7 @@ import { canSave, canSync, state } from "@/lib/store";
         big
         :icon="History"
         label="Recent"
-        title="Open a recent document (⇧⌘O)"
+        title="Recent: open a recent document (⇧⌘O)"
         @click="showRecent"
       />
       <RibbonButton
@@ -85,8 +85,8 @@ import { canSave, canSync, state } from "@/lib/store";
         label="Sync Files"
         :title="
           canSync
-            ? 'Save, then write PDF and Word copies to the peanOUT folder (⇧⌘Y)'
-            : 'The PDF and Word copies are up to date'
+            ? 'Sync Files: save, then write PDF and Word copies to the peanOUT folder (⇧⌘Y)'
+            : 'Sync Files: the PDF and Word copies are up to date (⇧⌘Y)'
         "
         :disabled="!canSync"
         @click="syncFiles"
@@ -96,9 +96,27 @@ import { canSave, canSync, state } from "@/lib/store";
   </div>
   <div class="group">
     <div class="row">
-      <RibbonButton big :icon="Sparkles" label="Welcome" @click="openWelcome" />
-      <RibbonButton big :icon="BookOpen" label="Cheat Sheet" @click="menu('cheatsheet')" />
-      <RibbonButton big :icon="Info" label="About" @click="menu('about')" />
+      <RibbonButton
+        big
+        :icon="Sparkles"
+        label="Welcome"
+        title="Welcome: open the getting-started guide"
+        @click="openWelcome"
+      />
+      <RibbonButton
+        big
+        :icon="BookOpen"
+        label="Cheat Sheet"
+        title="Cheat Sheet: the Markdown syntax and keyboard shortcuts"
+        @click="menu('cheatsheet')"
+      />
+      <RibbonButton
+        big
+        :icon="Info"
+        label="About"
+        title="About: version and credits"
+        @click="menu('about')"
+      />
     </div>
     <label>Help</label>
   </div>

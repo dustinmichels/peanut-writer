@@ -53,16 +53,23 @@ const indented = computed(() => {
   return p === "indented" || (p !== "spaced" && templateIndents.value);
 });
 function setIndented(on: boolean) {
-  setMeta({ paragraphs: on === templateIndents.value ? "" : on ? "indented" : "spaced" });
+  setMeta({
+    paragraphs: on === templateIndents.value ? "" : on ? "indented" : "spaced",
+  });
 }
 
-const styles: { id: BlockStyle; label: string; cls: string }[] = [
-  { id: "p", label: "Normal", cls: "s-normal" },
-  { id: "h1", label: "Heading 1", cls: "s-h1" },
-  { id: "h2", label: "Heading 2", cls: "s-h2" },
-  { id: "h3", label: "Heading 3", cls: "s-h3" },
-  { id: "h4", label: "Heading 4", cls: "s-h4" },
-  { id: "quote", label: "Quote", cls: "s-quote" },
+const styles: { id: BlockStyle; label: string; cls: string; tip: string }[] = [
+  { id: "p", label: "Normal", cls: "s-normal", tip: "Normal text (⌥⌘0)" },
+  { id: "h1", label: "Heading 1", cls: "s-h1", tip: "Heading 1 (⌥⌘1)" },
+  { id: "h2", label: "Heading 2", cls: "s-h2", tip: "Heading 2 (⌥⌘2)" },
+  { id: "h3", label: "Heading 3", cls: "s-h3", tip: "Heading 3 (⌥⌘3)" },
+  { id: "h4", label: "Heading 4", cls: "s-h4", tip: "Heading 4 (⌥⌘4)" },
+  {
+    id: "quote",
+    label: "Quote",
+    cls: "s-quote",
+    tip: "Quote: set the paragraph off as a quotation (⇧⌘9)",
+  },
 ];
 </script>
 
@@ -102,10 +109,10 @@ const styles: { id: BlockStyle; label: string; cls: string }[] = [
         />
       </div>
       <div class="row">
-        <RibbonButton :icon="Link" title="Link" @click="editLink" />
+        <RibbonButton :icon="Link" title="Link: add or edit a link (⌘K)" @click="editLink" />
         <RibbonButton
           :icon="RemoveFormatting"
-          title="Clear formatting"
+          title="Clear Formatting: remove bold, italic and other marks (⌘\)"
           @click="withView(clearFormatting)"
         />
       </div>
@@ -117,12 +124,12 @@ const styles: { id: BlockStyle; label: string; cls: string }[] = [
       <div class="row">
         <RibbonButton
           :icon="List"
-          title="Bullets"
+          title="Bullets: start or end a bulleted list (⇧⌘8)"
           @click="withView((v) => toggleList(v, 'bullet'))"
         />
         <RibbonButton
           :icon="ListOrdered"
-          title="Numbering"
+          title="Numbering: start or end a numbered list (⇧⌘7)"
           @click="withView((v) => toggleList(v, 'ordered'))"
         />
         <RibbonButton
@@ -139,21 +146,25 @@ const styles: { id: BlockStyle; label: string; cls: string }[] = [
       <div class="row">
         <RibbonButton
           :icon="TextQuote"
-          title="Quote"
+          title="Quote: set the paragraph off as a quotation (⇧⌘9)"
           :active="state.block === 'quote'"
           @click="block(state.block === 'quote' ? 'p' : 'quote')"
         />
         <RibbonButton
           :icon="CodeXml"
-          title="Code block"
+          title="Code Block: start or end a block of code"
           :active="state.block === 'code'"
           @click="withView(toggleCodeBlock)"
         />
-        <RibbonButton :icon="Minus" title="Divider" @click="withView(insertDivider)" />
+        <RibbonButton
+          :icon="Minus"
+          title="Divider: insert a horizontal line"
+          @click="withView(insertDivider)"
+        />
         <RibbonButton
           :icon="Pilcrow"
           label="Indent"
-          title="Indent paragraphs: start each with an indented first line rather than a gap"
+          title="Indent Paragraphs: start each with an indented first line rather than a gap"
           :active="indented"
           @click="setIndented(!indented)"
         />
@@ -168,6 +179,7 @@ const styles: { id: BlockStyle; label: string; cls: string }[] = [
         :key="s.id"
         class="style"
         :class="[s.cls, { on: state.block === s.id }]"
+        :title="s.tip"
         @mousedown.prevent
         @click="block(s.id)"
       >
@@ -189,14 +201,14 @@ const styles: { id: BlockStyle; label: string; cls: string }[] = [
         big
         :icon="Settings2"
         label="Properties"
-        title="Title, author, date and other document properties"
+        title="Properties: title, author, date and other document details"
         @click="state.dialog = { kind: 'properties' }"
       />
       <RibbonButton
         big
         :icon="SlidersHorizontal"
         label="Settings"
-        title="Settings, global and for this document: auto format, title case (⌘,)"
+        title="Settings: global and for this document, e.g. auto format, title case (⌘,)"
         @click="state.dialog = { kind: 'settings' }"
       />
     </div>
@@ -225,7 +237,7 @@ const styles: { id: BlockStyle; label: string; cls: string }[] = [
   padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: white;
+  background: var(--field);
   text-align: left;
   overflow: hidden;
 }

@@ -93,10 +93,37 @@ func TestEveryTemplateRendersEverything(t *testing.T) {
 	}
 	d := doc.Parse(everything, dir)
 	ctx := context.Background()
-	for _, tpl := range templates.List() {
+	var all []templates.Template
+	for i, tpl := range templates.List() {
 		if !tpl.Builtin {
 			continue
 		}
+		// And Theme Studio's template, drawing each built-in's look as a
+		// theme with its choices varied, so every choice is drawn.
+		th := templates.ThemeOf(tpl)
+		pick := func(opts []string) string { return opts[i%len(opts)] }
+		th.Columns, th.ChapterBreak, th.HeaderRule, th.LinkUnderline = 1+i%3, i%2 == 0, i%2 == 1, i%2 == 0
+		th.HeaderAlign, th.PageNumberAlign, th.TitleAlign = pick(templates.Aligns), pick(templates.Aligns), pick(templates.Aligns)
+		th.TitleCase, th.BylineCase, th.PageNumbers = pick(templates.Cases), pick(templates.Cases), pick(templates.PageNumberStyles)
+		th.QuoteStyle, th.TableStyle, th.CaptionLabel = pick(templates.QuoteStyles), pick(templates.TableStyles), pick(templates.CaptionLabels)
+		th.HeadingNumbers, th.HeadingIcon = pick(templates.HeadingNumbers), pick(templates.HeadingIcons)
+		th.TableHeaderBold, th.TableCaptionTop, th.Justify, th.TitleRule = i%2 == 0, i%2 == 1, i%2 == 1, i%2 == 0
+		if i%2 == 0 {
+			th.CodeFill, th.TableStripeFill, th.BulletColor, th.LinkColor, th.TableHeaderColor = "", "EEEEEE", "AA3300", "", "FFFFFF"
+		}
+		for l := range th.Headings {
+			h := &th.Headings[l]
+			h.Weight, h.Case, h.Rule, h.Align, h.Italic = pick(templates.Weights), pick(templates.Cases), pick(templates.HeadingRules), pick(templates.Aligns), (i+l)%2 == 0
+		}
+		c := templates.Custom{Base: tpl.ID, Theme: &th}
+		if err := c.Check(); err != nil {
+			t.Fatalf("%s as a theme: %v", tpl.ID, err)
+		}
+		themed := c.Template()
+		themed.ID = tpl.ID + " as a theme"
+		all = append(all, tpl, themed)
+	}
+	for _, tpl := range all {
 		pages, _, err := ty.Preview(ctx, d, tpl)
 		if err != nil {
 			t.Fatalf("%s preview: %v", tpl.ID, err)

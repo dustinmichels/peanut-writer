@@ -74,11 +74,6 @@ export function openCitations(intent: Intent | null = null) {
   state.dialog = { kind: "citation" };
 }
 
-export function toggleReferencesPane() {
-  refs.paneOpen = !refs.paneOpen;
-  localStorage.setItem("referencesPane", refs.paneOpen ? "1" : "0");
-}
-
 // syncZotero sets which Zotero collection the document's sources sync with:
 // one's path ("My Library / Thesis"), "all" for the whole library, or "" to
 // stop. It's the front matter's `zotero`, an edit undo can take back.

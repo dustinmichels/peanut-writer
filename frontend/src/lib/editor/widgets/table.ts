@@ -47,6 +47,7 @@ export class TableBar extends WidgetType {
     const edit = document.createElement("button");
     edit.className = "pw-widget-btn";
     edit.textContent = "Edit table";
+    edit.title = "Edit table: change cells, caption and label";
     edit.onmousedown = (e) => e.preventDefault();
     const current = () => {
       const pos = view.posAtDOM(root);
@@ -61,10 +62,16 @@ export class TableBar extends WidgetType {
     edit.onclick = open;
     const grip = document.createElement("div");
     grip.className = "pw-tablebar-grip";
-    grip.title = "Drag to move";
+    grip.title = "Move: drag to put it elsewhere in the document";
     grip.append(gripIcon());
     grip.onpointerdown = (e) => startMove(view, root, grip, e, current);
-    bar.append(grip, badge, cap, edit, deleteButton("Delete table", current, this.handlers));
+    bar.append(
+      grip,
+      badge,
+      cap,
+      edit,
+      deleteButton("Delete table: remove it from the document", current, this.handlers),
+    );
 
     root.className = "pw-table";
     const grid = document.createElement("table");

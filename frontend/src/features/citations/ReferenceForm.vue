@@ -117,7 +117,13 @@ onMounted(() => nextTick(() => (props.old ? first.value : lookupEl.value)?.focus
         @keydown.enter.prevent="lookup"
       />
     </label>
-    <button type="button" class="btn" :disabled="!id.trim() || looking" @click="lookup">
+    <button
+      type="button"
+      class="btn"
+      title="Look up: fill in the details from the DOI or ISBN"
+      :disabled="!id.trim() || looking"
+      @click="lookup"
+    >
       <Search :size="16" /> {{ looking ? "Looking up…" : "Look up" }}
     </button>
   </div>
@@ -193,7 +199,13 @@ onMounted(() => nextTick(() => (props.old ? first.value : lookupEl.value)?.focus
     <p class="hint">
       Kept in the document's references file (<code>Name.bib</code>), with any other fields it has.
     </p>
-    <button v-if="old" type="button" class="btn danger" @click="remove">
+    <button
+      v-if="old"
+      type="button"
+      class="btn danger"
+      :title="sure ? 'Click again to delete' : 'Delete reference'"
+      @click="remove"
+    >
       {{ sure ? "Delete it: citations of it go missing" : "Delete reference" }}
     </button>
   </div>

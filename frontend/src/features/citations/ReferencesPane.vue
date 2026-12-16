@@ -5,7 +5,8 @@ import type { Reference } from "@bindings/peanut-writer/internal/refs/models";
 import { goTo } from "@/lib/editor";
 import { citations } from "@/lib/markdown";
 import { editor, state } from "@/lib/store";
-import { openCitations, toggleReferencesPane } from "./actions";
+import { toggleReferencesPane } from "@/lib/actions";
+import { openCitations } from "./actions";
 import { refs, syncsZotero } from "./store";
 import { plain, whoWhen } from "./text";
 
@@ -72,7 +73,7 @@ function cited(key: string) {
 <template>
   <aside class="references" aria-label="References">
     <header>
-      <span class="folder-tab">References</span>
+      <span>References</span>
       <button title="Hide references" @click="toggleReferencesPane">
         <PanelLeftClose :size="14" />
       </button>
@@ -112,7 +113,7 @@ function cited(key: string) {
           <button
             class="row"
             :disabled="!counts.get(r.key)"
-            :title="counts.get(r.key) ? 'Go to its next citation' : undefined"
+            :title="counts.get(r.key) ? 'Go to its next citation' : ''"
             @click="next(r.key)"
           >
             <span class="who">{{ label }}</span>
@@ -148,8 +149,7 @@ header {
   font-family: var(--rounded);
   font-weight: 650;
   color: var(--roast);
-  background: var(--grain), var(--bg);
-  border-bottom: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border);
 }
 button {
   display: grid;
@@ -198,7 +198,7 @@ input {
   padding: 0 8px;
   border: 1px solid var(--border-strong);
   border-radius: 7px;
-  background: white;
+  background: var(--field);
   color: var(--ink);
 }
 .list {

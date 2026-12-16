@@ -51,12 +51,24 @@ function submit() {
       <input v-model="text" placeholder="Leave empty to show the address" />
     </label>
     <template #footer>
-      <button v-if="at.isLink" type="button" class="btn" @click="write(at.text)">
+      <button
+        v-if="at.isLink"
+        type="button"
+        class="btn"
+        title="Remove Link: keep the text"
+        @click="write(at.text)"
+      >
         <Unlink :size="14" /> Remove Link
       </button>
       <span v-if="at.isLink" style="flex: 1" />
-      <button type="button" class="btn" @click="emit('close')">Cancel</button>
-      <button type="submit" class="btn primary">{{ at.isLink ? "Change" : "Insert" }}</button>
+      <button type="button" class="btn" title="Cancel (Esc)" @click="emit('close')">Cancel</button>
+      <button
+        type="submit"
+        class="btn primary"
+        :title="at.isLink ? 'Change the link (⌘↩)' : 'Insert the link (⌘↩)'"
+      >
+        {{ at.isLink ? "Change" : "Insert" }}
+      </button>
     </template>
   </Modal>
 </template>

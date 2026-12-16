@@ -8,7 +8,8 @@
 import { onMounted, onUnmounted } from "vue";
 import { FileUp, Library, Quote, RefreshCw, Settings2, Wrench, Zap } from "lucide-vue-next";
 import RibbonButton from "@/components/ribbon/RibbonButton.vue";
-import { openCitations, syncZotero, toggleReferencesPane, updateSources } from "./actions";
+import { toggleReferencesPane } from "@/lib/actions";
+import { openCitations, syncZotero, updateSources } from "./actions";
 import { checkZotero, refs, syncsZotero, zoteroReady, zoteroSync } from "./store";
 import { state } from "@/lib/store";
 
@@ -26,14 +27,14 @@ onUnmounted(() => window.removeEventListener("focus", checkZotero));
         big
         :icon="Quote"
         label="Citation"
-        title="Cite a source, or add one to the document's references"
+        title="Citation: cite a source, or add one to the document's references"
         @click="openCitations()"
       />
       <RibbonButton
         big
         :icon="Library"
         label="All Sources"
-        title="Every reference beside the editor, with how often it's cited"
+        title="All Sources: every reference beside the editor, with how often it's cited"
         :active="refs.paneOpen"
         @click="toggleReferencesPane"
       />
@@ -43,8 +44,8 @@ onUnmounted(() => window.removeEventListener("focus", checkZotero));
         label="Import"
         :title="
           syncsZotero
-            ? 'This document syncs with Zotero: turn off Sync Zotero to import references'
-            : 'Add references from BibTeX or RIS (another document, a reference manager)'
+            ? 'Import: turn off Sync Zotero first; this document syncs with Zotero'
+            : 'Import: add references from BibTeX or RIS (another document, a reference manager)'
         "
         :disabled="syncsZotero"
         @click="openCitations({ import: true })"
@@ -53,7 +54,7 @@ onUnmounted(() => window.removeEventListener("focus", checkZotero));
         big
         :icon="Settings2"
         label="Style"
-        title="Citation style (APA, Chicago, IEEE…) and where the reference list goes"
+        title="Style: citation style (APA, Chicago, IEEE…) and where the reference list goes"
         @click="state.dialog = { kind: 'referenceSettings' }"
       />
     </div>
@@ -67,10 +68,10 @@ onUnmounted(() => window.removeEventListener("focus", checkZotero));
         label="Sync Zotero"
         :title="
           syncsZotero
-            ? `Syncs with Zotero (${zoteroSync}). Click to stop: the document keeps its references`
+            ? `Sync Zotero: syncing with ${zoteroSync}. Click to stop; the document keeps its references`
             : !zoteroReady
-              ? 'Needs Zotero, open, with its free Better BibTeX add-on: see Set Up'
-              : 'Add sources from a Zotero collection, and keep them up to date'
+              ? 'Sync Zotero: needs Zotero open, with its free Better BibTeX add-on (see Set Up)'
+              : 'Sync Zotero: add sources from a Zotero collection, and keep them up to date'
         "
         :active="syncsZotero"
         :disabled="!zoteroReady && !syncsZotero"
@@ -80,7 +81,7 @@ onUnmounted(() => window.removeEventListener("focus", checkZotero));
         big
         :icon="RefreshCw"
         label="Update"
-        title="Fetch the cited sources from Zotero again, with any changes made there"
+        title="Update: fetch the cited sources from Zotero again, with any changes made there"
         :disabled="!zoteroReady || !syncsZotero"
         @click="updateSources"
       />
@@ -89,7 +90,7 @@ onUnmounted(() => window.removeEventListener("focus", checkZotero));
         big
         :icon="Wrench"
         label="Set Up"
-        title="How to set up Zotero and Better BibTeX to cite from your library"
+        title="Set Up: how to set up Zotero and Better BibTeX to cite from your library"
         @click="openCitations({ setup: true })"
       />
     </div>

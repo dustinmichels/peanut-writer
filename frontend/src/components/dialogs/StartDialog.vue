@@ -28,17 +28,33 @@ function then(action: () => unknown) {
 <template>
   <Modal title="Welcome to Peanut Writer" @close="emit('close')" @submit="then(newDoc)">
     <div class="actions">
-      <button ref="create" type="button" class="action" @click="then(newDoc)">
+      <button
+        ref="create"
+        type="button"
+        class="action"
+        title="Create New: name a document and choose where it goes (⌘↩)"
+        @click="then(newDoc)"
+      >
         <FilePlus :size="22" />
         <b>Create New</b>
         <small>Name it and choose where it goes</small>
       </button>
-      <button type="button" class="action" @click="then(openDoc)">
+      <button
+        type="button"
+        class="action"
+        title="Open a document or Markdown file"
+        @click="then(openDoc)"
+      >
         <FolderOpen :size="22" />
         <b>Open…</b>
         <small>A document or a Markdown file</small>
       </button>
-      <button type="button" class="action" @click="then(openWelcome)">
+      <button
+        type="button"
+        class="action"
+        title="Open Sample: the welcome guide"
+        @click="then(openWelcome)"
+      >
         <Sparkles :size="22" />
         <b>Open Sample</b>
         <small>The welcome guide, to poke at</small>
@@ -57,7 +73,14 @@ function then(action: () => unknown) {
           <Github :size="14" />GitHub
         </a>
       </nav>
-      <button type="button" class="btn" @click="emit('close')">Blank Document</button>
+      <button
+        type="button"
+        class="btn"
+        title="Blank Document: start writing right away (Esc)"
+        @click="emit('close')"
+      >
+        Blank Document
+      </button>
     </template>
   </Modal>
 </template>

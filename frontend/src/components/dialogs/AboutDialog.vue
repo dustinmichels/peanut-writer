@@ -26,7 +26,7 @@ const links = [
       </ul>
     </div>
     <template #footer>
-      <button type="submit" class="btn primary">Close</button>
+      <button type="submit" class="btn primary" title="Close (⌘↩)">Close</button>
     </template>
   </Modal>
 </template>

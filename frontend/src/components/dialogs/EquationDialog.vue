@@ -168,12 +168,18 @@ function remove() {
     </label>
 
     <template #footer>
-      <button v-if="eq" type="button" class="btn danger" @click="remove">
+      <button v-if="eq" type="button" class="btn danger" title="Delete equation" @click="remove">
         <Trash2 :size="14" /> Delete equation
       </button>
       <span style="flex: 1" />
-      <button type="button" class="btn" @click="emit('close')">Cancel</button>
-      <button type="submit" class="btn primary">{{ eq ? "Done" : "Insert" }}</button>
+      <button type="button" class="btn" title="Cancel (Esc)" @click="emit('close')">Cancel</button>
+      <button
+        type="submit"
+        class="btn primary"
+        :title="eq ? 'Done (⌘↩)' : 'Insert the equation (⌘↩)'"
+      >
+        {{ eq ? "Done" : "Insert" }}
+      </button>
     </template>
   </Modal>
 </template>

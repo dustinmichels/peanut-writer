@@ -63,15 +63,6 @@
   transform: perspective(70px) rotateX(18deg);
   transform-origin: bottom;
 }
-/* A pane's name, on a tab of the pane's own card (its header is the darker
-   card behind). */
-header > .folder-tab {
-  align-self: flex-end;
-  height: 23px;
-  margin-left: 6px;
-  line-height: 23px;
-  --tab-card: var(--panel);
-}
 
 .field {
   display: flex;
@@ -88,7 +79,7 @@ header > .folder-tab {
   border: 1px solid var(--border-strong);
   border-radius: 8px;
   padding: 7px 10px;
-  background: white;
+  background: var(--field);
   outline: none;
   transition:
     border-color 0.12s,

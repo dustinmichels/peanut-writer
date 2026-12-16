@@ -57,6 +57,7 @@ type Template struct {
 	Docx        DocxStyle `json:"docx"`
 	Base        string    `json:"base"`     // a custom template's base template; "" for others
 	Style       Style     `json:"style"`    // a custom template's changes to its base; a saved one's (see Save) to the template it was made from
+	Theme       *Theme    `json:"theme"`    // the whole look, for a template drawn by Theme Studio's (see Theme); nil for others
 	Modified    int64     `json:"modified"` // when a user template's files last changed, in Unix milliseconds; 0 for a built-in one
 
 	dir       string // the user template's folder; "" for a built-in one
@@ -64,8 +65,14 @@ type Template struct {
 }
 
 // TypstStyle is the style.json Typst gets: a custom template's changes over
-// its base's own.
-func (t Template) TypstStyle() Style { return t.Style.over(t.baseStyle) }
+// its base's own. A theme's template draws all but its heading icon itself
+// (the renderer draws that, keeping it out of the outline).
+func (t Template) TypstStyle() Style {
+	if t.Theme != nil {
+		return Style{HeadingIcon: t.Theme.HeadingIcon}
+	}
+	return t.Style.over(t.baseStyle)
+}
 
 // Style is the fonts, colors and look a document's custom template changes
 // in the template it's based on; "" and 0 keep the base's. Colors are RRGGBB.
@@ -135,17 +142,48 @@ func (s Style) over(b Style) Style {
 }
 
 // Custom is a document's own template: the template it's based on, with
-// some fonts, colors and look changed. It's kept beside the document (see
+// some fonts, colors and look changed, or a whole Theme made in Theme Studio
+// (Base is then what it started from). It's kept beside the document (see
 // ReadCustom) and named in its front matter by CustomID.
 type Custom struct {
 	Base  string `json:"base"`
 	Style Style  `json:"style"`
+	Theme *Theme `json:"theme,omitempty"`
+}
+
+// NewCustom is a custom template based on the template base, with nothing
+// changed: a theme's template's starts with its theme.
+func NewCustom(base string) Custom {
+	t := Get(base)
+	c := Custom{Base: t.ID}
+	if t.Theme != nil {
+		c.Theme = t.Theme.clone()
+	}
+	return c
+}
+
+// Check tidies c and reports what's wrong with it.
+func (c *Custom) Check() error {
+	if err := c.Style.Check(); err != nil {
+		return err
+	}
+	if c.Theme != nil {
+		return c.Theme.Check()
+	}
+	return nil
 }
 
 // Template is the custom template: its base, under CustomID, with its Style
-// applied to the Word styles. A base that's gone is Default.
+// applied to the Word styles, or its theme. A base that's gone is Default.
 func (c Custom) Template() Template {
 	t := Get(c.Base)
+	if c.Theme != nil {
+		th := c.Theme.clone()
+		return Template{
+			ID: CustomID, Name: "Custom", Base: t.ID, Theme: th, Docx: th.Docx(),
+			Description: "This document's own theme, started from " + t.Name + ".",
+		}
+	}
 	t.Description = "This document's own version of " + t.Name + "."
 	t.baseStyle = t.Style
 	t.Base, t.ID, t.Style = t.ID, CustomID, c.Style
@@ -184,7 +222,7 @@ func (c Custom) Template() Template {
 // Save adds c to the user's templates folder as a new template named name,
 // which keeps c's changes to its base, and returns its id.
 func Save(c Custom, name, description string) (string, error) {
-	if err := c.Style.Check(); err != nil {
+	if err := c.Check(); err != nil {
 		return "", err
 	}
 	t := c.Template()
@@ -196,7 +234,9 @@ func Save(c Custom, name, description string) (string, error) {
 		return "", errors.New("a template needs a name")
 	}
 	t.Description = strings.TrimSpace(description)
-	t.Style = t.TypstStyle()
+	if t.Theme == nil {
+		t.Style = t.TypstStyle()
+	}
 	dir, err := create(slug(t.Name), src, t)
 	if err != nil {
 		return "", err
@@ -251,7 +291,7 @@ func ReadCustom(p string) (*Custom, error) {
 		err = json.Unmarshal(b, &c)
 	}
 	if err == nil {
-		err = c.Style.Check()
+		err = c.Check()
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", filepath.Base(p), err)
@@ -261,7 +301,7 @@ func ReadCustom(p string) (*Custom, error) {
 
 // WriteCustom tidies c and keeps it in the file at p.
 func WriteCustom(p string, c *Custom) error {
-	if err := c.Style.Check(); err != nil {
+	if err := c.Check(); err != nil {
 		return err
 	}
 	b, err := json.MarshalIndent(c, "", "  ")
@@ -444,8 +484,12 @@ func Problem(id string) string {
 	return fmt.Sprintf("there's no template %q, so %s is used", id, used.Name)
 }
 
-// Source is the template's Typst file (a custom template's base's).
+// Source is the template's Typst file (a custom template's base's, or
+// Theme Studio's for its theme).
 func (t Template) Source() ([]byte, error) {
+	if t.Theme != nil && t.dir == "" {
+		return studioTyp, nil
+	}
 	if t.Builtin {
 		return builtin.ReadFile("builtin/" + cmp.Or(t.Base, t.ID) + "/template.typ")
 	}
@@ -497,6 +541,11 @@ func decode(b []byte) (Template, error) {
 	if err == nil {
 		err = t.Style.Check()
 	}
+	if err == nil && t.Theme != nil {
+		if err = t.Theme.Check(); err == nil {
+			t.Docx = t.Theme.Docx()
+		}
+	}
 	if err != nil {
 		return t, fmt.Errorf("template.json: %w", err)
 	}
@@ -539,6 +588,27 @@ func Rename(id, name, description string) error {
 		return errors.New("a template needs a name")
 	}
 	t.Description = strings.TrimSpace(description)
+	return writeMeta(t.dir, t)
+}
+
+// SetTheme gives the user's template id, one made in Theme Studio, the
+// theme th.
+func SetTheme(id string, th Theme) error {
+	t, err := User(id)
+	if err != nil {
+		return err
+	}
+	if t.Theme == nil {
+		return fmt.Errorf("%s wasn't made in Theme Studio", t.Name)
+	}
+	if err := th.Check(); err != nil {
+		return err
+	}
+	t.Theme, t.Docx = &th, th.Docx()
+	// The template drawn as this app draws themes.
+	if err := atomicfile.Write(filepath.Join(t.dir, "template.typ"), studioTyp, 0o644); err != nil {
+		return err
+	}
 	return writeMeta(t.dir, t)
 }
 
@@ -691,7 +761,8 @@ func writeMeta(dir string, t Template) error {
 		Description string    `json:"description"`
 		Docx        DocxStyle `json:"docx"`
 		Style       Style     `json:"style,omitzero"`
-	}{t.Name, t.Description, t.Docx, t.Style}, "", "  ")
+		Theme       *Theme    `json:"theme,omitempty"`
+	}{t.Name, t.Description, t.Docx, t.Style, t.Theme}, "", "  ")
 	if err != nil {
 		return err
 	}

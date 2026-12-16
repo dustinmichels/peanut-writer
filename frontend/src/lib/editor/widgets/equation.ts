@@ -38,7 +38,7 @@ export class EquationWidget extends WidgetType {
     bar.className = "pw-tablebar";
     const grip = document.createElement("div");
     grip.className = "pw-tablebar-grip";
-    grip.title = "Drag to move";
+    grip.title = "Move: drag to put it elsewhere in the document";
     grip.append(gripIcon());
     grip.onpointerdown = (e) => startMove(view, root, grip, e, current);
     const badge = document.createElement("span");
@@ -50,6 +50,7 @@ export class EquationWidget extends WidgetType {
     const edit = document.createElement("button");
     edit.className = "pw-widget-btn";
     edit.textContent = "Edit equation";
+    edit.title = "Edit equation: change the TeX and label";
     edit.onmousedown = (e) => e.preventDefault();
     edit.onclick = open;
     bar.append(grip, badge, name, edit);
@@ -66,7 +67,7 @@ export class EquationWidget extends WidgetType {
       this.handlers.equationURL(this.math.tex).then((url) => {
         if (!url) {
           body.classList.add("unreadable");
-          body.title = "This TeX can't be read";
+          body.title = "Invalid TeX: this equation can't be read";
           return;
         }
         const img = document.createElement("img");

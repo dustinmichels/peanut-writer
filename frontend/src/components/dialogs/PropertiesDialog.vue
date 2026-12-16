@@ -78,7 +78,7 @@ function submit() {
           <button
             type="button"
             class="btn"
-            title="Always today's date"
+            title="Today: always show the current date"
             @click="meta.date = 'today'"
           >
             Today
@@ -119,8 +119,8 @@ function submit() {
       </select>
     </label>
     <template #footer>
-      <button type="button" class="btn" @click="emit('close')">Cancel</button>
-      <button type="submit" class="btn primary">Done</button>
+      <button type="button" class="btn" title="Cancel (Esc)" @click="emit('close')">Cancel</button>
+      <button type="submit" class="btn primary" title="Done (⌘↩)">Done</button>
     </template>
   </Modal>
 </template>

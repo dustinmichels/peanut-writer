@@ -12,6 +12,7 @@ export {
   openWelcome,
   selectionChanged,
   showRecent,
+  showStart,
 } from "./documents";
 export { applyEquation, equationURL, newEquation } from "./equations";
 export {
@@ -54,6 +55,7 @@ export {
   editTemplate,
   importTemplate,
   openTemplatesFolder,
+  openThemeStudio,
   refreshTemplates,
   removeCustomTemplate,
   renameTemplate,
@@ -62,17 +64,23 @@ export {
   setTemplate,
   setTemplateBase,
   setTemplateStyle,
+  setTemplateTheme,
   shareTemplate,
+  updateTemplateTheme,
 } from "./templates";
 export { editLink, insertLoremIpsum, newFootnote } from "./text";
 export { loadBackup, loadVersion, saveVersion } from "./versions";
 export {
+  appearance,
+  type Appearance,
   focusCurrentSection,
   restoreView,
+  setAppearance,
   sectionOf,
   toggleFocusSection,
   toggleMarkdown,
   toggleOutline,
   togglePreview,
+  toggleReferencesPane,
   toggleVersions,
 } from "./view";

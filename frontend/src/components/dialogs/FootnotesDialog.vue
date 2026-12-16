@@ -75,7 +75,13 @@ function jump(pos: number) {
       <button type="button" class="btn" title="Add a footnote at the cursor" @click="newFootnote">
         <Footprints :size="14" /> New footnote…
       </button>
-      <button type="button" class="btn primary" style="margin-left: auto" @click="emit('close')">
+      <button
+        type="button"
+        class="btn primary"
+        style="margin-left: auto"
+        title="Done (Esc)"
+        @click="emit('close')"
+      >
         Done
       </button>
     </template>
@@ -98,7 +104,7 @@ function jump(pos: number) {
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: white;
+  background: var(--field);
   text-align: left;
 }
 .cell:hover {

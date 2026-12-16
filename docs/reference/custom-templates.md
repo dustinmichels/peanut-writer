@@ -63,7 +63,9 @@ A template is typeset apart from the rest of your computer: it can read only the
 ## `template.json`
 
 Its name and description, and a `docx` block describing how it looks in Word. Colors are `RRGGBB`. A template saved
-from **Customize** also has a `style` block: its font and color changes, passed to Typst through `style.typ`.
+from **Customize** also has a `style` block: its font and color changes, passed to Typst through `style.typ`. One saved
+from **Theme Studio** has a `theme` block instead, the whole look, which its `template.typ` (the studio's own) reads as
+`theme.json`; its `docx` block is made from the theme each time it's read.
 
 ```json
 {

@@ -6,6 +6,7 @@ import {
   choosePicture,
   choosePictureGrid,
   customizeTemplate,
+  openThemeStudio,
   editLink,
   importTemplate,
   insertLoremIpsum,
@@ -17,8 +18,12 @@ import {
   setTemplate,
   showInFolder,
   showPackageContents,
+  showStart,
   restoreView,
   toggleFocusSection,
+  appearance,
+  type Appearance,
+  setAppearance,
 } from "@/lib/actions";
 import {
   type BlockStyle,
@@ -179,7 +184,13 @@ const fixed: Command[] = [
     shortcut: "⌘`",
     run: inEditor((v) => toggleMark(v, "code")),
   },
-  { id: "clear", group: "Format", label: "Clear Formatting", run: inEditor(clearFormatting) },
+  {
+    id: "clear",
+    group: "Format",
+    label: "Clear Formatting",
+    shortcut: "⌘\\",
+    run: inEditor(clearFormatting),
+  },
   { id: "normal", group: "Format", label: "Normal Text", shortcut: "⌥⌘0", run: style("p") },
   { id: "h1", group: "Format", label: "Heading 1", shortcut: "⌥⌘1", run: style("h1") },
   { id: "h2", group: "Format", label: "Heading 2", shortcut: "⌥⌘2", run: style("h2") },
@@ -189,18 +200,21 @@ const fixed: Command[] = [
     id: "quote",
     group: "Format",
     label: "Quote",
+    shortcut: "⇧⌘9",
     run: () => style(state.block === "quote" ? "p" : "quote")(),
   },
   {
     id: "bullets",
     group: "Format",
     label: "Bullets",
+    shortcut: "⇧⌘8",
     run: inEditor((v) => toggleList(v, "bullet")),
   },
   {
     id: "numbering",
     group: "Format",
     label: "Numbering",
+    shortcut: "⇧⌘7",
     run: inEditor((v) => toggleList(v, "ordered")),
   },
   {
@@ -228,7 +242,7 @@ const fixed: Command[] = [
     run: () => (state.dialog = { kind: "pasteTable" }),
   },
   { id: "link", group: "Insert", label: "Link…", shortcut: "⌘K", run: editLink },
-  { id: "footnote", group: "Insert", label: "Footnote…", run: newFootnote },
+  { id: "footnote", group: "Insert", label: "Footnote…", shortcut: "⌥⌘F", run: newFootnote },
   {
     id: "footnotes",
     group: "View",
@@ -242,6 +256,7 @@ const fixed: Command[] = [
     id: "pageBreak",
     group: "Insert",
     label: "Page Break",
+    shortcut: "⌘↩",
     run: inEditor((v) => insertBlock(v, "\\pagebreak")),
   },
   {
@@ -265,6 +280,7 @@ const fixed: Command[] = [
     run: () => (state.dialog = { kind: "designs" }),
   },
   { id: "customize", group: "Design", label: "Customize Template", run: customizeTemplate },
+  { id: "themeStudio", group: "Design", label: "Theme Studio", run: openThemeStudio },
   {
     id: "saveTemplate",
     group: "Design",
@@ -289,11 +305,17 @@ const fixed: Command[] = [
   {
     id: "markdown",
     group: "View",
-    label: "Toggle Markdown",
+    label: "Toggle Raw Markdown View",
     shortcut: "⌘/",
     run: () => menu("markdown"),
   },
-  { id: "outline", group: "View", label: "Toggle Outline", run: () => menu("outline") },
+  {
+    id: "outline",
+    group: "View",
+    label: "Toggle Outline",
+    shortcut: "⇧⌘B",
+    run: () => menu("outline"),
+  },
   {
     id: "outlineFocus",
     group: "View",
@@ -305,12 +327,46 @@ const fixed: Command[] = [
     id: "focusSection",
     group: "View",
     label: "Toggle Focus on Section",
+    shortcut: "⇧⌘F",
     run: toggleFocusSection,
     enabled: () => state.outline.length > 0,
   },
   { id: "versions", group: "View", label: "Toggle Versions", run: () => menu("versions") },
-  { id: "preview", group: "View", label: "Toggle Preview", run: () => menu("preview") },
+  {
+    id: "preview",
+    group: "View",
+    label: "Toggle Preview",
+    shortcut: "⌘R",
+    run: () => menu("preview"),
+  },
+  {
+    id: "allPanes",
+    group: "View",
+    label: "Toggle All Panes",
+    shortcut: "⌥⌘Y",
+    run: () => menu("allPanes"),
+  },
   { id: "restoreView", group: "View", label: "Restore Default View", run: restoreView },
+  {
+    id: "peanutPad",
+    group: "Peanut",
+    label: "Controller",
+    run: () => (state.peanutPad = !state.peanutPad),
+    enabled: () => state.showPeanut,
+  },
+  ...(
+    [
+      ["light", "Appearance: Light Mode"],
+      ["dark", "Appearance: Dark Mode"],
+      ["system", "Appearance: Follow System"],
+    ] as [Appearance, string][]
+  ).map(([a, label]): Command => ({
+    id: `appearance:${a}`,
+    group: "View",
+    label,
+    run: () => setAppearance(a),
+    enabled: () => appearance() !== a,
+  })),
   { id: "zoomIn", group: "View", label: "Zoom In", shortcut: "⌘=", run: () => menu("zoomIn") },
   { id: "zoomOut", group: "View", label: "Zoom Out", shortcut: "⌘-", run: () => menu("zoomOut") },
   {
@@ -321,8 +377,16 @@ const fixed: Command[] = [
     run: () => menu("zoomReset"),
   },
 
+  { id: "start", group: "Help", label: "Start Screen (New, Open, Recent)", run: showStart },
   { id: "welcome", group: "Help", label: "Welcome Guide", run: () => menu("welcome") },
   { id: "cheatsheet", group: "Help", label: "Markdown Cheat Sheet", run: () => menu("cheatsheet") },
+  {
+    id: "shortcuts",
+    group: "Help",
+    label: "Keyboard Shortcuts",
+    shortcut: "⌥⌘/",
+    run: () => menu("shortcuts"),
+  },
   { id: "docs", group: "Help", label: "Documentation", run: () => menu("docs") },
   { id: "about", group: "Help", label: "About Peanut Writer", run: () => menu("about") },
 ];

@@ -26,7 +26,7 @@
   font-style: italic;
 }
 .cm-editor .pw-code-line {
-  background: #f8f1e7;
+  background: var(--code-bg);
   font-family: var(--mono);
   font-size: 0.86em;
   padding-left: 12px !important;
@@ -34,7 +34,7 @@
 /* Display equations: TeX on a tinted band, like code but sage. The math spans
    inside are 0.92em of this. */
 .cm-editor .pw-math-line {
-  background: #f1f4ea;
+  background: var(--math-bg);
   font-family: var(--mono);
   font-size: 0.94em;
   padding-left: 12px !important;

@@ -3,6 +3,7 @@ package templates
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -240,6 +241,56 @@ func TestSavedCustomTemplateKeepsItsChanges(t *testing.T) {
 	}
 	if _, err := Save(Custom{Base: "classic"}, "  ", ""); err == nil {
 		t.Error("saved without a name")
+	}
+}
+
+// A theme saved from Theme Studio is a template any document can use and
+// customize, drawn by the Studio's template with Word styles from the theme;
+// one written by an older app, lacking newer settings, reads with defaults.
+func TestSavedThemeTemplate(t *testing.T) {
+	userHome(t)
+	th := ThemeOf(Get("journal"))
+	th.Headings[0].Color, th.Bullets = "#aa0000", []string{"★", "–"}
+	id, err := Save(Custom{Base: "journal", Theme: &th}, "Lab Theme", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := Get(id)
+	if saved.Theme == nil || saved.Theme.Headings[0].Color != "AA0000" || saved.Docx.HeadingColor != "AA0000" || saved.Docx.Bullet != "★" {
+		t.Fatalf("saved theme lost: %+v", saved.Theme)
+	}
+	if saved.Docx.Columns != 2 {
+		t.Errorf("Journal's two columns became %d", saved.Docx.Columns)
+	}
+	if src, _ := saved.Source(); !bytes.Equal(src, studioTyp) {
+		t.Error("saved theme isn't drawn by the Studio's template")
+	}
+	c := NewCustom(id)
+	if c.Theme == nil || c.Theme == saved.Theme {
+		t.Fatal("customizing a saved theme doesn't start from a copy of it")
+	}
+	c.Theme.FontSize = 13
+	if err := SetTheme(id, *c.Theme); err != nil {
+		t.Fatal(err)
+	}
+	if Get(id).Theme.FontSize != 13 {
+		t.Error("SetTheme didn't update the template")
+	}
+	if err := SetTheme("nope", th); err == nil {
+		t.Error("SetTheme on a missing template")
+	}
+
+	var old Theme
+	if err := json.Unmarshal([]byte(`{"fontSize": 12, "headings": [{"size": 20, "weight": "bold", "color": "000000", "case": "none", "align": "left", "rule": "none"}]}`), &old); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Check(); err != nil || old.FontSize != 12 || old.Paper != "letter" || len(old.Headings) != 1 {
+		t.Errorf("older theme: %v, %+v", err, old)
+	}
+	bad := DefaultTheme()
+	bad.Columns, bad.TableStyle = 7, "zebra"
+	if err := bad.Check(); err == nil || !strings.Contains(err.Error(), "columns") || !strings.Contains(err.Error(), "zebra") {
+		t.Errorf("bad theme: %v", err)
 	}
 }
 

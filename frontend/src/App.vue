@@ -8,7 +8,9 @@ import PaneRail from "@/components/layout/PaneRail.vue";
 import StatusBar from "@/components/layout/StatusBar.vue";
 import TitleBar from "@/components/layout/TitleBar.vue";
 import Toasts from "@/components/layout/Toasts.vue";
+import Tooltip from "@/components/layout/Tooltip.vue";
 import CustomizePane from "@/components/panes/CustomizePane.vue";
+import StudioPane from "@/components/panes/StudioPane.vue";
 import EditorPane from "@/components/panes/EditorPane.vue";
 import OutlinePane from "@/components/panes/OutlinePane.vue";
 import PreviewPane from "@/components/panes/PreviewPane.vue";
@@ -98,7 +100,8 @@ watch(() => state.outline, focusCurrentSection);
       <ReferencesPane v-if="citationState.paneOpen" />
       <!-- The editor stays mounted (hidden) while the template is customized. -->
       <EditorPane v-show="!state.customizing" />
-      <CustomizePane v-if="state.customizing" />
+      <StudioPane v-if="state.customizing && state.custom?.theme" />
+      <CustomizePane v-else-if="state.customizing" />
       <div v-show="previewShown" class="splitter" @pointerdown="startResize">
         <button
           v-if="!state.customizing"
@@ -106,8 +109,8 @@ watch(() => state.outline, focusCurrentSection);
           :class="{ linked: state.scrollLinked }"
           :title="
             state.scrollLinked
-              ? 'The panes scroll together. Click to unlink them'
-              : 'Scroll the panes together again'
+              ? 'Unlink Scrolling: let the editor and preview scroll on their own'
+              : 'Link Scrolling: scroll the editor and preview together again'
           "
           :aria-pressed="state.scrollLinked"
           @pointerdown.stop
@@ -124,6 +127,7 @@ watch(() => state.outline, focusCurrentSection);
     <StatusBar />
     <DialogHost />
     <Toasts />
+    <Tooltip />
   </div>
 </template>
 

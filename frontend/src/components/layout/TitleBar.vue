@@ -8,6 +8,7 @@ import {
   Folder,
   FolderOpen,
   Globe,
+  Keyboard,
   Redo2,
   RefreshCw,
   Save,
@@ -46,8 +47,12 @@ function pick(f: () => unknown) {
       >
         <Save :size="15" />
       </button>
-      <button class="icon" title="Undo (⌘Z)" @click="menu('undo')"><Undo2 :size="15" /></button>
-      <button class="icon" title="Redo (⇧⌘Z)" @click="menu('redo')"><Redo2 :size="15" /></button>
+      <button class="icon" title="Undo (⌘Z)" @click="menu('undo')">
+        <Undo2 :size="15" />
+      </button>
+      <button class="icon" title="Redo (⇧⌘Z)" @click="menu('redo')">
+        <Redo2 :size="15" />
+      </button>
     </div>
     <div class="title">
       <img src="/peanut.svg" alt="" class="logo" />
@@ -59,15 +64,31 @@ function pick(f: () => unknown) {
       </Transition>
     </div>
     <div class="right">
-      <button class="icon" title="Commands (⇧⌘P)" @click="menu('commands')">
+      <button
+        class="icon"
+        title="Command Palette: search every command (⇧⌘P)"
+        @click="menu('commands')"
+      >
         <Command :size="15" />
       </button>
-      <button class="icon" title="Show in Finder" :disabled="!state.path" @click="showInFolder">
+      <button
+        class="icon"
+        title="Keyboard Shortcuts: list every shortcut (⌥⌘/)"
+        @click="menu('shortcuts')"
+      >
+        <Keyboard :size="15" />
+      </button>
+      <button
+        class="icon"
+        title="Show in Finder: reveal this document's file"
+        :disabled="!state.path"
+        @click="showInFolder"
+      >
         <Folder :size="15" />
       </button>
       <button
         class="icon"
-        title="Show Package Contents"
+        title="Show Package Contents: open the .peanut folder in Finder"
         :disabled="!packageOf(state.path)"
         @click="showPackageContents"
       >
@@ -80,8 +101,8 @@ function pick(f: () => unknown) {
         class="btn"
         :title="
           canSync
-            ? 'Save, then write PDF and Word copies to the peanOUT folder (⇧⌘Y)'
-            : 'The PDF and Word copies are up to date'
+            ? 'Sync Files: save, then write PDF and Word copies to the peanOUT folder (⇧⌘Y)'
+            : 'Sync Files: the PDF and Word copies are up to date'
         "
         :disabled="!canSync"
         @click="syncFiles"
@@ -89,22 +110,26 @@ function pick(f: () => unknown) {
         <RefreshCw :size="15" /> <span class="label">Sync files</span>
       </button>
       <div class="export" @mouseleave="exportOpen = false">
-        <button class="btn primary" title="Export" @click="exportOpen = !exportOpen">
-          <FileDown :size="15" /> <span class="label">Export</span> <ChevronDown :size="13" />
+        <button
+          class="btn primary"
+          title="Export: save as PDF, Word or a web page"
+          @click="exportOpen = !exportOpen"
+        >
+          <FileDown :size="15" /> <span class="label">Export</span>
+          <ChevronDown :size="13" />
         </button>
         <div v-if="exportOpen" class="menu">
-          <button @click="pick(exportPdf)">
-            <FileDown :size="16" /> <span><b>PDF</b><small>Exactly as previewed · ⌘E</small></span>
+          <button title="Export as PDF (⌘E)" @click="pick(exportPdf)">
+            <FileDown :size="16" />
+            <span><b>PDF</b><small>Exactly as previewed · ⌘E</small></span>
           </button>
-          <button @click="pick(exportDocx)">
-            <FileText :size="16" /> <span
-              ><b>Word document</b><small>Editable .docx · ⇧⌘E</small></span
-            >
+          <button title="Export as Word (⇧⌘E)" @click="pick(exportDocx)">
+            <FileText :size="16" />
+            <span><b>Word document</b><small>Editable .docx · ⇧⌘E</small></span>
           </button>
-          <button @click="pick(exportHtml)">
-            <Globe :size="16" /> <span
-              ><b>Web page</b><small>Self-contained .html · ⌥⌘E</small></span
-            >
+          <button title="Export as Web Page (⌥⌘E)" @click="pick(exportHtml)">
+            <Globe :size="16" />
+            <span><b>Web page</b><small>Self-contained .html · ⌥⌘E</small></span>
           </button>
         </div>
       </div>

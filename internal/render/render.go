@@ -502,6 +502,11 @@ func inputs(d *doc.Document, tpl templates.Template, bad unreadable) (map[string
 		"peanut.typ": renderer, "template.typ": src,
 		"style.typ": styleTyp, "style.json": style, "doc.json": data,
 	}
+	if tpl.Theme != nil { // read by Theme Studio's template
+		if files["theme.json"], err = json.Marshal(tpl.Theme); err != nil {
+			return nil, nil, err
+		}
+	}
 	if d.Bibliography != "" {
 		if files["refs.bib"], err = os.ReadFile(d.Bibliography); err != nil {
 			return nil, nil, err

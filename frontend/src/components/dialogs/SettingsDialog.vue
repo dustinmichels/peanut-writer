@@ -4,7 +4,14 @@ import { RotateCcw } from "lucide-vue-next";
 import Modal from "@/components/ui/Modal.vue";
 import { DocService } from "@bindings/peanut-writer";
 import type { Settings, SettingsInfo } from "@bindings/peanut-writer/models";
-import { autoFormat, defaultSettings, effectiveSettings } from "@/lib/actions";
+import {
+  appearance,
+  type Appearance,
+  autoFormat,
+  defaultSettings,
+  effectiveSettings,
+  setAppearance,
+} from "@/lib/actions";
 import { errorText, state, toast } from "@/lib/store";
 
 const emit = defineEmits<{ close: [] }>();
@@ -140,6 +147,14 @@ const groups = computed(() =>
 const authorShown = computed(() =>
   matches("Other Default author Put in the properties of each new document user name"),
 );
+// Light or dark, global only: kept on this computer, not in the settings file.
+const look = ref<Appearance>(appearance());
+const looks: { value: Appearance; label: string }[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+const appearanceShown = computed(() => matches("Appearance theme light dark mode system"));
 
 DocService.Settings()
   .then((i) => {
@@ -193,6 +208,7 @@ async function submit() {
   }
   const before = effectiveSettings(i);
   const after = effectiveSettings({ ...i, user, document: doc });
+  if (look.value !== appearance()) setAppearance(look.value);
   state.showPeanut = after.peanut;
   state.peanutBusy = after.peanutActivity === "busy";
   state.syncOnSave = after.syncOnSave;
@@ -224,6 +240,7 @@ async function submit() {
           role="tab"
           :aria-selected="scope === 'user'"
           :class="{ on: scope === 'user' }"
+          title="Global: settings for every document"
           @click="scope = 'user'"
         >
           Global
@@ -233,6 +250,7 @@ async function submit() {
           role="tab"
           :aria-selected="scope === 'document'"
           :class="{ on: scope === 'document' }"
+          title="This Document: override settings for this document only"
           @click="scope = 'document'"
         >
           This Document
@@ -311,11 +329,36 @@ async function submit() {
         </div>
       </section>
 
-      <p v-if="!shown.length && !(scope === 'user' && authorShown)" class="hint">
+      <p
+        v-if="!shown.length && !(scope === 'user' && (authorShown || appearanceShown))"
+        class="hint"
+      >
         No settings match “{{ query.trim() }}”.
       </p>
 
       <template v-if="scope === 'user'">
+        <section v-if="appearanceShown">
+          <h3>Appearance</h3>
+          <div class="field">
+            <span id="appearance-label">Light or dark</span>
+            <div class="segmented toggle" role="radiogroup" aria-labelledby="appearance-label">
+              <button
+                v-for="o in looks"
+                :key="o.value"
+                type="button"
+                role="radio"
+                :aria-checked="look === o.value"
+                :class="{ on: look === o.value }"
+                @click="look = o.value"
+              >
+                {{ o.label }}
+              </button>
+            </div>
+            <span class="hint"
+              >System follows macOS. Document pages stay white. Kept on this computer.</span
+            >
+          </div>
+        </section>
         <section v-if="authorShown">
           <h3>Other</h3>
           <div class="field">
@@ -342,8 +385,8 @@ async function submit() {
       </p>
     </template>
     <template #footer>
-      <button type="button" class="btn" @click="emit('close')">Cancel</button>
-      <button type="submit" class="btn primary" :disabled="!info">Done</button>
+      <button type="button" class="btn" title="Cancel (Esc)" @click="emit('close')">Cancel</button>
+      <button type="submit" class="btn primary" title="Done (⌘↩)" :disabled="!info">Done</button>
     </template>
   </Modal>
 </template>

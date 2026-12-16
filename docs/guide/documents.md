@@ -68,14 +68,15 @@ The ribbon's **Cleanup** tab finds what the document no longer uses, and lists i
 
 ## Export
 
-The **Export** button saves a copy wherever you choose:
+The **Export** button saves a copy wherever you choose (the web page goes straight into the `peanOUT` folder):
 
 - **PDF** (⌘E) is exactly the preview.
 - **Word** (⇧⌘E) uses real Word styles (Title, Heading 1–6, Caption, Quote…), numbered captions and live
   cross-reference fields, so whoever opens it can keep editing. Word isn't needed to make it.
 - **Web page** (⌥⌘E) is a single `.html` file with its pictures and equations inside, in the template's fonts and
   colors. The contents, cross-references and footnotes are links. It has no columns or page numbers; page breaks apply
-  only when printed.
+  only when printed. It's written as `peanOUT/Name.html` beside the document without asking (an unsaved document asks
+  where), and the message that follows offers **Show in Finder** and **Open in Browser**.
 
 ## Sync files
 

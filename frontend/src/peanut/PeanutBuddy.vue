@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { state } from "@/lib/store";
+import { editor, state } from "@/lib/store";
 import type { HatKind } from "./hats";
 import {
   HANG_CROUCH_MS,
@@ -12,6 +12,7 @@ import {
   PULL_MS,
 } from "./model";
 import { createPeanutStage, LEDGE_DROP_PX, type PeanutStage } from "./stage";
+import PeanutPad, { type Trick } from "./PeanutPad.vue";
 
 // Peanut keeps you company from beside the ribbon tabs. Mostly he perches on
 // the edge of the tab row with his legs dangling over the ribbon; now and
@@ -21,7 +22,8 @@ import { createPeanutStage, LEDGE_DROP_PX, type PeanutStage } from "./stage";
 // joy, hangs from the top of the window, or goes up to the Commands button
 // for a closer look and knocks it crooked. Busy (Settings), he's up to
 // something every few seconds. He breathes and blinks, and says a word of
-// encouragement only when you click him. What he says fades away slowly.
+// encouragement only when you click him (or ask from the controller). What
+// he says fades away slowly. The controller (PeanutPad) orders tricks now.
 
 const CHEERS = [
   "You can do it!",
@@ -255,6 +257,10 @@ async function putOn(kind: HatKind | null) {
 }
 
 let hat: HatKind | null = null;
+async function wear(kind: HatKind | null) {
+  hat = kind;
+  await putOn(kind);
+}
 async function changeHat() {
   if (hat) {
     hat = null;
@@ -412,6 +418,38 @@ async function inspect() {
   perch(true);
 }
 
+// A step along the ledge toward dir, ordered from the controller; he stays
+// standing where it leaves him.
+async function step(dir: -1 | 1) {
+  const [min, max] = strollRange();
+  const target = Math.min(max, Math.max(min, x.value + dir * MIN_STROLL_PX));
+  if (Math.abs(target - x.value) < 1) return;
+  strolling = true;
+  if (perched) {
+    perch(false);
+    await pause(700);
+  }
+  await walkTo(target);
+  strolling = false;
+}
+
+// What the controller offers.
+const tricks: Trick[] = [
+  { label: "Stroll", run: stroll },
+  { label: "Sit / stand", run: () => perch(!perched) },
+  { label: "Jump for joy", run: jumpForJoy },
+  { label: "Jam", run: jam },
+  { label: "Show back", run: showBack },
+  { label: "Hang", run: hang },
+  { label: "Poke button", run: inspect },
+  { label: "Cowboy hat", run: () => wear("cowboy") },
+  { label: "Party hat", run: () => wear("birthday") },
+  { label: "Hat off", run: () => wear(null) },
+  { label: "Walk left", run: () => step(-1) },
+  { label: "Walk right", run: () => step(1) },
+  { label: "Say something", run: cheer },
+];
+
 // What he gets up to, weighted chill and busy: busy, he's more often up to
 // his tricks.
 const activities: [number, number, () => unknown][] = [
@@ -444,12 +482,46 @@ function scheduleActivity() {
     clearTimeout(nextActivity);
     timers.delete(nextActivity);
   }
-  nextActivity = later(rand(...(state.peanutBusy ? BUSY_PAUSE_MS : CHILL_PAUSE_MS)), async () => {
-    acting = true;
-    await pickActivity()();
-    acting = false;
-    scheduleActivity();
-  });
+  nextActivity = later(rand(...(state.peanutBusy ? BUSY_PAUSE_MS : CHILL_PAUSE_MS)), () =>
+    perform({ label: "His own thing", run: pickActivity() }),
+  );
+}
+
+// What he's doing and what the controller has lined up next, for its screen.
+const doing = ref("");
+let queued: Trick | undefined;
+const next = ref("");
+async function perform(t: Trick) {
+  acting = true;
+  doing.value = t.label;
+  await t.run();
+  acting = false;
+  doing.value = "";
+  const after = queued;
+  queued = undefined;
+  next.value = "";
+  if (after) perform(after);
+  else scheduleActivity();
+}
+
+// An order from the controller happens now, or right after what he's in the
+// middle of; a newer order replaces one still waiting.
+function order(t: Trick) {
+  if (acting) {
+    queued = t;
+    next.value = t.label;
+    return;
+  }
+  if (nextActivity) {
+    clearTimeout(nextActivity);
+    timers.delete(nextActivity);
+  }
+  perform(t);
+}
+
+function closePad() {
+  state.peanutPad = false;
+  editor.value?.focus();
 }
 watch(
   () => state.peanutBusy,
@@ -522,6 +594,14 @@ onBeforeUnmount(() => {
         <span>♪</span><span>♫</span><span>♪</span>
       </div>
     </div>
+    <PeanutPad
+      v-if="state.peanutPad"
+      :tricks="tricks"
+      :doing="doing"
+      :next="next"
+      @order="order"
+      @close="closePad"
+    />
   </div>
 </template>
 

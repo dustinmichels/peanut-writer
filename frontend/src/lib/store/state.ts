@@ -31,6 +31,7 @@ export type Dialog =
   | { kind: "properties" }
   | { kind: "settings" }
   | { kind: "about" }
+  | { kind: "shortcuts" }
   | { kind: "recent"; files: RecentFile[] }
   | { kind: "start"; files: RecentFile[] }
   | { kind: "templates" }
@@ -93,6 +94,7 @@ export const state = reactive({
   showMarkdown: localStorage.getItem("showMarkdown") === "1",
   showPeanut: true, // Peanut beside the ribbon tabs (Settings)
   peanutBusy: false, // Peanut's activity level is "busy", not "chill" (Settings)
+  peanutPad: false, // the Peanut controller floats over the window
   syncOnSave: false, // saving also syncs the PDF and Word copies (Settings)
   syncOnQuit: true, // quitting or opening another document also syncs them (Settings)
   fitZoom: 1,

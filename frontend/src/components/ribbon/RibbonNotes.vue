@@ -18,7 +18,7 @@ import { state } from "@/lib/store";
         big
         :icon="BookMarked"
         label="Reference List"
-        title="Put the list of works cited here (it's at the end otherwise)"
+        title="Reference List: put the list of works cited here (it's at the end otherwise)"
         @click="withView((v) => insertBlock(v, '[References]'))"
       />
     </div>
@@ -26,12 +26,18 @@ import { state } from "@/lib/store";
   </div>
   <div class="group">
     <div class="row">
-      <RibbonButton big :icon="Footprints" label="Footnote" @click="newFootnote" />
+      <RibbonButton
+        big
+        :icon="Footprints"
+        label="Footnote"
+        title="Footnote: add a note at the cursor (⌥⌘F)"
+        @click="newFootnote"
+      />
       <RibbonButton
         big
         :icon="NotebookText"
         label="All Notes"
-        title="Every footnote beside the sentence it marks"
+        title="All Notes: every footnote beside the sentence it marks"
         @click="state.dialog = { kind: 'footnotes' }"
       />
     </div>

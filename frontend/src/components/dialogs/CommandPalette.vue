@@ -105,7 +105,7 @@ function key(e: KeyboardEvent) {
   justify-content: center;
   align-items: flex-start;
   padding-top: 12vh;
-  background: rgba(60, 38, 20, 0.18);
+  background: var(--overlay);
   backdrop-filter: blur(2px);
   animation: fade 0.12s ease-out;
 }

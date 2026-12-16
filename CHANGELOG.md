@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-12-16
+
+- **Export as Web Page** writes `Name.html` straight into the `peanOUT` folder, no dialog, and offers Show in Finder or
+  Open in Browser.
+- Peanut lifts his cowboy hat over his head instead of pulling it through his body.
+- **Peanut controller** (command palette → "Peanut: Controller"): a small floating handheld, with a nod to the Game Boy,
+  that tells Peanut which trick to do now instead of waiting for him.
+
+- **Pane shortcuts borrowed from Zed**: ⇧⌘B shows or hides the outline, ⌘R the preview, and ⌥⌘Y hides every side
+  pane (outline, versions, references, preview) and brings them back.
+- **Page breaks are one piece in the editor**: typing `\` at the start of a line offers `\pagebreak` (Tab or Enter
+  fills it in), and the break shows as a small tag that deletes whole with one Backspace.
+- **More writing shortcuts**: ⇧⌘7 numbering, ⇧⌘8 bullets, ⇧⌘9 quote, ⌘\ clear formatting, ⌥⌘F footnote, ⌘↩ page
+  break, ⇧⌘F focus on section; ⌥⌘/ (or the keyboard button by the command palette's) lists them all.
+- **Tooltips everywhere**: hovering any button, toggle, tab or editor widget shows what it does and its keyboard
+  shortcut, in the app's own style instead of the system's.
+- **Dark mode**: Settings → Appearance or the command palette ("Appearance: …") picks System (follows macOS), Light or
+  Dark; document pages stay white paper.
+
+## 2026-12-15
+
+- **Theme Studio** (Design → Theme Studio) designs every part of a document's look (page, margins and columns, header
+  and page numbers, fonts and spacing, the title block, each heading level, lists, links, quotes, code, tables,
+  captions and footnotes) with a live preview, starting from any template, and saves it as a reusable template.
+
 ## 2026-12-14
 
 - **The preview keeps up with typing**: Typst stays running between edits and recompiles only what changed, so a

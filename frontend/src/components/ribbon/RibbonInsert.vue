@@ -46,25 +46,33 @@ function pickTable(cols: number, rows: number) {
         big
         :icon="Image"
         label="Picture"
-        title="Insert a picture (or drag one in)"
+        title="Picture: insert one, or drag one in"
         @click="choosePicture"
       />
       <RibbonButton
         big
         :icon="Images"
         label="Picture Grid"
-        title="Insert several pictures side by side, sharing one caption"
+        title="Picture Grid: insert several pictures side by side, sharing one caption"
         @click="choosePictureGrid"
       />
       <div class="pop" @mouseleave="tablePicker = false">
-        <RibbonButton big :icon="Table" label="Table" @click="tablePicker = !tablePicker" />
-        <div v-if="tablePicker" class="popover"><TableGridPicker @pick="pickTable" /></div>
+        <RibbonButton
+          big
+          :icon="Table"
+          label="Table"
+          title="Table: pick its size from a grid"
+          @click="tablePicker = !tablePicker"
+        />
+        <div v-if="tablePicker" class="popover">
+          <TableGridPicker @pick="pickTable" />
+        </div>
       </div>
       <RibbonButton
         big
         :icon="ClipboardPaste"
         label="Paste Table"
-        title="Make a table from CSV or cells copied from Excel or Google Sheets"
+        title="Paste Table: make a table from CSV or cells copied from Excel or Google Sheets"
         @click="state.dialog = { kind: 'pasteTable' }"
       />
     </div>
@@ -72,26 +80,39 @@ function pickTable(cols: number, rows: number) {
   </div>
   <div class="group">
     <div class="row">
-      <RibbonButton big :icon="Link" label="Link" @click="editLink" />
-      <RibbonButton big :icon="Footprints" label="Footnote" @click="newFootnote" />
+      <RibbonButton
+        big
+        :icon="Link"
+        label="Link"
+        title="Link: add or edit a link (⌘K)"
+        @click="editLink"
+      />
+      <RibbonButton
+        big
+        :icon="Footprints"
+        label="Footnote"
+        title="Footnote: add a note at the cursor (⌥⌘F)"
+        @click="newFootnote"
+      />
       <RibbonButton
         big
         :icon="Quote"
         label="Citation"
-        title="Cite a source, or add one to the document's references"
+        title="Citation: cite a source, or add one to the document's references"
         @click="openCitations()"
       />
       <RibbonButton
         big
         :icon="Link2"
         label="Cross-reference"
+        title="Cross-reference: refer to a figure, table or equation by its number"
         @click="state.dialog = { kind: 'crossref' }"
       />
       <RibbonButton
         big
         :icon="Sigma"
         label="Equation"
-        title="Insert an equation (selected text becomes inline math)"
+        title="Equation: insert one; selected text becomes inline math"
         @click="newEquation"
       />
     </div>
@@ -99,19 +120,32 @@ function pickTable(cols: number, rows: number) {
   </div>
   <div class="group">
     <div class="row">
-      <RibbonButton big :icon="CodeXml" label="Code" @click="withView(toggleCodeBlock)" />
-      <RibbonButton big :icon="Minus" label="Divider" @click="withView(insertDivider)" />
+      <RibbonButton
+        big
+        :icon="CodeXml"
+        label="Code"
+        title="Code Block: start or end a block of code"
+        @click="withView(toggleCodeBlock)"
+      />
+      <RibbonButton
+        big
+        :icon="Minus"
+        label="Divider"
+        title="Divider: insert a horizontal line"
+        @click="withView(insertDivider)"
+      />
       <RibbonButton
         big
         :icon="SquareSplitVertical"
         label="Page Break"
+        title="Page Break: start a new page here (⌘↩)"
         @click="withView((v) => insertBlock(v, '\\pagebreak'))"
       />
       <RibbonButton
         big
         :icon="ListTree"
         label="Contents"
-        title="Table of contents"
+        title="Contents: insert a table of contents"
         @click="withView((v) => insertBlock(v, '[TOC]'))"
       />
     </div>

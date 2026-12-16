@@ -87,8 +87,8 @@ function submit() {
       </span>
     </fieldset>
     <template #footer>
-      <button type="button" class="btn" @click="emit('close')">Cancel</button>
-      <button type="submit" class="btn primary">Apply</button>
+      <button type="button" class="btn" title="Cancel (Esc)" @click="emit('close')">Cancel</button>
+      <button type="submit" class="btn primary" title="Apply (⌘↩)">Apply</button>
     </template>
   </Modal>
 </template>

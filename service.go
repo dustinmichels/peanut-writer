@@ -1276,12 +1276,34 @@ func (s *DocService) ExportDOCX(content string) (string, error) {
 	return p, atomicfile.Write(p, b, 0o644)
 }
 
-// ExportHTML asks where to save a web page of the document and writes it;
-// returns the path, or "" if the user canceled.
+// ExportHTML writes a web page of the document into the peanOUT folder beside
+// it, replacing an earlier one; an unsaved document, having no folder, asks
+// where. Returns the path, or "" if the user canceled.
 func (s *DocService) ExportHTML(content string) (string, error) {
-	d, tpl, p, err := s.exportTarget(content, ".html", "Web Page", "*.html")
-	if err != nil || p == "" {
-		return "", err
+	s.mu.Lock()
+	dir, cur := s.dir, s.path
+	s.mu.Unlock()
+	var (
+		d   *doc.Document
+		tpl templates.Template
+		p   string
+		err error
+	)
+	if cur == "" {
+		d, tpl, p, err = s.exportTarget(content, ".html", "Web Page", "*.html")
+		if err != nil || p == "" {
+			return "", err
+		}
+	} else {
+		d = parseDoc(content, dir, cur)
+		if tpl, err = s.templateFor(cur, d.Meta.Template); err != nil {
+			return "", err
+		}
+		out := filepath.Join(filepath.Dir(shownPath(cur)), "peanOUT")
+		if err := os.MkdirAll(out, 0o755); err != nil {
+			return "", err
+		}
+		p = filepath.Join(out, docName(cur)+".html")
 	}
 	opt := html.Options{Title: strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))}
 	if s.typst != nil {
@@ -1390,6 +1412,11 @@ func (s *DocService) exportTarget(content, ext, kind, pattern string) (*doc.Docu
 		}
 	}
 	return d, tpl, p, nil
+}
+
+// OpenInBrowser opens a file in the default web browser.
+func (s *DocService) OpenInBrowser(p string) error {
+	return s.app.Browser.OpenFile(p)
 }
 
 // Reveal shows a file in Finder (or the system's file manager).
@@ -1622,7 +1649,10 @@ func (s *DocService) TemplatePreview(id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	style, err := json.Marshal(tpl.TypstStyle())
+	style, err := json.Marshal(struct {
+		templates.Style
+		Theme *templates.Theme
+	}{tpl.TypstStyle(), tpl.Theme})
 	if err != nil {
 		return "", err
 	}
@@ -1715,7 +1745,7 @@ func (s *DocService) writeCustom(p string, c *templates.Custom) error {
 	if p != "" {
 		return templates.WriteCustom(customTemplatePath(p), c)
 	}
-	if err := c.Style.Check(); err != nil {
+	if err := c.Check(); err != nil {
 		return err
 	}
 	cp := *c
@@ -1783,12 +1813,74 @@ func (s *DocService) CustomizeTemplate(base string) (templates.Template, error) 
 		return templates.Template{}, err
 	}
 	if c == nil || (base != templates.CustomID && templates.Get(base).ID != c.Base) {
-		c = &templates.Custom{Base: templates.Get(base).ID}
+		nc := templates.NewCustom(base)
+		c = &nc
 		if err := s.writeCustom(p, c); err != nil {
 			return templates.Template{}, err
 		}
 	}
 	return c.Template(), nil
+}
+
+// ThemeStudio gives the open document its own theme, as CustomizeTemplate
+// gives it its own template: a theme it has already is kept; otherwise it's
+// made from the template it has (with any changes made in Customize) or the
+// template base. Returns its template.
+func (s *DocService) ThemeStudio(base string) (templates.Template, error) {
+	p := s.openPath()
+	c, err := s.readCustom(p)
+	if err != nil {
+		return templates.Template{}, err
+	}
+	if c == nil || (base != templates.CustomID && templates.Get(base).ID != c.Base) {
+		nc := templates.NewCustom(base)
+		c = &nc
+	}
+	if c.Theme == nil {
+		th := templates.ThemeOf(c.Template())
+		c.Theme, c.Style = &th, templates.Style{}
+	}
+	if err := s.writeCustom(p, c); err != nil {
+		return templates.Template{}, err
+	}
+	return c.Template(), nil
+}
+
+// SetTemplateTheme sets the theme of the open document's own template and
+// returns it.
+func (s *DocService) SetTemplateTheme(theme templates.Theme) (templates.Template, error) {
+	p := s.openPath()
+	c, err := s.readCustom(p)
+	if err != nil {
+		return templates.Template{}, err
+	}
+	if c == nil || c.Theme == nil {
+		return templates.Template{}, errors.New("this document has no theme of its own: open Theme Studio first")
+	}
+	c.Theme = &theme
+	if err := s.writeCustom(p, c); err != nil {
+		return templates.Template{}, err
+	}
+	return c.Template(), nil
+}
+
+// TemplateTheme is the template id's look as a theme, for Theme Studio to
+// start from.
+func (s *DocService) TemplateTheme(id string) templates.Theme {
+	return templates.ThemeOf(templates.Get(id))
+}
+
+// UpdateTemplateTheme gives the user's template id, one made in Theme
+// Studio, the open document's own theme.
+func (s *DocService) UpdateTemplateTheme(id string) error {
+	c, err := s.readCustom(s.openPath())
+	if err != nil {
+		return err
+	}
+	if c == nil || c.Theme == nil {
+		return errors.New("this document has no theme of its own")
+	}
+	return templates.SetTheme(id, *c.Theme)
 }
 
 // SetTemplateStyle sets the fonts and colors of the open document's own

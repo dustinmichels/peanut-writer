@@ -33,7 +33,7 @@ const when = (ms: number) =>
           big
           :icon="Milestone"
           label="New Version"
-          title="Keep the document as it is now as a named version, with Word and PDF copies"
+          title="New Version: keep the document as it is now as a named version, with Word and PDF copies"
           :active="draft.naming"
           @click="draft.naming = !draft.naming"
         />
@@ -51,7 +51,11 @@ const when = (ms: number) =>
             aria-label="Version name"
             :disabled="draft.saving"
           />
-          <button type="submit" :disabled="draft.saving || !draft.name.trim()">
+          <button
+            type="submit"
+            title="Save Version: keep it under this name"
+            :disabled="draft.saving || !draft.name.trim()"
+          >
             {{ draft.saving ? "Saving…" : "Save" }}
           </button>
         </form>
@@ -60,7 +64,7 @@ const when = (ms: number) =>
         big
         :icon="FileClock"
         label="All Versions"
-        title="List every named version and backup beside the editor"
+        title="All Versions: list every named version and backup beside the editor"
         :active="state.versionsOpen"
         @click="toggleVersions"
       />
@@ -92,7 +96,7 @@ const when = (ms: number) =>
         v-for="b in state.backups.slice(0, recent)"
         :key="b.path"
         class="card"
-        title="Open this backup"
+        title="Backup: open this autosaved copy"
         @mousedown.prevent
         @click="loadBackup(b.path)"
       >
@@ -124,7 +128,7 @@ const when = (ms: number) =>
   padding: 0 8px;
   border: 1px solid var(--border-strong);
   border-radius: 7px;
-  background: white;
+  background: var(--field);
   color: var(--ink);
 }
 .name-version button {
@@ -152,7 +156,7 @@ const when = (ms: number) =>
   padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: white;
+  background: var(--field);
   text-align: left;
 }
 .card:hover {

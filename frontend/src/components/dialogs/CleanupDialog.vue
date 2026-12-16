@@ -35,10 +35,21 @@ async function remove() {
       </li>
     </ul>
     <template #footer>
-      <button type="button" class="btn" style="margin-left: auto" @click="emit('close')">
+      <button
+        type="button"
+        class="btn"
+        style="margin-left: auto"
+        title="Cancel (Esc)"
+        @click="emit('close')"
+      >
         Cancel
       </button>
-      <button type="submit" class="btn danger" :disabled="!picked.length || busy">
+      <button
+        type="submit"
+        class="btn danger"
+        title="Delete the checked items (⌘↩)"
+        :disabled="!picked.length || busy"
+      >
         {{ confirm }} ({{ picked.length }})
       </button>
     </template>
@@ -68,7 +79,7 @@ label {
   padding: 6px 10px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: white;
+  background: var(--field);
   font-size: 13px;
 }
 img {

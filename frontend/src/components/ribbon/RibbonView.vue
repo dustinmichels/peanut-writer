@@ -20,7 +20,7 @@ import { state } from "@/lib/store";
         big
         :icon="FileCode"
         label="Markdown"
-        title="Show and edit the Markdown behind the document (⌘/)"
+        title="Markdown: show and edit the Markdown behind the document (⌘/)"
         :active="state.showMarkdown"
         @click="toggleMarkdown"
       />
@@ -33,7 +33,7 @@ import { state } from "@/lib/store";
         big
         :icon="TableOfContents"
         label="Outline"
-        title="Show the headings beside the editor, to jump to a section"
+        title="Outline: show the headings beside the editor, to jump to a section (⇧⌘B)"
         :active="state.outlineOpen"
         @click="toggleOutline"
       />
@@ -41,7 +41,7 @@ import { state } from "@/lib/store";
         big
         :icon="FileClock"
         label="Versions"
-        title="Save a named version of the document, or load an earlier one"
+        title="Versions: save a named version of the document, or load an earlier one"
         :active="state.versionsOpen"
         @click="toggleVersions"
       />
@@ -49,7 +49,7 @@ import { state } from "@/lib/store";
         big
         :icon="PanelRight"
         label="Preview"
-        title="Show the typeset pages beside the editor"
+        title="Preview: show the typeset pages beside the editor (⌘R)"
         :active="state.previewOpen"
         @click="togglePreview"
       />
@@ -62,7 +62,7 @@ import { state } from "@/lib/store";
         big
         :icon="RotateCcw"
         label="Restore Defaults"
-        title="Hide the Markdown, show the outline and preview at an even split, and hide the versions"
+        title="Restore Defaults: hide the Markdown, show the outline and preview at an even split, and hide the versions"
         @click="restoreView"
       />
     </div>

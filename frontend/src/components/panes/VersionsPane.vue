@@ -19,14 +19,19 @@ async function save() {
 }
 
 const when = (ms: number) =>
-  new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  new Date(ms).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
 </script>
 
 <template>
   <aside class="versions" aria-label="Versions">
     <header>
-      <span class="folder-tab">Versions</span>
-      <button title="Hide versions" @click="toggleVersions"><PanelLeftClose :size="14" /></button>
+      <span>Versions</span>
+      <button title="Hide Versions" @click="toggleVersions">
+        <PanelLeftClose :size="14" />
+      </button>
     </header>
     <form @submit.prevent="save">
       <input
@@ -36,7 +41,11 @@ const when = (ms: number) =>
         aria-label="Version name"
         :disabled="busy"
       />
-      <button type="submit" :disabled="busy || !name.trim()">
+      <button
+        type="submit"
+        title="Save Version: keep a named copy of this document"
+        :disabled="busy || !name.trim()"
+      >
         {{ busy ? "Saving…" : "Save Version" }}
       </button>
     </form>
@@ -47,11 +56,11 @@ const when = (ms: number) =>
             <span class="name">{{ v.name }}</span>
             <span class="when">{{ when(v.saved) }}</span>
           </div>
-          <button title="Open this version" @click="loadVersion(v.name)">
+          <button title="Open Version: load this saved copy" @click="loadVersion(v.name)">
             <RotateCcw :size="14" />
           </button>
           <button
-            title="Show its Markdown, Word and PDF in Finder"
+            title="Show in Finder: reveal its Markdown, Word and PDF"
             @click="DocService.Reveal(v.path)"
           >
             <FolderSearch :size="14" />
@@ -73,10 +82,10 @@ const when = (ms: number) =>
               <span class="name">{{ when(b.saved) }}</span>
               <span class="when">Auto backup</span>
             </div>
-            <button title="Open this backup" @click="loadBackup(b.path)">
+            <button title="Open Backup: load this automatic copy" @click="loadBackup(b.path)">
               <RotateCcw :size="14" />
             </button>
-            <button title="Show it in Finder" @click="DocService.Reveal(b.path)">
+            <button title="Show in Finder: reveal this backup" @click="DocService.Reveal(b.path)">
               <FolderSearch :size="14" />
             </button>
           </li>
@@ -103,8 +112,7 @@ header {
   font-family: var(--rounded);
   font-weight: 650;
   color: var(--roast);
-  background: var(--grain), var(--bg);
-  border-bottom: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border);
 }
 button {
   display: grid;
@@ -136,7 +144,7 @@ input {
   padding: 0 8px;
   border: 1px solid var(--border-strong);
   border-radius: 7px;
-  background: white;
+  background: var(--field);
   color: var(--ink);
 }
 form button {

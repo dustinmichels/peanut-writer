@@ -7,10 +7,18 @@ import { dismiss, state } from "@/lib/store";
   <TransitionGroup name="toast" tag="div" class="toasts">
     <div v-for="t in state.toasts" :key="t.id" class="toast" :class="t.tone">
       <span class="text">{{ t.text }}</span>
-      <button v-if="t.action" class="act" @click="(t.action.run(), dismiss(t.id))">
-        {{ t.action.label }}
+      <button
+        v-for="a in t.actions"
+        :key="a.label"
+        class="act"
+        :title="a.label"
+        @click="(a.run(), dismiss(t.id))"
+      >
+        {{ a.label }}
       </button>
-      <button class="x" @click="dismiss(t.id)"><X :size="13" /></button>
+      <button class="x" title="Dismiss" @click="dismiss(t.id)">
+        <X :size="13" />
+      </button>
     </div>
   </TransitionGroup>
 </template>
@@ -33,7 +41,7 @@ import { dismiss, state } from "@/lib/store";
   max-width: 460px;
   padding: 9px 10px 9px 14px;
   border-radius: 12px;
-  background: var(--ink);
+  background: #2b2118;
   color: #fff8ee;
   box-shadow: var(--shadow);
   user-select: text;

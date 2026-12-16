@@ -45,8 +45,13 @@ function key(e: KeyboardEvent) {
       <span class="hint">It goes at the foot of the page. Shift-Return starts a new line.</span>
     </label>
     <template #footer>
-      <button type="button" class="btn" @click="emit('close')">Cancel</button>
-      <button type="submit" class="btn primary" :disabled="!text.trim()">
+      <button type="button" class="btn" title="Cancel (Esc)" @click="emit('close')">Cancel</button>
+      <button
+        type="submit"
+        class="btn primary"
+        :title="existing ? 'Save the footnote (↩)' : 'Add the footnote (↩)'"
+        :disabled="!text.trim()"
+      >
         {{ existing ? "Save" : label ? "Add Note" : "Insert" }}
       </button>
     </template>

@@ -48,6 +48,14 @@ const scenes: Scene[] = [
     },
   },
   {
+    name: "theme-studio",
+    setup: async (page) => {
+      await tab(page, "Design");
+      await ribbonButton(page, "Theme Studio");
+      await page.locator("section.studio nav.rail button", { hasText: "Headings" }).click();
+    },
+  },
+  {
     name: "command-palette",
     setup: async (page) => {
       await page.locator('button[title^="Commands"]').click();

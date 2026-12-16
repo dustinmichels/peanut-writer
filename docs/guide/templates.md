@@ -53,6 +53,31 @@ adds it to your templates for any document to use. A customized document's own t
 
 The customization is saved beside the document as `Name.template.json` and reaches both the PDF and the Word file.
 
+## Designing a theme in Theme Studio
+
+**Design → Theme Studio** lets you set every part of the look, not just a few choices. It starts from the template the
+document uses (with any Customize changes), and the editor becomes the studio, with the preview following each change:
+
+- **Page**: paper, each margin, one to three columns and the gap between them.
+- **Header & footer**: where the header sits, its size, color, italics and a rule under it; page numbers as `1`,
+  `Page 1`, `1 of 9` or `– 1 –`, left, centered or right.
+- **Text**: body, heading and code fonts, size, text and accent colors, line and paragraph spacing, first-line
+  indent, justification and hyphenation.
+- **Title block**: the title's size, color, weight, case and alignment, the subtitle and byline, a rule, and the space
+  before the text.
+- **Headings**: each level's size, weight, italics, color, case, alignment, space above and below, and a rule above or
+  below; numbering, an icon, and a new page for each chapter.
+- **Lists, links, quotes, code, tables, captions and footnotes**: bullets per level and their color; link color and
+  underline; quotes as a bar, an indent or a box; code background and size; tables ruled, gridded, lined or minimal,
+  with header colors and striped rows; caption size, color, label style and placement.
+
+![Theme Studio: sections on the left, each heading level's look, the preview following on the right](/screenshots/theme-studio.png)
+
+**Start from…** replaces the theme with any template's look. **Save as Template** adds the theme to your templates;
+a document using one of them can open it in Theme Studio and **Update** it. The theme is saved beside the document as
+`Name.template.json`. Word gets what Word's styles can hold: one margin (the average of left and right), the first
+heading level's color and weight for every level, and the first bullet.
+
 ## Managing your own templates
 
 **Design → Manage Templates** lists the templates you've made or been sent. For each you can **Use** it, **Rename** it

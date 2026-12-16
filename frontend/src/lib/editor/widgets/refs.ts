@@ -20,8 +20,8 @@ export class RefWidget extends WidgetType {
     el.className = this.ok ? "pw-ref" : "pw-ref broken";
     el.textContent = this.text;
     el.title = this.ok
-      ? `Cross-reference to ${this.label}. Click to change or unlink it.`
-      : `Nothing is labelled ${this.label}. Click to change or remove it.`;
+      ? `Cross-reference: points to ${this.label}; click to change or unlink it`
+      : `Broken cross-reference: nothing is labelled ${this.label}; click to fix or remove it`;
     el.onmousedown = (e) => e.preventDefault();
     el.onclick = () => {
       // The widget may have moved since it was drawn.

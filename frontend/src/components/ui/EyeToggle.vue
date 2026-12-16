@@ -13,8 +13,8 @@ const emit = defineEmits<{ toggle: [] }>();
     :class="{ hidden }"
     :title="
       hidden
-        ? 'Hidden in the document: click to show it'
-        : 'Shown in the document: click to hide it'
+        ? 'Hidden: click to show it in the document'
+        : 'Shown: click to hide it in the document'
     "
     :aria-pressed="!hidden"
     @click="emit('toggle')"
@@ -39,7 +39,7 @@ const emit = defineEmits<{ toggle: [] }>();
   cursor: pointer;
 }
 .eye:hover {
-  background: rgba(0, 0, 0, 0.06);
+  background: var(--hover);
   color: var(--ink);
 }
 .eye.hidden {

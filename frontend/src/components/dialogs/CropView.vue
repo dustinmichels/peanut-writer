@@ -156,15 +156,25 @@ function crop() {
         type="button"
         class="btn"
         :disabled="whole || busy"
+        title="Reset: select the whole picture again"
         @click="rect = { x: 0, y: 0, w: 1, h: 1 }"
       >
         Reset
       </button>
-      <button type="button" class="btn" :disabled="busy" @click="emit('cancel')">Cancel</button>
+      <button
+        type="button"
+        class="btn"
+        :disabled="busy"
+        title="Cancel: leave the picture as it is"
+        @click="emit('cancel')"
+      >
+        Cancel
+      </button>
       <button
         type="button"
         class="btn primary"
         :disabled="whole || busy || pixels.w < 1 || pixels.h < 1"
+        title="Crop: keep only the selected area"
         @click="crop"
       >
         Crop

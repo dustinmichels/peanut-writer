@@ -1,8 +1,30 @@
 // view.ts toggles the panes and modes of the window.
 
 import { nextTick } from "vue";
+import { refs } from "@/features/citations/store";
 import { focusedLines, focusSection, setShowMarkdown } from "@/lib/editor";
 import { editor, state } from "@/lib/store";
+
+export type Appearance = "system" | "light" | "dark";
+
+// The window's appearance is per computer, like the panes, so it's in
+// localStorage, read before the first paint.
+export const appearance = (): Appearance =>
+  (localStorage.getItem("appearance") as Appearance | null) ?? "system";
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+
+// applyAppearance colors the window light or dark; "system" follows macOS.
+export function applyAppearance() {
+  const a = appearance();
+  const dark = a === "dark" || (a === "system" && systemDark.matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+}
+systemDark.addEventListener("change", applyAppearance);
+
+export function setAppearance(a: Appearance) {
+  localStorage.setItem("appearance", a);
+  applyAppearance();
+}
 
 export function toggleMarkdown() {
   state.showMarkdown = !state.showMarkdown;
@@ -58,6 +80,32 @@ export function toggleVersions() {
 export function togglePreview() {
   state.previewOpen = !state.previewOpen;
   localStorage.setItem("preview", state.previewOpen ? "1" : "0");
+}
+
+export function toggleReferencesPane() {
+  refs.paneOpen = !refs.paneOpen;
+  localStorage.setItem("referencesPane", refs.paneOpen ? "1" : "0");
+}
+
+// The panes toggleAllPanes last hid, to show again: the outline and preview
+// until it has hidden any.
+let hiddenPanes = [toggleOutline, togglePreview];
+
+// toggleAllPanes hides every side pane, like Zed's Toggle All Docks; with all
+// of them hidden, it shows again the ones it hid.
+export function toggleAllPanes() {
+  const open = (
+    [
+      [state.outlineOpen, toggleOutline],
+      [state.versionsOpen, toggleVersions],
+      [refs.paneOpen, toggleReferencesPane],
+      [state.previewOpen, togglePreview],
+    ] as const
+  )
+    .filter(([shown]) => shown)
+    .map(([, toggle]) => toggle);
+  if (open.length) hiddenPanes = open;
+  for (const toggle of hiddenPanes) toggle();
 }
 
 // restoreView puts the panes and modes of the window back as they first

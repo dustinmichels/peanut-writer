@@ -74,7 +74,13 @@ const open = (url: string) => Browser.OpenURL(url);
     </ol>
     <p v-if="status?.error" class="error">{{ status.error }}</p>
     <div class="actions">
-      <button type="button" class="btn" :disabled="checking" @click="emit('check')">
+      <button
+        type="button"
+        class="btn"
+        title="Check again: look for Zotero and Better BibTeX"
+        :disabled="checking"
+        @click="emit('check')"
+      >
         <RefreshCw :size="14" :class="{ spin: checking }" />
         {{ checking ? "Checking…" : "Check again" }}
       </button>

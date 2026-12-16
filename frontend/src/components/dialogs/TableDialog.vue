@@ -216,12 +216,18 @@ const alignOf = (c: number) => t.align[c] || "left";
     </label>
 
     <template #footer>
-      <button v-if="item" type="button" class="btn danger" @click="remove">
+      <button v-if="item" type="button" class="btn danger" title="Delete table" @click="remove">
         <Trash2 :size="14" /> Delete table
       </button>
       <span style="flex: 1" />
-      <button type="button" class="btn" @click="emit('close')">Cancel</button>
-      <button type="submit" class="btn primary">{{ item ? "Done" : "Insert" }}</button>
+      <button type="button" class="btn" title="Cancel (Esc)" @click="emit('close')">Cancel</button>
+      <button
+        type="submit"
+        class="btn primary"
+        :title="item ? 'Done (⌘↩)' : 'Insert the table (⌘↩)'"
+      >
+        {{ item ? "Done" : "Insert" }}
+      </button>
     </template>
   </Modal>
 </template>
@@ -286,10 +292,10 @@ th {
 }
 th.cur,
 td.cur {
-  background-color: rgba(246, 227, 204, 0.35);
+  background-color: var(--hover);
 }
 th.cur {
-  background: #f0d6b8;
+  background: var(--active);
 }
 input {
   width: 100%;
@@ -304,7 +310,7 @@ th input {
 }
 input:focus {
   box-shadow: inset 0 0 0 2px var(--shell);
-  background: white;
+  background: var(--field);
 }
 .small {
   max-width: 280px;

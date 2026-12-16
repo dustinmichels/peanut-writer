@@ -579,7 +579,12 @@ onUnmounted(() => {
             </select>
           </label>
           <template v-else>
-            <button type="button" class="btn" @click="editing = { reference: blank(), old: '' }">
+            <button
+              type="button"
+              class="btn"
+              title="New reference: enter a source by hand"
+              @click="editing = { reference: blank(), old: '' }"
+            >
               <Plus :size="16" /> New reference
             </button>
             <button type="button" class="btn" title="Add BibTeX or RIS" @click="importing = true">
@@ -604,6 +609,7 @@ onUnmounted(() => {
             :key="(r.zotero?.library ?? '') + ':' + r.key"
             class="row"
             :class="{ on: i === cursor, picked: isPicked(r) }"
+            :title="isPicked(r) ? 'Unpick this source (↩)' : 'Pick this source to cite (↩)'"
             @mousemove="cursor = i"
             @click="toggle(r)"
           >
@@ -668,34 +674,79 @@ onUnmounted(() => {
     <template #footer>
       <template v-if="editing || importing || bib !== null">
         <span style="flex: 1" />
-        <button type="button" class="btn" @click="back">Back</button>
-        <button v-if="editing" type="submit" class="btn primary" :disabled="form?.busy">
+        <button type="button" class="btn" title="Back to the list" @click="back">Back</button>
+        <button
+          v-if="editing"
+          type="submit"
+          class="btn primary"
+          title="Save the reference (⌘↩)"
+          :disabled="form?.busy"
+        >
           Save
         </button>
-        <button v-else-if="importing" type="submit" class="btn primary" :disabled="importer?.busy">
+        <button
+          v-else-if="importing"
+          type="submit"
+          class="btn primary"
+          :title="
+            importer?.count ? 'Import the checked references (⌘↩)' : 'Read the pasted text (⌘↩)'
+          "
+          :disabled="importer?.busy"
+        >
           {{ importer?.count ? `Import ${importer.count}` : "Read" }}
         </button>
       </template>
       <template v-else-if="audit">
         <span style="flex: 1" />
-        <button type="button" class="btn" @click="emit('close')">Keep as they are</button>
-        <button v-if="audit.handEntered?.length" type="submit" class="btn primary" :disabled="busy">
+        <button
+          type="button"
+          class="btn"
+          title="Keep as they are: leave them out of Zotero (Esc)"
+          @click="emit('close')"
+        >
+          Keep as they are
+        </button>
+        <button
+          v-if="audit.handEntered?.length"
+          type="submit"
+          class="btn primary"
+          title="Add them to your Zotero library (⌘↩)"
+          :disabled="busy"
+        >
           {{ busy ? "Importing…" : `Import ${audit.handEntered.length} into Zotero` }}
         </button>
       </template>
       <template v-else>
-        <button v-if="changing" type="button" class="btn" @click="remove">
+        <button
+          v-if="changing"
+          type="button"
+          class="btn"
+          title="Remove the citation"
+          @click="remove"
+        >
           <Trash2 :size="14" /> Remove
         </button>
         <span v-if="picked.length" class="count">{{ picked.length }} picked</span>
         <span style="flex: 1" />
-        <button type="button" class="btn" @click="emit('close')">Cancel</button>
-        <button v-if="setup && zoteroReady" type="submit" class="btn primary">Continue</button>
-        <button v-else-if="choosing && !setup" type="submit" class="btn primary">Sync</button>
+        <button type="button" class="btn" title="Cancel (Esc)" @click="emit('close')">
+          Cancel
+        </button>
+        <button v-if="setup && zoteroReady" type="submit" class="btn primary" title="Continue (⌘↩)">
+          Continue
+        </button>
+        <button
+          v-else-if="choosing && !setup"
+          type="submit"
+          class="btn primary"
+          title="Sync with the chosen collection (⌘↩)"
+        >
+          Sync
+        </button>
         <button
           v-else-if="!setup"
           type="submit"
           class="btn primary"
+          :title="changing ? 'Change the citation (⌘↩)' : 'Insert the citation (⌘↩)'"
           :disabled="busy || (!picked.length && !rows[cursor])"
         >
           {{ changing ? "Change" : "Insert" }}

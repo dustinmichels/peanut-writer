@@ -41,7 +41,7 @@ function move(e: KeyboardEvent) {
       <button
         type="button"
         class="forget"
-        :title="`Remove ${f.name} from this list`"
+        :title="`Remove: take ${f.name} off this list`"
         :aria-label="`Remove ${f.name} from this list`"
         @click="forget(f.path)"
       >

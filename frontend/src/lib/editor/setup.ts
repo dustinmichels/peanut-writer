@@ -1,6 +1,6 @@
 // Setting up the editor, and swapping in a new document.
 
-import { autocompletion, type CompletionSource } from "@codemirror/autocomplete";
+import { acceptCompletion, autocompletion, type CompletionSource } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown, markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
@@ -12,8 +12,18 @@ import {
   highlightActiveLine,
   keymap,
 } from "@codemirror/view";
-import { indentListLess, indentListMore, linkAt, setBlockStyle, toggleMark } from "./commands";
-import { refCompletions } from "./completion";
+import {
+  blockStyleAt,
+  clearFormatting,
+  indentListLess,
+  indentListMore,
+  insertBlock,
+  linkAt,
+  setBlockStyle,
+  toggleList,
+  toggleMark,
+} from "./commands";
+import { commandCompletions, refCompletions } from "./completion";
 import { decorations, lineStyles } from "./decorations";
 import {
   bodyHint,
@@ -60,8 +70,18 @@ export function createEditor(
     { key: "Mod-Alt-3", run: (v) => (setBlockStyle(v, "h3"), true) },
     { key: "Mod-Alt-4", run: (v) => (setBlockStyle(v, "h4"), true) },
     { key: "Mod-Alt-0", run: (v) => (setBlockStyle(v, "p"), true) },
+    { key: "Mod-Shift-7", run: (v) => (toggleList(v, "ordered"), true) },
+    { key: "Mod-Shift-8", run: (v) => (toggleList(v, "bullet"), true) },
+    {
+      key: "Mod-Shift-9",
+      run: (v) => (setBlockStyle(v, blockStyleAt(v.state) === "quote" ? "p" : "quote"), true),
+    },
+    { key: "Mod-\\", run: (v) => (clearFormatting(v), true) },
+    { key: "Mod-Alt-f", run: () => (handlers.newNote(), true) },
+    // Before defaultKeymap's Mod-Enter (insertBlankLine).
+    { key: "Mod-Enter", run: (v) => (insertBlock(v, "\\pagebreak"), true) },
     { key: "Mod-k", run: (v) => (handlers.editLink(linkAt(v.state)), true) },
-    { key: "Tab", run: indentListMore, shift: indentListLess },
+    { key: "Tab", run: (v) => acceptCompletion(v) || indentListMore(v), shift: indentListLess },
   ]);
 
   const extensions: Extension[] = [
@@ -92,7 +112,10 @@ export function createEditor(
       ...historyKeymap,
       ...searchKeymap,
     ]),
-    autocompletion({ override: [refCompletions, ...addon.completions], icons: false }),
+    autocompletion({
+      override: [refCompletions, commandCompletions, ...addon.completions],
+      icons: false,
+    }),
     ...addon.extensions,
     decorations(handlers),
     lineStyles,

@@ -37,8 +37,8 @@ export class FootnoteMarkWidget extends WidgetType {
     el.textContent = this.number > 0 ? String(this.number) : "?";
     el.title =
       this.note === null
-        ? `No note is labelled ${this.label}. Click to add it.`
-        : `${noteTip(this.note) || "(The note is empty.)"}\n\nClick to edit the note.`;
+        ? `Missing footnote: no note is labelled ${this.label}; click to add it`
+        : `Footnote: ${noteTip(this.note) || "(empty)"} — click to edit`;
     el.onmousedown = (e) => e.preventDefault();
     el.onclick = () => this.handlers.editNote(this.label);
     return el;
@@ -63,8 +63,8 @@ export class NoteHeadWidget extends WidgetType {
     el.className = this.marked ? "pw-note-head" : "pw-note-head orphan";
     el.textContent = this.number > 0 ? String(this.number) : this.marked ? this.label : "?";
     el.title = this.marked
-      ? "Click to go back to the footnote's mark."
-      : `Nothing in the text marks this note (${this.label}): it isn't printed.`;
+      ? "Footnote: click to go back to its mark in the text"
+      : `Unused note: nothing in the text marks ${this.label}, so it isn't printed`;
     el.onmousedown = (e) => e.preventDefault();
     el.onclick = () => {
       const marks = view.state.field(footnotesField).marks.filter((m) => m.label === this.label);

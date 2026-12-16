@@ -21,9 +21,9 @@ import { deleteButton, gripIcon } from "./icons";
 export const imageCache = new Map<string, Promise<string>>();
 
 const positions: { pos: Position; title: string }[] = [
-  { pos: "left", title: "Left" },
-  { pos: "", title: "Centered" },
-  { pos: "right", title: "Right" },
+  { pos: "left", title: "Align left" },
+  { pos: "", title: "Center" },
+  { pos: "right", title: "Align right" },
 ];
 
 // positionIcon draws a picture (the box) on a line, pushed left, centered
@@ -164,7 +164,7 @@ export class FigureWidget extends WidgetType {
     tools.className = "pw-figure-tools";
     const grip = document.createElement("div");
     grip.className = "pw-figure-grip";
-    grip.title = "Drag to move";
+    grip.title = "Move: drag to put it elsewhere in the document";
     grip.append(gripIcon());
     grip.onpointerdown = (e) => startMove(view, el, grip, e, current);
     tools.append(grip);
@@ -184,7 +184,7 @@ export class FigureWidget extends WidgetType {
     // twice the rate.
     const handle = document.createElement("div");
     handle.className = "pw-figure-handle";
-    handle.title = "Drag to resize";
+    handle.title = "Resize: drag to change the picture's width";
     const size = document.createElement("div");
     size.className = "pw-figure-size";
     handle.onpointerdown = (e) => {
@@ -231,10 +231,15 @@ export class FigureWidget extends WidgetType {
     const edit = document.createElement("button");
     edit.className = "pw-widget-btn";
     edit.textContent = "Edit figure";
+    edit.title = "Edit figure: change the picture, caption, label and size";
     edit.onmousedown = (e) => e.preventDefault();
     edit.onclick = open;
     cap.append(edit);
-    el.append(frame, cap, deleteButton("Delete figure", current, this.handlers));
+    el.append(
+      frame,
+      cap,
+      deleteButton("Delete figure: remove it from the document", current, this.handlers),
+    );
     return block(el, "pw-figure-block");
   }
   ignoreEvent() {

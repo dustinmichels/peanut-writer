@@ -30,8 +30,10 @@ function blank() {
     <RecentList v-if="files.length" v-model="files" @open="open" />
     <p v-else class="empty">No recent documents yet. Documents you open or save show up here.</p>
     <template #footer>
-      <button type="button" class="btn" @click="browse">Open Other…</button>
-      <button type="submit" class="btn primary">New Document</button>
+      <button type="button" class="btn" title="Open Other: choose a file" @click="browse">
+        Open Other…
+      </button>
+      <button type="submit" class="btn primary" title="New Document (⌘↩)">New Document</button>
     </template>
   </Modal>
 </template>
