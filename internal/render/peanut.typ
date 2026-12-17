@@ -60,10 +60,31 @@
 
 // Link annotations use Typst's actual laid-out fragments, including page
 // breaks. They add no ink or boxes; readPage removes their SVG anchors.
+// Only Theme Studio's preview inspects (style.json's inspector).
 #let region(kind, body, level: 0, line: 0) = {
-  if not _preview { return body }
+  if not _inspect { return body }
   let line = if line > 0 { line } else { _source-line(body) }
   link("peanut-region:" + kind + ":" + str(level) + ":" + str(line), body)
+}
+
+// inspectable marks the document's elements for Theme Studio's inspector,
+// whatever template draws them (main.typ applies it inside the template's
+// rules, so each is marked as the template draws it). Templates mark what
+// they draw from the front matter themselves: title, subtitle, byline,
+// header and footer.
+#let inspectable(body) = {
+  if not _inspect { return body }
+  show heading: it => region(if it.outlined { "heading" } else { "toc" }, it, level: it.level)
+  show list: it => region("list", it)
+  show enum: it => region("list", it)
+  show quote.where(block: true): it => region("quote", it)
+  show figure: it => region(if it.kind == table { "table" } else { "figure" }, it)
+  show figure.caption: it => region("caption", it)
+  show math.equation: it => region("equation", it)
+  show outline: it => region("toc", it)
+  show raw: it => region("code", it)
+  show footnote.entry: it => region("footnote", it)
+  body
 }
 
 // Whether content is being laid out inside the outline.
@@ -274,7 +295,7 @@
 }
 
 // render renders the whole document body.
-#let render(doc) = {
+#let render(doc, format-block: none) = {
   // Footnote numbers are drawn smaller and raised rather than with the
   // font's superscript glyphs: many fonts have ¹ ² ³ but not 4 and up. The
   // size and rise are set, not read from the font (Typst's default): some
@@ -317,5 +338,11 @@
     it
     _in_outline.update(false)
   }
-  doc.blocks.map(b => { _placed(b); node(b) }).join(parbreak())
+  // A template can style a block according to its neighbors without losing
+  // the normal inline rendering or the source marks used by the preview.
+  if format-block == none {
+    doc.blocks.map(b => { _placed(b); node(b) }).join(parbreak())
+  } else {
+    doc.blocks.enumerate().map(((i, b)) => { _placed(b); format-block(doc, i, node(b)) }).join(parbreak())
+  }
 }

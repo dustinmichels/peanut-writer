@@ -29,6 +29,7 @@ import type {
 import {
   openThemeStudio,
   removeCustomTemplate,
+  setTemplateBase,
   setTemplateTheme,
   updateTemplateTheme,
 } from "@/lib/actions";
@@ -40,6 +41,7 @@ import ColorField from "./studio/ColorField.vue";
 import {
   regionLabel,
   sectionForRegion,
+  studioReads,
   type ThemeAdjustment,
   type ThemeSelection,
 } from "@/lib/theme-inspector";
@@ -53,7 +55,7 @@ const emit = defineEmits<{
   clearSelection: [];
 }>();
 
-// Theme Studio: every part of the document's own theme, shown in place of the
+// Template Studio: every part of the document's own theme, shown in place of the
 // editor; the preview beside it shows each change.
 
 type Full = Theme & { headings: HeadingStyle[]; bullets: string[] };
@@ -135,7 +137,7 @@ DocService.Fonts()
   .catch((e) => toast(`Fonts: ${errorText(e)}`, "error"));
 
 const base = computed(() => state.templates.find((t) => t.id === state.custom?.base));
-// A template made in Theme Studio can take this theme back.
+// A template made in Template Studio can take this theme back.
 const updatable = computed(() =>
   base.value && !base.value.builtin && base.value.theme ? base.value : undefined,
 );
@@ -185,30 +187,145 @@ async function startFrom(t: Template) {
   try {
     Object.assign(theme, filled(await DocService.TemplateTheme(t.id)));
     level.value = Math.min(level.value, theme.headings.length - 1);
+    linked.value = sameMargins();
+    // A template that draws itself is drawn by its own Typst: based on it,
+    // or no longer on one. Undo can't cross the change of drawing.
+    if (t.studio || state.custom?.studio) {
+      flush();
+      setTemplateBase(t.id);
+      undoStack.value = [];
+      redoStack.value = [];
+      checkpoint = structuredClone(toRaw(theme));
+    }
     toast(`Started over from ${t.name}.`, "success");
   } catch (e) {
     toast(`Start from ${t.name}: ${errorText(e)}`, "error");
   }
 }
 
-// Sections.
+// A template that draws itself reads only some settings (its template.json's
+// "studio"), so only those are offered; a theme Studio draws reads them all.
+const reads = computed(() => studioReads(state.custom?.studio));
+const has = (...keys: string[]) => !reads.value || keys.some((k) => reads.value!.has(k));
+
+// Sections, with the settings in each.
 const sections = [
-  { id: "page", label: "Page" },
-  { id: "header", label: "Header & footer" },
-  { id: "text", label: "Text" },
-  { id: "title", label: "Title block" },
-  { id: "headings", label: "Headings" },
-  { id: "lists", label: "Lists" },
-  { id: "links", label: "Links & quotes" },
-  { id: "code", label: "Code" },
-  { id: "tables", label: "Tables" },
-  { id: "captions", label: "Captions & footnotes" },
+  {
+    id: "page",
+    label: "Page",
+    keys: [
+      "paper",
+      "marginTop",
+      "marginBottom",
+      "marginLeft",
+      "marginRight",
+      "columns",
+      "columnGap",
+    ],
+  },
+  {
+    id: "header",
+    label: "Header & footer",
+    keys: [
+      "headerAlign",
+      "headerSize",
+      "headerColor",
+      "headerItalic",
+      "headerRule",
+      "pageNumbers",
+      "pageNumberAlign",
+    ],
+  },
+  {
+    id: "text",
+    label: "Text",
+    keys: [
+      "bodyFont",
+      "headingFont",
+      "monoFont",
+      "fontSize",
+      "textColor",
+      "accentColor",
+      "lineSpacing",
+      "paragraphSpacing",
+      "firstLineIndent",
+      "justify",
+      "hyphenate",
+    ],
+  },
+  {
+    id: "title",
+    label: "Title block",
+    keys: [
+      "titleSize",
+      "titleColor",
+      "titleBold",
+      "titleCase",
+      "titleAlign",
+      "titleRule",
+      "subtitleSize",
+      "subtitleColor",
+      "subtitleItalic",
+      "bylineSize",
+      "bylineColor",
+      "bylineCase",
+      "titleSpaceBelow",
+    ],
+  },
+  {
+    id: "headings",
+    label: "Headings",
+    keys: ["headings", "headingNumbers", "headingIcon", "chapterBreak"],
+  },
+  { id: "lists", label: "Lists", keys: ["bullets", "bulletColor", "listIndent"] },
+  {
+    id: "links",
+    label: "Links & quotes",
+    keys: ["linkColor", "linkUnderline", "quoteStyle", "quoteColor", "quoteItalic"],
+  },
+  { id: "code", label: "Code", keys: ["codeFill", "codeSize", "codeRadius"] },
+  {
+    id: "tables",
+    label: "Tables",
+    keys: [
+      "tableStyle",
+      "tableRuleColor",
+      "tableSize",
+      "tableHeaderFill",
+      "tableHeaderColor",
+      "tableHeaderBold",
+      "tableStripeFill",
+    ],
+  },
+  {
+    id: "captions",
+    label: "Captions & footnotes",
+    keys: [
+      "captionSize",
+      "captionColor",
+      "captionItalic",
+      "captionLabel",
+      "captionAlign",
+      "tableCaptionTop",
+      "footnoteSize",
+    ],
+  },
 ] as const;
 type Section = (typeof sections)[number]["id"];
+const shown = computed(() => sections.filter((s) => has(...s.keys)));
 const section = ref<Section>("page");
+// A section the template doesn't read (picked on the page) shows the first.
+watch(
+  [section, shown],
+  () => {
+    if (!shown.value.some((s) => s.id === section.value) && shown.value.length)
+      section.value = shown.value[0].id;
+  },
+  { immediate: true },
+);
 const current = computed(() => sections.find((s) => s.id === section.value)!);
 const selectedLabel = computed(() =>
-  props.selection ? regionLabel(props.selection.region) : "Document theme",
+  props.selection ? regionLabel(props.selection.region) : "Whole document",
 );
 function browse(id: Section) {
   emit("clearSelection");
@@ -285,9 +402,9 @@ const papers = [
 const columnCounts = [1, 2, 3].map((n) => ({ value: n, label: String(n) }));
 
 // Margins, one value for all four while linked.
-const linked = ref(
-  new Set([theme.marginTop, theme.marginBottom, theme.marginLeft, theme.marginRight]).size === 1,
-);
+const sameMargins = () =>
+  new Set([theme.marginTop, theme.marginBottom, theme.marginLeft, theme.marginRight]).size === 1;
+const linked = ref(sameMargins());
 const allMargins = computed({
   get: () => theme.marginTop,
   set: (v: number) => {
@@ -383,20 +500,23 @@ function addBullet() {
     <header>
       <button
         class="close"
-        title="Close Theme Studio"
-        aria-label="Close Theme Studio"
+        title="Close Template Studio"
+        aria-label="Close Template Studio"
         @click="openThemeStudio"
       >
         <X :size="18" :stroke-width="2.5" />
       </button>
-      <h2 id="studio-title">Theme Studio</h2>
+      <h2 id="studio-title">Template Studio</h2>
       <p class="hint">Designing this document · {{ base?.name ?? state.custom?.base }}</p>
+      <p v-if="reads" class="hint">
+        {{ base?.name ?? "This template" }} draws its own artwork; here are the settings it reads.
+      </p>
       <div class="history">
         <button
           type="button"
           class="btn"
           :disabled="!undoStack.length && !pending"
-          title="Undo the last theme change"
+          title="Undo the last change"
           @click="travel(true)"
         >
           <Undo2 :size="14" /> Undo
@@ -405,7 +525,7 @@ function addBullet() {
           type="button"
           class="btn"
           :disabled="!redoStack.length || pending"
-          title="Redo the theme change"
+          title="Redo the change"
           @click="travel(false)"
         >
           <Redo2 :size="14" /> Redo
@@ -448,9 +568,9 @@ function addBullet() {
     </div>
 
     <div class="main">
-      <nav class="rail" aria-label="Theme sections">
+      <nav class="rail" aria-label="Template Studio sections">
         <button
-          v-for="s in sections"
+          v-for="s in shown"
           :key="s.id"
           type="button"
           :aria-current="s.id === section ? 'true' : undefined"
@@ -466,10 +586,10 @@ function addBullet() {
 
         <!-- Page -->
         <template v-if="section === 'page'">
-          <div class="group">
+          <div v-if="has('paper')" class="group">
             <Segmented v-model="theme.paper" label="Paper" :options="papers" />
           </div>
-          <div class="group">
+          <div v-if="has('marginTop')" class="group">
             <div class="group-head">
               <h4>Margins</h4>
               <button
@@ -531,11 +651,17 @@ function addBullet() {
               />
             </template>
           </div>
-          <div class="group">
+          <div v-if="has('columns', 'columnGap')" class="group">
             <h4>Columns</h4>
             <p class="note">Below the title block.</p>
-            <Segmented v-model="theme.columns" label="Columns" :options="columnCounts" />
+            <Segmented
+              v-if="has('columns')"
+              v-model="theme.columns"
+              label="Columns"
+              :options="columnCounts"
+            />
             <Slider
+              v-if="has('columnGap')"
               v-model="theme.columnGap"
               label="Gap"
               :min="0"
@@ -548,11 +674,20 @@ function addBullet() {
 
         <!-- Header & footer -->
         <template v-else-if="section === 'header'">
-          <div class="group">
+          <div
+            v-if="has('headerAlign', 'headerSize', 'headerColor', 'headerItalic', 'headerRule')"
+            class="group"
+          >
             <h4>Header</h4>
             <p class="note">Shows the document's header property at the top of each page.</p>
-            <Segmented v-model="theme.headerAlign" label="Align" :options="aligns" />
+            <Segmented
+              v-if="has('headerAlign')"
+              v-model="theme.headerAlign"
+              label="Align"
+              :options="aligns"
+            />
             <Slider
+              v-if="has('headerSize')"
               v-model="theme.headerSize"
               label="Size"
               :min="6"
@@ -560,29 +695,34 @@ function addBullet() {
               :step="0.5"
               unit="pt"
             />
-            <ColorField v-model="theme.headerColor" label="Color" />
-            <label class="row"
+            <ColorField v-if="has('headerColor')" v-model="theme.headerColor" label="Color" />
+            <label v-if="has('headerItalic')" class="row"
               ><span>Italic</span
               ><input v-model="theme.headerItalic" type="checkbox" class="switch"
             /></label>
-            <label class="row"
+            <label v-if="has('headerRule')" class="row"
               ><span>Rule below</span
               ><input v-model="theme.headerRule" type="checkbox" class="switch"
             /></label>
           </div>
-          <div class="group" data-inspector="footer">
+          <div v-if="has('pageNumbers')" class="group" data-inspector="footer">
             <h4>Page numbers</h4>
-            <p class="note">In the footer, in the header's size and color.</p>
+            <p v-if="!reads" class="note">In the footer, in the header's size and color.</p>
             <Segmented v-model="theme.pageNumbers" label="Style" :options="pageNumberStyles" />
-            <Segmented v-model="theme.pageNumberAlign" label="Align" :options="aligns" />
+            <Segmented
+              v-if="has('pageNumberAlign')"
+              v-model="theme.pageNumberAlign"
+              label="Align"
+              :options="aligns"
+            />
           </div>
         </template>
 
         <!-- Text -->
         <template v-else-if="section === 'text'">
-          <div class="group">
+          <div v-if="has('bodyFont', 'headingFont', 'monoFont', 'fontSize')" class="group">
             <h4>Fonts</h4>
-            <div class="row">
+            <div v-if="has('bodyFont')" class="row">
               <span>Body</span>
               <FontSelect
                 :value="theme.bodyFont"
@@ -592,7 +732,7 @@ function addBullet() {
                 @change="$event && (theme.bodyFont = $event)"
               />
             </div>
-            <div class="row">
+            <div v-if="has('headingFont')" class="row">
               <span>Headings and title</span>
               <FontSelect
                 :value="theme.headingFont"
@@ -602,7 +742,7 @@ function addBullet() {
                 @change="$event && (theme.headingFont = $event)"
               />
             </div>
-            <div class="row">
+            <div v-if="has('monoFont')" class="row">
               <span>Code</span>
               <FontSelect
                 :value="theme.monoFont"
@@ -613,6 +753,7 @@ function addBullet() {
               />
             </div>
             <Slider
+              v-if="has('fontSize')"
               v-model="theme.fontSize"
               label="Size"
               :min="6"
@@ -622,15 +763,19 @@ function addBullet() {
               :soft="[8, 16]"
             />
           </div>
-          <div class="group">
+          <div v-if="has('textColor', 'accentColor')" class="group">
             <h4>Color</h4>
-            <ColorField v-model="theme.textColor" label="Text" />
-            <ColorField v-model="theme.accentColor" label="Accent" />
-            <p class="note">The accent draws rules, quote bars and heading rules.</p>
+            <ColorField v-if="has('textColor')" v-model="theme.textColor" label="Text" />
+            <ColorField v-if="has('accentColor')" v-model="theme.accentColor" label="Accent" />
+            <p v-if="!reads" class="note">The accent draws rules, quote bars and heading rules.</p>
           </div>
-          <div class="group">
+          <div
+            v-if="has('lineSpacing', 'paragraphSpacing', 'firstLineIndent', 'justify', 'hyphenate')"
+            class="group"
+          >
             <h4>Paragraphs</h4>
             <Slider
+              v-if="has('lineSpacing')"
               v-model="theme.lineSpacing"
               label="Line spacing"
               :min="0.8"
@@ -639,6 +784,7 @@ function addBullet() {
               unit="×"
             />
             <Slider
+              v-if="has('paragraphSpacing')"
               v-model="theme.paragraphSpacing"
               label="Space between"
               :min="0"
@@ -648,6 +794,7 @@ function addBullet() {
               :soft="[0, 24]"
             />
             <Slider
+              v-if="has('firstLineIndent')"
               v-model="theme.firstLineIndent"
               label="First-line indent"
               :min="0"
@@ -656,10 +803,10 @@ function addBullet() {
               unit="em"
               :soft="[0, 4]"
             />
-            <label class="row"
+            <label v-if="has('justify')" class="row"
               ><span>Justify</span><input v-model="theme.justify" type="checkbox" class="switch"
             /></label>
-            <label class="row"
+            <label v-if="has('hyphenate')" class="row"
               ><span>Hyphenate</span
               ><input v-model="theme.hyphenate" type="checkbox" class="switch"
             /></label>
@@ -668,9 +815,15 @@ function addBullet() {
 
         <!-- Title block -->
         <template v-else-if="section === 'title'">
-          <div class="group">
+          <div
+            v-if="
+              has('titleSize', 'titleColor', 'titleBold', 'titleCase', 'titleAlign', 'titleRule')
+            "
+            class="group"
+          >
             <h4>Title</h4>
             <Slider
+              v-if="has('titleSize')"
               v-model="theme.titleSize"
               label="Size"
               :min="8"
@@ -679,20 +832,35 @@ function addBullet() {
               unit="pt"
               :soft="[14, 48]"
             />
-            <ColorField v-model="theme.titleColor" label="Color" />
-            <label class="row"
+            <ColorField v-if="has('titleColor')" v-model="theme.titleColor" label="Color" />
+            <label v-if="has('titleBold')" class="row"
               ><span>Bold</span><input v-model="theme.titleBold" type="checkbox" class="switch"
             /></label>
-            <Segmented v-model="theme.titleCase" label="Case" :options="cases" />
-            <Segmented v-model="theme.titleAlign" label="Align" :options="aligns" />
-            <label class="row"
+            <Segmented
+              v-if="has('titleCase')"
+              v-model="theme.titleCase"
+              label="Case"
+              :options="cases"
+            />
+            <Segmented
+              v-if="has('titleAlign')"
+              v-model="theme.titleAlign"
+              label="Align"
+              :options="aligns"
+            />
+            <label v-if="has('titleRule')" class="row"
               ><span>Rule below the block</span
               ><input v-model="theme.titleRule" type="checkbox" class="switch"
             /></label>
           </div>
-          <div class="group" data-inspector="subtitle">
+          <div
+            v-if="has('subtitleSize', 'subtitleColor', 'subtitleItalic')"
+            class="group"
+            data-inspector="subtitle"
+          >
             <h4>Subtitle</h4>
             <Slider
+              v-if="has('subtitleSize')"
               v-model="theme.subtitleSize"
               label="Size"
               :min="6"
@@ -701,16 +869,21 @@ function addBullet() {
               unit="pt"
               :soft="[8, 28]"
             />
-            <ColorField v-model="theme.subtitleColor" label="Color" />
-            <label class="row"
+            <ColorField v-if="has('subtitleColor')" v-model="theme.subtitleColor" label="Color" />
+            <label v-if="has('subtitleItalic')" class="row"
               ><span>Italic</span
               ><input v-model="theme.subtitleItalic" type="checkbox" class="switch"
             /></label>
           </div>
-          <div class="group" data-inspector="byline">
+          <div
+            v-if="has('bylineSize', 'bylineColor', 'bylineCase')"
+            class="group"
+            data-inspector="byline"
+          >
             <h4>Byline</h4>
             <p class="note">Author, topic and date.</p>
             <Slider
+              v-if="has('bylineSize')"
               v-model="theme.bylineSize"
               label="Size"
               :min="6"
@@ -719,10 +892,15 @@ function addBullet() {
               unit="pt"
               :soft="[6, 18]"
             />
-            <ColorField v-model="theme.bylineColor" label="Color" />
-            <Segmented v-model="theme.bylineCase" label="Case" :options="cases" />
+            <ColorField v-if="has('bylineColor')" v-model="theme.bylineColor" label="Color" />
+            <Segmented
+              v-if="has('bylineCase')"
+              v-model="theme.bylineCase"
+              label="Case"
+              :options="cases"
+            />
           </div>
-          <div class="group">
+          <div v-if="has('titleSpaceBelow')" class="group">
             <h4>Spacing</h4>
             <Slider
               v-model="theme.titleSpaceBelow"
@@ -738,15 +916,16 @@ function addBullet() {
 
         <!-- Headings -->
         <template v-else-if="section === 'headings'">
-          <div class="group">
+          <div v-if="has('headings')" class="group">
             <Segmented v-model="level" label="Level" :options="levels" />
             <p v-if="level === theme.headings.length - 1" class="note">
               Deeper levels look like this one.
             </p>
           </div>
-          <div class="group">
+          <div v-if="has('headings')" class="group">
             <h4>Level {{ level + 1 }}</h4>
             <Slider
+              v-if="has('headings.size')"
               v-model="heading.size"
               label="Size"
               :min="6"
@@ -755,14 +934,30 @@ function addBullet() {
               unit="pt"
               :soft="[8, 36]"
             />
-            <Segmented v-model="heading.weight" label="Weight" :options="weights" />
-            <label class="row"
+            <Segmented
+              v-if="has('headings.weight')"
+              v-model="heading.weight"
+              label="Weight"
+              :options="weights"
+            />
+            <label v-if="has('headings.italic')" class="row"
               ><span>Italic</span><input v-model="heading.italic" type="checkbox" class="switch"
             /></label>
-            <ColorField v-model="heading.color" label="Color" />
-            <Segmented v-model="heading.case" label="Case" :options="cases" />
-            <Segmented v-model="heading.align" label="Align" :options="aligns" />
+            <ColorField v-if="has('headings.color')" v-model="heading.color" label="Color" />
+            <Segmented
+              v-if="has('headings.case')"
+              v-model="heading.case"
+              label="Case"
+              :options="cases"
+            />
+            <Segmented
+              v-if="has('headings.align')"
+              v-model="heading.align"
+              label="Align"
+              :options="aligns"
+            />
             <Slider
+              v-if="has('headings.spaceAbove')"
               v-model="heading.spaceAbove"
               label="Space above"
               :min="0"
@@ -772,6 +967,7 @@ function addBullet() {
               :soft="[0, 48]"
             />
             <Slider
+              v-if="has('headings.spaceBelow')"
               v-model="heading.spaceBelow"
               label="Space below"
               :min="0"
@@ -780,13 +976,28 @@ function addBullet() {
               unit="pt"
               :soft="[0, 48]"
             />
-            <Segmented v-model="heading.rule" label="Rule" :options="rules" />
+            <Segmented
+              v-if="has('headings.rule')"
+              v-model="heading.rule"
+              label="Rule"
+              :options="rules"
+            />
           </div>
-          <div class="group">
+          <div v-if="has('headingNumbers', 'headingIcon', 'chapterBreak')" class="group">
             <h4>Every level</h4>
-            <Segmented v-model="theme.headingNumbers" label="Numbers" :options="numberings" />
-            <Segmented v-model="theme.headingIcon" label="Icon" :options="icons" />
-            <label class="row"
+            <Segmented
+              v-if="has('headingNumbers')"
+              v-model="theme.headingNumbers"
+              label="Numbers"
+              :options="numberings"
+            />
+            <Segmented
+              v-if="has('headingIcon')"
+              v-model="theme.headingIcon"
+              label="Icon"
+              :options="icons"
+            />
+            <label v-if="has('chapterBreak')" class="row"
               ><span>Level 1 starts a page</span
               ><input v-model="theme.chapterBreak" type="checkbox" class="switch"
             /></label>
@@ -795,7 +1006,7 @@ function addBullet() {
 
         <!-- Lists -->
         <template v-else-if="section === 'lists'">
-          <div class="group">
+          <div v-if="has('bullets')" class="group">
             <h4>Bullets</h4>
             <p class="note">Deeper levels cycle back to the first.</p>
             <div v-for="(_, i) in theme.bullets" :key="i" class="bullet">
@@ -825,9 +1036,15 @@ function addBullet() {
               Add a level
             </button>
           </div>
-          <div class="group">
-            <ColorField v-model="theme.bulletColor" label="Bullet color" none="Text's" />
+          <div v-if="has('bulletColor', 'listIndent')" class="group">
+            <ColorField
+              v-if="has('bulletColor')"
+              v-model="theme.bulletColor"
+              label="Bullet color"
+              none="Text's"
+            />
             <Slider
+              v-if="has('listIndent')"
               v-model="theme.listIndent"
               label="Indent"
               :min="0"
@@ -841,19 +1058,33 @@ function addBullet() {
 
         <!-- Links & quotes -->
         <template v-else-if="section === 'links'">
-          <div class="group">
+          <div v-if="has('linkColor', 'linkUnderline')" class="group">
             <h4>Links</h4>
-            <ColorField v-model="theme.linkColor" label="Color" none="Text's" />
-            <label class="row"
+            <ColorField
+              v-if="has('linkColor')"
+              v-model="theme.linkColor"
+              label="Color"
+              none="Text's"
+            />
+            <label v-if="has('linkUnderline')" class="row"
               ><span>Underline</span
               ><input v-model="theme.linkUnderline" type="checkbox" class="switch"
             /></label>
           </div>
-          <div class="group" data-inspector="quote">
+          <div
+            v-if="has('quoteStyle', 'quoteColor', 'quoteItalic')"
+            class="group"
+            data-inspector="quote"
+          >
             <h4>Block quotes</h4>
-            <Segmented v-model="theme.quoteStyle" label="Style" :options="quoteStyles" />
-            <ColorField v-model="theme.quoteColor" label="Text color" />
-            <label class="row"
+            <Segmented
+              v-if="has('quoteStyle')"
+              v-model="theme.quoteStyle"
+              label="Style"
+              :options="quoteStyles"
+            />
+            <ColorField v-if="has('quoteColor')" v-model="theme.quoteColor" label="Text color" />
+            <label v-if="has('quoteItalic')" class="row"
               ><span>Italic</span><input v-model="theme.quoteItalic" type="checkbox" class="switch"
             /></label>
           </div>
@@ -863,8 +1094,14 @@ function addBullet() {
         <template v-else-if="section === 'code'">
           <div class="group">
             <p class="note">The font is set under Text.</p>
-            <ColorField v-model="theme.codeFill" label="Background" none="None" />
+            <ColorField
+              v-if="has('codeFill')"
+              v-model="theme.codeFill"
+              label="Background"
+              none="None"
+            />
             <Slider
+              v-if="has('codeSize')"
               v-model="theme.codeSize"
               label="Size"
               :min="0.5"
@@ -873,6 +1110,7 @@ function addBullet() {
               unit="em"
             />
             <Slider
+              v-if="has('codeRadius')"
               v-model="theme.codeRadius"
               label="Block corners"
               :min="0"
@@ -885,10 +1123,16 @@ function addBullet() {
 
         <!-- Tables -->
         <template v-else-if="section === 'tables'">
-          <div class="group">
-            <Segmented v-model="theme.tableStyle" label="Style" :options="tableStyles" />
-            <ColorField v-model="theme.tableRuleColor" label="Rules" />
+          <div v-if="has('tableStyle', 'tableRuleColor', 'tableSize')" class="group">
+            <Segmented
+              v-if="has('tableStyle')"
+              v-model="theme.tableStyle"
+              label="Style"
+              :options="tableStyles"
+            />
+            <ColorField v-if="has('tableRuleColor')" v-model="theme.tableRuleColor" label="Rules" />
             <Slider
+              v-if="has('tableSize')"
               v-model="theme.tableSize"
               label="Text size"
               :min="0.5"
@@ -897,16 +1141,26 @@ function addBullet() {
               unit="em"
             />
           </div>
-          <div class="group">
+          <div v-if="has('tableHeaderFill', 'tableHeaderColor', 'tableHeaderBold')" class="group">
             <h4>Header row</h4>
-            <ColorField v-model="theme.tableHeaderFill" label="Background" none="None" />
-            <ColorField v-model="theme.tableHeaderColor" label="Text" none="Text's" />
-            <label class="row"
+            <ColorField
+              v-if="has('tableHeaderFill')"
+              v-model="theme.tableHeaderFill"
+              label="Background"
+              none="None"
+            />
+            <ColorField
+              v-if="has('tableHeaderColor')"
+              v-model="theme.tableHeaderColor"
+              label="Text"
+              none="Text's"
+            />
+            <label v-if="has('tableHeaderBold')" class="row"
               ><span>Bold</span
               ><input v-model="theme.tableHeaderBold" type="checkbox" class="switch"
             /></label>
           </div>
-          <div class="group">
+          <div v-if="has('tableStripeFill')" class="group">
             <h4>Rows</h4>
             <ColorField v-model="theme.tableStripeFill" label="Stripes" none="None" />
           </div>
@@ -914,9 +1168,22 @@ function addBullet() {
 
         <!-- Captions & footnotes -->
         <template v-else-if="section === 'captions'">
-          <div class="group">
+          <div
+            v-if="
+              has(
+                'captionSize',
+                'captionColor',
+                'captionItalic',
+                'captionLabel',
+                'captionAlign',
+                'tableCaptionTop',
+              )
+            "
+            class="group"
+          >
             <h4>Captions</h4>
             <Slider
+              v-if="has('captionSize')"
               v-model="theme.captionSize"
               label="Size"
               :min="6"
@@ -925,19 +1192,29 @@ function addBullet() {
               unit="pt"
               :soft="[6, 16]"
             />
-            <ColorField v-model="theme.captionColor" label="Color" />
-            <label class="row"
+            <ColorField v-if="has('captionColor')" v-model="theme.captionColor" label="Color" />
+            <label v-if="has('captionItalic')" class="row"
               ><span>Italic</span
               ><input v-model="theme.captionItalic" type="checkbox" class="switch"
             /></label>
-            <Segmented v-model="theme.captionLabel" label="“Figure 1”" :options="captionLabels" />
-            <Segmented v-model="theme.captionAlign" label="Align" :options="aligns" />
-            <label class="row"
+            <Segmented
+              v-if="has('captionLabel')"
+              v-model="theme.captionLabel"
+              label="“Figure 1”"
+              :options="captionLabels"
+            />
+            <Segmented
+              v-if="has('captionAlign')"
+              v-model="theme.captionAlign"
+              label="Align"
+              :options="aligns"
+            />
+            <label v-if="has('tableCaptionTop')" class="row"
               ><span>Table captions above</span
               ><input v-model="theme.tableCaptionTop" type="checkbox" class="switch"
             /></label>
           </div>
-          <div class="group" data-inspector="footnote">
+          <div v-if="has('footnoteSize')" class="group" data-inspector="footnote">
             <h4>Footnotes</h4>
             <Slider
               v-model="theme.footnoteSize"
@@ -957,10 +1234,10 @@ function addBullet() {
       <button
         type="button"
         class="btn danger"
-        title="Remove Theme: go back to the template's look"
+        title="Reset to Template: drop these changes and go back to the template's look"
         @click="remove"
       >
-        Remove Theme
+        Reset to Template
       </button>
       <div ref="picker" class="picker" @focusout="pickerFocusOut" @keydown.esc="closePicker">
         <button

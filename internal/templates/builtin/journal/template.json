@@ -1,5 +1,6 @@
 {
   "name": "Journal",
+  "tags": ["Publishing", "Research", "Technical"],
   "description": "A two-column paper: STIX Two at 10 pt, justified columns, numbered sections, title and abstract across the top.",
   "docx": {
     "paper": "letter",

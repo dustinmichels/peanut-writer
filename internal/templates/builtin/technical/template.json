@@ -1,5 +1,6 @@
 {
   "name": "Technical",
+  "tags": ["Business", "Technical"],
   "description": "Documentation and specs: PT Sans, numbered headings in slate blue, code panels, block quotes as notes.",
   "docx": {
     "paper": "letter",

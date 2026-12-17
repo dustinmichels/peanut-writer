@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { LayoutGrid } from "lucide-vue-next";
+import { LayoutGrid, X } from "lucide-vue-next";
 import { useTemplatePreviews } from "@/composables/useTemplatePreviews";
-import { setTemplate } from "@/lib/actions";
+import { deleteTemplate, removeCustomTemplate, setTemplate } from "@/lib/actions";
 import { docTemplates, state } from "@/lib/store";
 
 // The ribbon has room for a few; the rest are under See More.
@@ -21,25 +21,39 @@ const preview = useTemplatePreviews(() => shown.value);
 <template>
   <div class="gallery">
     <template v-for="t in shown" :key="t.id">
-      <button
-        class="card"
-        :class="{ active: state.template === t.id }"
-        :title="t.description ? `${t.name}: ${t.description}` : t.name"
-        @mousedown.prevent
-        @click="setTemplate(t.id)"
-      >
-        <div class="thumb">
-          <img v-if="preview(t)" :src="preview(t)" alt="" />
-          <div v-else class="loading" />
-        </div>
-        <span>{{ t.name }}</span>
-      </button>
+      <div class="slot">
+        <button
+          class="card"
+          :class="{ active: state.template === t.id }"
+          :title="t.description ? `${t.name}: ${t.description}` : t.name"
+          @mousedown.prevent
+          @click="setTemplate(t.id)"
+        >
+          <div class="thumb">
+            <img v-if="preview(t)" :src="preview(t)" alt="" />
+            <div v-else class="loading" />
+          </div>
+          <span>{{ t.name }}</span>
+        </button>
+        <!-- Only the user's templates can go: a saved one (deleteTemplate asks
+             first) or the document's own (removeCustomTemplate offers Undo). -->
+        <button
+          v-if="!t.builtin || t.id === 'custom'"
+          class="del"
+          :title="t.id === 'custom' ? 'Reset to Template' : `Delete template “${t.name}”`"
+          :aria-label="t.id === 'custom' ? 'Reset to Template' : `Delete template ${t.name}`"
+          @mousedown.prevent
+          @click="t.id === 'custom' ? removeCustomTemplate() : deleteTemplate(t.id)"
+        >
+          <X :size="10" :stroke-width="3" />
+        </button>
+      </div>
       <!-- The document's own template, set apart from the rest. -->
       <div v-if="t.id === 'custom'" class="separator" />
     </template>
     <button
       class="card"
-      title="See All Designs: every design, with your document in it"
+      title="See All Templates: every template, with your document in it"
       @mousedown.prevent
       @click="state.dialog = { kind: 'designs' }"
     >
@@ -55,6 +69,32 @@ const preview = useTemplatePreviews(() => shown.value);
   gap: 8px;
   flex: 1;
   align-items: center;
+}
+.slot {
+  position: relative;
+}
+.del {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  display: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--danger);
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+.slot:hover .del,
+.del:focus-visible {
+  display: grid;
+}
+.del:hover {
+  filter: brightness(1.1);
 }
 .card {
   display: flex;

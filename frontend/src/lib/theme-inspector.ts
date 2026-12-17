@@ -8,6 +8,24 @@ export interface ThemeRegion {
   h: number;
 }
 
+// The settings a template that draws itself reads (its template.json's
+// "studio"), a heading level's as "headings.<key>"; undefined for a theme
+// Studio draws, which reads them all.
+export function studioReads(studio?: { [key: string]: unknown } | null): Set<string> | undefined {
+  if (!studio) return undefined;
+  const keys = new Set(Object.keys(studio));
+  const first: unknown = Array.isArray(studio.headings) ? studio.headings[0] : undefined;
+  if (first && typeof first === "object")
+    for (const k of Object.keys(first)) keys.add(`headings.${k}`);
+  return keys;
+}
+
+// Whether a guide's setting is one the template reads.
+export function readsAdjustment(reads: Set<string> | undefined, key: ThemeAdjustment["key"]) {
+  if (!reads) return true;
+  return reads.has(key === "spaceAbove" || key === "spaceBelow" ? `headings.${key}` : key);
+}
+
 export interface ThemeSelection {
   page: number;
   region: ThemeRegion;

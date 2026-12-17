@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -236,6 +237,9 @@ func TestSavedCustomTemplateKeepsItsChanges(t *testing.T) {
 	if err := Rename(id, "Renamed", ""); err != nil {
 		t.Fatal(err)
 	}
+	if got, want := Get(id).Tags, Get("elegant").Tags; len(got) == 0 || !slices.Equal(got, want) {
+		t.Errorf("saving and renaming changed tags: %v, want %v", got, want)
+	}
 	if s := Get(id).TypstStyle(); s.BodyFont != "Georgia" {
 		t.Error("renaming dropped the saved changes")
 	}
@@ -244,7 +248,7 @@ func TestSavedCustomTemplateKeepsItsChanges(t *testing.T) {
 	}
 }
 
-// A theme saved from Theme Studio is a template any document can use and
+// A theme saved from Template Studio is a template any document can use and
 // customize, drawn by the Studio's template with Word styles from the theme;
 // one written by an older app, lacking newer settings, reads with defaults.
 func TestSavedThemeTemplate(t *testing.T) {
@@ -291,6 +295,64 @@ func TestSavedThemeTemplate(t *testing.T) {
 	bad.Columns, bad.TableStyle = 7, "zebra"
 	if err := bad.Check(); err == nil || !strings.Contains(err.Error(), "columns") || !strings.Contains(err.Error(), "zebra") {
 		t.Errorf("bad theme: %v", err)
+	}
+}
+
+// A template that draws itself keeps its Typst in Template Studio, saved or
+// not, and its "studio" names only settings a theme has (one that doesn't
+// would be dropped, the Typst reading the default instead).
+func TestTemplatesThatDrawThemselves(t *testing.T) {
+	var fields, headingFields map[string]any
+	b, _ := json.Marshal(DefaultTheme())
+	json.Unmarshal(b, &fields)
+	b, _ = json.Marshal(HeadingStyle{})
+	json.Unmarshal(b, &headingFields)
+	for _, tpl := range List() {
+		for k, v := range tpl.Studio {
+			if _, ok := fields[k]; !ok {
+				t.Errorf("%s: studio has %q, which a theme hasn't", tpl.ID, k)
+			}
+			if k == "headings" {
+				for _, h := range v.([]any) {
+					for hk := range h.(map[string]any) {
+						if _, ok := headingFields[hk]; !ok {
+							t.Errorf("%s: studio headings have %q, which a heading style hasn't", tpl.ID, hk)
+						}
+					}
+				}
+			}
+		}
+	}
+
+	userHome(t)
+	fg := Get("field-guide")
+	own, _ := fg.Source()
+	if fg.Studio == nil {
+		t.Fatal("Field Guide doesn't draw itself")
+	}
+	if th := ThemeOf(fg); th.MarginBottom != 0.95 || th.Headings[1].Size != 14 || th.Headings[1].Case != "none" {
+		t.Errorf("Field Guide's theme isn't its look: %+v", th)
+	}
+	custom := Custom{Base: "field-guide", Style: Style{AccentColor: "123456"}}
+	if th := ThemeOf(custom.Template()); th.AccentColor != "123456" {
+		t.Error("a Customize change doesn't reach the theme the template reads")
+	}
+	th := ThemeOf(fg)
+	th.FontSize = 13
+	custom = Custom{Base: "field-guide", Theme: &th}
+	if src, _ := custom.Template().Source(); !bytes.Equal(src, own) {
+		t.Error("Template Studio replaced Field Guide's Typst")
+	}
+	id, err := Save(custom, "Woods", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SetTheme(id, th); err != nil {
+		t.Fatal(err)
+	}
+	saved := Get(id)
+	if src, _ := saved.Source(); !bytes.Equal(src, own) || saved.Studio == nil || ThemeOf(saved).FontSize != 13 {
+		t.Error("a saved Field Guide theme isn't drawn by Field Guide's Typst")
 	}
 }
 

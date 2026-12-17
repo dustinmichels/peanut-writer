@@ -36,7 +36,7 @@ const studioTheme = shallowRef<Theme>();
 const selection = shallowRef<ThemeSelection | null>(null);
 const adjustment = shallowRef<ThemeAdjustment | null>(null);
 watch(studioOpen, () => {
-  // Out of Theme Studio, the preview is the document's again.
+  // Out of Template Studio, the preview is the document's again.
   if (state.sampleDoc) {
     state.sampleDoc = false;
     scheduleRender(0);

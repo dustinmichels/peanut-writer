@@ -1,5 +1,6 @@
 {
   "name": "Memo",
+  "tags": ["Business", "Everyday"],
   "description": "An office memo: Helvetica Neue, a From / Date / Re / Subject block between navy rules, a summary bar.",
   "docx": {
     "paper": "letter",

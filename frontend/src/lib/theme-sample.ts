@@ -1,4 +1,4 @@
-// The sample Theme Studio can show in place of the document: placeholder text
+// The sample Template Studio can show in place of the document: placeholder text
 // with one of everything a theme styles (but a figure, which needs a file).
 
 const body = `

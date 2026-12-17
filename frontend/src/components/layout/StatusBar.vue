@@ -43,7 +43,7 @@ const headings = computed(() =>
     >
     <button
       class="template"
-      title="See All Designs: choose a template"
+      title="See All Templates: choose a template"
       @click="state.dialog = { kind: 'designs' }"
     >
       Template: <b>{{ templateName }}</b>

@@ -64,13 +64,20 @@ A template is typeset apart from the rest of your computer: it can read only the
 
 Its name and description, and a `docx` block describing how it looks in Word. Colors are `RRGGBB`. A template saved
 from **Customize** also has a `style` block: its font and color changes, passed to Typst through `style.typ`. One saved
-from **Theme Studio** has a `theme` block instead, the whole look, which its `template.typ` (the studio's own) reads as
+from **Template Studio** has a `theme` block instead, the whole look, which its `template.typ` (the studio's own) reads as
 `theme.json`; its `docx` block is made from the theme each time it's read.
+
+A template can stay itself in Template Studio with a `studio` block: the Template Studio settings it reads (as in a saved
+`theme` block: `marginTop`, `accentColor`, `headings` and so on) with its own values. Template Studio then keeps its
+`template.typ` and offers only those settings; the template reads them as `theme` from `style.typ`
+(`#import "style.typ": theme`, e.g. `theme.marginTop * 1in`), along with `theme-color`, `theme-heading(level)`,
+`theme-par` and `page-number`. Field Guide (`builtin/field-guide`) is a worked example.
 
 ```json
 {
   "name": "Minimal",
   "description": "Quiet Swiss-style sans: black and grays, generous white space, hairline rules.",
+  "tags": ["Everyday", "Minimal"],
   "docx": {
     "paper": "letter",
     "margin": 1.1,
@@ -106,6 +113,7 @@ from **Theme Studio** has a `theme` block instead, the whole look, which its `te
 | `paper`                                        | `letter` or `a4`                                                                                              |
 | `margin`                                       | Inches, every side                                                                                            |
 | `columns`                                      | Text columns below the title block; leave out for one. The PDF needs `page(columns: 2)` in `template.typ` too |
+| `entryTabs`                                    | Right-align text after `\|` in level 2–3 headings (dotted leader) and their next paragraph (plain tab)        |
 | `bodyFont`, `headingFont`, `monoFont`          | Body text; headings and title; code                                                                           |
 | `fontSize`                                     | Body text, points                                                                                             |
 | `lineSpacing`                                  | Multiple of single spacing                                                                                    |

@@ -1,5 +1,6 @@
 {
   "name": "Manuscript",
+  "tags": ["Minimal", "Research"],
   "description": "A submission-ready paper in the APA manner: Times 12pt, double spaced, indented paragraphs.",
   "docx": {
     "paper": "letter",

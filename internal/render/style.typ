@@ -5,6 +5,39 @@
 
 #let style = json("style.json")
 
+// The whole look Template Studio sets (theme.json, templates.Theme), for Theme
+// Studio's template and a template that draws itself, which reads the
+// settings its template.json's "studio" lists; none for others. Colors are
+// RRGGBB, "" for none.
+#let theme = json("theme.json")
+
+#let theme-color(hex) = if hex == "" { none } else { rgb("#" + hex) }
+
+// Heading level n's settings, deeper levels as the last.
+#let theme-heading(n) = theme.headings.at(calc.min(n, theme.headings.len()) - 1)
+
+// The theme's paragraphs, for `set par(..theme-par)`. As Word: about 1.2em
+// from line to line, single spaced. Leading is the gap under a line's
+// baseline down to the next one's cap height (~0.7em).
+#let theme-par = if theme != none {
+  let leading = (1.2 * theme.lineSpacing - 0.7) * 1em
+  (
+    justify: theme.justify,
+    leading: leading,
+    spacing: leading + theme.paragraphSpacing * 1pt,
+    first-line-indent: theme.firstLineIndent * 1em,
+  )
+}
+
+// The page number as the theme's page numbers show it.
+#let page-number = context {
+  let n = counter(page).display()
+  if theme.pageNumbers == "page" [Page #n]
+  else if theme.pageNumbers == "of" [#n of #counter(page).final().first()]
+  else if theme.pageNumbers == "dash" [– #n –]
+  else { n }
+}
+
 // The chosen font first, the template's after it as fallbacks.
 #let custom-font(key, fonts) = if key in style {
   (style.at(key),) + if type(fonts) == array { fonts } else { (fonts,) }

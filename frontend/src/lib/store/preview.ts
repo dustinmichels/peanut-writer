@@ -80,7 +80,7 @@ async function renderNow() {
   const gen = generation;
   try {
     const sample = state.sampleDoc;
-    // Focused on a section, outside Theme Studio, the preview shows it alone.
+    // Focused on a section, outside Template Studio, the preview shows it alone.
     const f =
       !sample && state.focusSection && !state.customizing && editor.value
         ? focusedLines(editor.value.state)

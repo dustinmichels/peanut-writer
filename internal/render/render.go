@@ -50,12 +50,14 @@ func mainTyp(docFile string) string {
 	return "#let doc = json(" + typstString(docFile) + ")\n" + mainBody
 }
 
-const mainBody = `#import "peanut.typ": overlong, paragraphs, render
+const mainBody = `#import "peanut.typ": inspectable, overlong, paragraphs, render
 #import "style.typ": custom-look
-#import "template.typ": template
+#import "template.typ" as design
+#let render = render.with(format-block: dictionary(design).at("peanut-block", default: none))
 #show: overlong
-#show: template.with(doc.meta)
+#show: design.template.with(doc.meta)
 #show: custom-look
+#show: inspectable
 #show: paragraphs.with(doc.meta)
 #render(doc)
 `
@@ -505,10 +507,15 @@ func inputs(d *doc.Document, tpl templates.Template, bad unreadable) (map[string
 		"peanut.typ": renderer, "template.typ": src,
 		"style.typ": styleTyp, "style.json": style, "doc.json": data,
 	}
-	if tpl.Theme != nil { // read by Theme Studio's template
-		if files["theme.json"], err = json.Marshal(tpl.Theme); err != nil {
-			return nil, nil, err
-		}
+	// Read by Template Studio's template and those that draw themselves (see
+	// templates.Template.Studio); null for others.
+	var theme *templates.Theme
+	if tpl.Theme != nil || tpl.Studio != nil {
+		th := templates.ThemeOf(tpl)
+		theme = &th
+	}
+	if files["theme.json"], err = json.Marshal(theme); err != nil {
+		return nil, nil, err
 	}
 	if d.Bibliography != "" {
 		if files["refs.bib"], err = os.ReadFile(d.Bibliography); err != nil {

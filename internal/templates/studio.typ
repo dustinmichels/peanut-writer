@@ -1,13 +1,10 @@
-// Theme Studio's template: every part of the look comes from theme.json
-// (templates.Theme), which Theme Studio edits. Colors are RRGGBB, "" for
+// Template Studio's template: every part of the look comes from theme.json
+// (templates.Theme), which Template Studio edits. Colors are RRGGBB, "" for
 // none; sizes in points unless noted.
 
-#import "style.typ": ruled
+#import "style.typ": page-number, ruled, theme as th, theme-color as color, theme-heading as level, theme-par
 #import "peanut.typ": region
 
-#let th = json("theme.json")
-
-#let color(hex) = if hex == "" { none } else { rgb("#" + hex) }
 #let align-of(a) = if a == "center" { center } else if a == "right" { right } else { left }
 #let cased(c, body) = if c == "upper" { upper(body) } else if c == "smallcaps" { smallcaps(body) } else { body }
 #let style-of(italic) = if italic { "italic" } else { "normal" }
@@ -17,18 +14,6 @@
 #let body-font = (th.bodyFont, "Libertinus Serif")
 #let heading-font = (th.headingFont,) + body-font
 #let mono-font = (th.monoFont, "DejaVu Sans Mono")
-#let level(n) = th.headings.at(calc.min(n, th.headings.len()) - 1)
-// As Word: about 1.2em from line to line, single spaced. Leading is the gap
-// under a line's baseline down to the next one's cap height (~0.7em).
-#let leading = (1.2 * th.lineSpacing - 0.7) * 1em
-
-#let page-number = context {
-  let n = counter(page).display()
-  if th.pageNumbers == "page" [Page #n]
-  else if th.pageNumbers == "of" [#n of #counter(page).final().first()]
-  else if th.pageNumbers == "dash" [– #n –]
-  else { n }
-}
 
 #let template(meta, body) = {
   let get(k) = meta.at(k, default: "")
@@ -59,20 +44,9 @@
   )
   set columns(gutter: th.columnGap * 1in)
   set text(font: body-font, size: th.fontSize * 1pt, fill: ink, lang: "en", hyphenate: th.hyphenate)
-  set par(
-    justify: th.justify,
-    leading: leading,
-    spacing: leading + th.paragraphSpacing * 1pt,
-    first-line-indent: th.firstLineIndent * 1em,
-  )
+  set par(..theme-par)
 
-  show list: it => region("list", it)
-  show enum: it => region("list", it)
-  show figure: it => region(if it.kind == table { "table" } else { "figure" }, it)
-  show math.equation: it => region("equation", it)
-  show outline: it => region("toc", it)
-
-  // Headings: each level drawn as Theme Studio sets it.
+  // Headings: each level drawn as Template Studio sets it.
   set heading(numbering: if th.headingNumbers != "none" { th.headingNumbers })
   show heading: it => {
     let s = level(it.level)
@@ -93,9 +67,9 @@
       width: 100%,
       stroke: if s.rule == "below" { (bottom: rule) } else if s.rule == "above" { (top: rule) },
       inset: if s.rule == "below" { (bottom: 0.3em) } else if s.rule == "above" { (top: 0.45em) } else { 0pt },
-      align(align-of(s.align), region(if it.outlined { "heading" } else { "toc" }, level: it.level)[
+      align(align-of(s.align))[
         #if it.numbering != none [#counter(heading).display(it.numbering)#h(0.5em)]#cased(s.case, it.body)
-      ]),
+      ],
     )
   }
 
@@ -113,7 +87,7 @@
 
   // Block quotes.
   show quote.where(block: true): it => {
-    let body = region("quote", text(fill: color(th.quoteColor), style: style-of(th.quoteItalic), it.body))
+    let body = text(fill: color(th.quoteColor), style: style-of(th.quoteItalic), it.body)
     if th.quoteStyle == "bar" {
       block(inset: (left: 1em, y: 2pt), stroke: (left: 2pt + accent), body)
     } else if th.quoteStyle == "box" {
@@ -123,7 +97,6 @@
 
   // Code.
   show raw: set text(font: mono-font, size: th.codeSize * 1em)
-  show raw: it => region("code", it)
   show raw.where(block: true): block.with(
     width: 100%,
     fill: color(th.codeFill),
@@ -159,17 +132,16 @@
       else if th.captionLabel == "smallcaps" { smallcaps(l) }
       else if th.captionLabel == "accent" { text(fill: accent, weight: "bold", l) }
       else { l }
-    region("caption", align(align-of(th.captionAlign), text(
+    align(align-of(th.captionAlign), text(
       size: th.captionSize * 1pt,
       fill: color(th.captionColor),
       style: style-of(th.captionItalic),
-    )[#l#it.separator#it.body]))
+    )[#l#it.separator#it.body])
   }
   show figure.where(kind: table): set figure.caption(position: if th.tableCaptionTop { top } else { bottom })
   show figure: set block(above: 1.6em, below: 1.6em)
 
   show footnote.entry: set text(size: th.footnoteSize * 1pt)
-  show footnote.entry: it => region("footnote", it)
   set outline(title: [Contents], indent: auto)
 
   // The title block, across every column.
@@ -178,7 +150,8 @@
     set par(first-line-indent: 0pt, justify: false, leading: 0.4em)
     set align(align-of(th.titleAlign))
     if get("title") != "" {
-      block(below: 0.45em, text(
+      // The gap is below the title's descenders, which hang under its baseline.
+      block(below: 0.45em + th.titleSize * 0.22pt, text(
         font: heading-font,
         size: th.titleSize * 1pt,
         weight: if th.titleBold { "bold" } else { "regular" },

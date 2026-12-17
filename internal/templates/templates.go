@@ -42,8 +42,15 @@ const Default = "classic"
 // Custom) by. No other template can have it.
 const CustomID = "custom"
 
-// Order of the built-in templates in the gallery.
-var builtinOrder = []string{"classic", "wordy", "basic", "academic", "report", "technical", "memo", "minimal", "manuscript", "book", "elegant", "editorial", "journal", "peanut", "peanut-lite"}
+// Order of the built-in templates in the gallery: the everyday ones first (the
+// ribbon shows the first six), then by kind, the illustrated novelties last.
+var builtinOrder = []string{
+	"classic", "wordy", "basic", "minimal", "report", "academic",
+	"memo", "studio-resume", "technical",
+	"manuscript", "journal", "book", "editorial", "elegant",
+	"peanut", "peanut-lite", "broadsheet", "concert-program",
+	"field-guide", "pelagic", "perigee", "wayfinder", "bicycle",
+}
 
 // reserved reports whether a user template folder can't be named id.
 func reserved(id string) bool { return id == CustomID || slices.Contains(builtinOrder, id) }
@@ -53,12 +60,17 @@ type Template struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
+	Tags        []string  `json:"tags,omitempty"`
 	Builtin     bool      `json:"builtin"`
 	Docx        DocxStyle `json:"docx"`
 	Base        string    `json:"base"`     // a custom template's base template; "" for others
 	Style       Style     `json:"style"`    // a custom template's changes to its base; a saved one's (see Save) to the template it was made from
-	Theme       *Theme    `json:"theme"`    // the whole look, for a template drawn by Theme Studio's (see Theme); nil for others
+	Theme       *Theme    `json:"theme"`    // the whole look, for a template drawn by Template Studio's (see Theme); nil for others
 	Modified    int64     `json:"modified"` // when a user template's files last changed, in Unix milliseconds; 0 for a built-in one
+	// The Theme settings a template that draws itself reads, with its own
+	// look's values: Template Studio keeps its Typst (which reads its theme
+	// through style.typ) and offers only these. Nil for others.
+	Studio map[string]any `json:"studio,omitempty"`
 
 	dir       string // the user template's folder; "" for a built-in one
 	baseStyle Style  // a custom template's base's Style
@@ -142,7 +154,7 @@ func (s Style) over(b Style) Style {
 }
 
 // Custom is a document's own template: the template it's based on, with
-// some fonts, colors and look changed, or a whole Theme made in Theme Studio
+// some fonts, colors and look changed, or a whole Theme made in Template Studio
 // (Base is then what it started from). It's kept beside the document (see
 // ReadCustom) and named in its front matter by CustomID.
 type Custom struct {
@@ -179,10 +191,15 @@ func (c Custom) Template() Template {
 	t := Get(c.Base)
 	if c.Theme != nil {
 		th := c.Theme.clone()
-		return Template{
+		ct := Template{
 			ID: CustomID, Name: "Custom", Base: t.ID, Theme: th, Docx: th.Docx(),
-			Description: "This document's own theme, started from " + t.Name + ".",
+			Tags:        t.Tags,
+			Description: "This document's own template, started from " + t.Name + ".",
 		}
+		if t.Studio != nil { // drawn by the base's own Typst
+			ct.Studio, ct.Builtin, ct.dir = t.Studio, t.Builtin, t.dir
+		}
+		return ct
 	}
 	t.Description = "This document's own version of " + t.Name + "."
 	t.baseStyle = t.Style
@@ -331,7 +348,8 @@ type DocxStyle struct {
 	NumberedHeadings bool      `json:"numberedHeadings"`         // 1, 1.1, 1.1.1
 	TitleSize        float64   `json:"titleSize"`                // points
 	TitleColor       string    `json:"titleColor"`               //
-	TitleAlign       string    `json:"titleAlign"`               // "left" or "center"
+	TitleAlign       string    `json:"titleAlign"`               // "left", "center" or "right"
+	EntryTabs        bool      `json:"entryTabs,omitempty"`      // right-align dates and locations after " | "
 	TitleRule        bool      `json:"titleRule"`                // a hairline under the title and byline
 	CaptionSize      float64   `json:"captionSize"`              // points
 	CaptionColor     string    `json:"captionColor"`             //
@@ -485,9 +503,9 @@ func Problem(id string) string {
 }
 
 // Source is the template's Typst file (a custom template's base's, or
-// Theme Studio's for its theme).
+// Template Studio's for its theme unless its base draws itself).
 func (t Template) Source() ([]byte, error) {
-	if t.Theme != nil && t.dir == "" {
+	if t.Theme != nil && t.Studio == nil && t.dir == "" {
 		return studioTyp, nil
 	}
 	if t.Builtin {
@@ -541,6 +559,14 @@ func decode(b []byte) (Template, error) {
 	if err == nil {
 		err = t.Style.Check()
 	}
+	if err == nil && t.Studio != nil && t.Theme == nil {
+		var th Theme
+		b, _ := json.Marshal(t.Studio)
+		if err = json.Unmarshal(b, &th); err == nil {
+			th = studioTheme(t.Studio, Style{})
+			err = th.Check()
+		}
+	}
 	if err == nil && t.Theme != nil {
 		if err = t.Theme.Check(); err == nil {
 			t.Docx = t.Theme.Docx()
@@ -591,7 +617,7 @@ func Rename(id, name, description string) error {
 	return writeMeta(t.dir, t)
 }
 
-// SetTheme gives the user's template id, one made in Theme Studio, the
+// SetTheme gives the user's template id, one made in Template Studio, the
 // theme th.
 func SetTheme(id string, th Theme) error {
 	t, err := User(id)
@@ -599,15 +625,17 @@ func SetTheme(id string, th Theme) error {
 		return err
 	}
 	if t.Theme == nil {
-		return fmt.Errorf("%s wasn't made in Theme Studio", t.Name)
+		return fmt.Errorf("%s wasn't made in Template Studio", t.Name)
 	}
 	if err := th.Check(); err != nil {
 		return err
 	}
 	t.Theme, t.Docx = &th, th.Docx()
-	// The template drawn as this app draws themes.
-	if err := atomicfile.Write(filepath.Join(t.dir, "template.typ"), studioTyp, 0o644); err != nil {
-		return err
+	// The template drawn as this app draws themes, unless it draws itself.
+	if t.Studio == nil {
+		if err := atomicfile.Write(filepath.Join(t.dir, "template.typ"), studioTyp, 0o644); err != nil {
+			return err
+		}
 	}
 	return writeMeta(t.dir, t)
 }
@@ -759,10 +787,12 @@ func writeMeta(dir string, t Template) error {
 	meta, err := json.MarshalIndent(struct {
 		Name        string    `json:"name"`
 		Description string    `json:"description"`
+		Tags        []string  `json:"tags,omitempty"`
 		Docx        DocxStyle `json:"docx"`
 		Style       Style     `json:"style,omitzero"`
 		Theme       *Theme    `json:"theme,omitempty"`
-	}{t.Name, t.Description, t.Docx, t.Style, t.Theme}, "", "  ")
+		Studio      any       `json:"studio,omitempty"`
+	}{t.Name, t.Description, t.Tags, t.Docx, t.Style, t.Theme, t.Studio}, "", "  ")
 	if err != nil {
 		return err
 	}

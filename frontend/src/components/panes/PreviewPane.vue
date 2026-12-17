@@ -19,7 +19,7 @@ const props = defineProps<{
   selection?: ThemeSelection | null;
 }>();
 const guides = shallowRef(true);
-// showSample shows Theme Studio's sample text, or the document again, from the top.
+// showSample shows Template Studio's sample text, or the document again, from the top.
 function showSample(sample: boolean) {
   if (state.sampleDoc === sample) return;
   state.sampleDoc = sample;
@@ -254,7 +254,7 @@ defineExpose({ scroller, blocks });
           <button
             type="button"
             :aria-pressed="!state.sampleDoc"
-            title="Your Document: preview the theme on this document"
+            title="Your Document: preview the template on this document"
             @click="showSample(false)"
           >
             Your document
@@ -262,7 +262,7 @@ defineExpose({ scroller, blocks });
           <button
             type="button"
             :aria-pressed="state.sampleDoc"
-            title="Sample Text: preview the theme on placeholder text with one of everything"
+            title="Sample Text: preview the template on placeholder text with one of everything"
             @click="showSample(true)"
           >
             Sample text

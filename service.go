@@ -1899,7 +1899,7 @@ func (s *DocService) SetTemplateTheme(theme templates.Theme) (templates.Template
 		return templates.Template{}, err
 	}
 	if c == nil || c.Theme == nil {
-		return templates.Template{}, errors.New("this document has no theme of its own: open Theme Studio first")
+		return templates.Template{}, errors.New("this document has no template of its own: open Template Studio first")
 	}
 	c.Theme = &theme
 	if err := s.writeCustom(p, c); err != nil {
@@ -1908,7 +1908,7 @@ func (s *DocService) SetTemplateTheme(theme templates.Theme) (templates.Template
 	return c.Template(), nil
 }
 
-// TemplateTheme is the template id's look as a theme, for Theme Studio to
+// TemplateTheme is the template id's look as a theme, for Template Studio to
 // start from.
 func (s *DocService) TemplateTheme(id string) templates.Theme {
 	return templates.ThemeOf(templates.Get(id))
@@ -1922,7 +1922,7 @@ func (s *DocService) UpdateTemplateTheme(id string) error {
 		return err
 	}
 	if c == nil || c.Theme == nil {
-		return errors.New("this document has no theme of its own")
+		return errors.New("this document has no template of its own")
 	}
 	return templates.SetTheme(id, *c.Theme)
 }

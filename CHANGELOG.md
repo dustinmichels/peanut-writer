@@ -1,13 +1,25 @@
 # Changelog
 
+## 2026-12-17
+
+- **One word for a document's look: template.** Theme Studio is now **Template Studio**, the Designs dialog is
+  **Templates**, and Remove Theme is **Reset to Template**.
+- **Design → See More** now filters templates by tag and adds three illustrated templates: Pelagic, Perigee and Wayfinder.
+  Everyday templates now come first, and the command palette's **Change Template** opens the full list.
+- **Template Studio** keeps every illustrated template's own artwork, showing the settings each one reads, and clicking
+  its title, headings, quotes or footer inspects them; a large title no longer overlaps its subtitle.
+- **Bicycle** is now a playful general document (a road bike on the title's road, wheels for bullets, a
+  bike riding the footer) instead of a résumé, and **Nutrition Facts** and **Letterhead** are gone.
+
 ## 2026-12-16
 
+- **Design** adds Field Guide, Broadsheet, Concert Program, Studio Résumé, Bicycle and Letterhead.
 - Documents open without waiting for offscreen layout. The editor measures nearby content first, pauses during scrolling and remembers heights for reopening.
 - **Browse Recent Documents…** (File menu) shows the last 30 documents as a sortable, filterable table with when each
   last changed; the Open Recent lists show the newest 8.
 - **Go to heading**: the command palette lists each top-level heading ("Goto: Week 8"), and ⌘P opens it on just
   those, as in Zed.
-- **Theme Studio is a design workspace**: the writing panes tuck away while you inspect styles on the document itself,
+- **Template Studio is a design workspace**: the writing panes tuck away while you inspect styles on the document itself,
   drag margin and spacing guides, and undo or redo theme changes; Done restores your writing layout. Sample text
   shows the theme on lorem ipsum with one of everything.
 - The table of contents' heading can be renamed or removed from its editor bar (`[TOC]{title="Outline"}`,
@@ -24,7 +36,7 @@
   export (turn it back on in Settings).
 - **Export as Web Page** writes `Name.html` straight into the `peanOUT` folder, no dialog, and offers Show in Finder or
   Open in Browser.
-- **Status bar**: the template name opens the Designs dialog, which now has Customize and Create New (Theme Studio)
+- **Status bar**: the template name opens the Designs dialog, which now has Customize and Create New (Template Studio)
   buttons; "Format on save" shows while auto format is on, spins while it runs, and shows why it failed; beside
   it, the heading rules ("Title Case, ## top level") open Settings filtered to them.
 - **Code blocks**: typing ` ``` ` makes a whole block with a language field on its top line, so the fence can't be
@@ -63,7 +75,7 @@
 
 ## 2026-12-15
 
-- **Theme Studio** (Design → Theme Studio) designs every part of a document's look (page, margins and columns, header
+- **Template Studio** (Design → Template Studio) designs every part of a document's look (page, margins and columns, header
   and page numbers, fonts and spacing, the title block, each heading level, lists, links, quotes, code, tables,
   captions and footnotes) with a live preview, starting from any template, and saves it as a reusable template.
 

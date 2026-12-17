@@ -1,5 +1,6 @@
 {
   "name": "Report",
+  "tags": ["Business", "Research"],
   "description": "A polished business report: serif body, crisp sans headings, a teal accent and running headers.",
   "docx": {
     "paper": "letter",

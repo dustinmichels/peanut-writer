@@ -1,5 +1,6 @@
 {
   "name": "Book",
+  "tags": ["Literary", "Publishing"],
   "description": "Long writing in chapters: Palatino, a title page, each chapter on a new page, indented justified paragraphs.",
   "docx": {
     "paper": "letter",

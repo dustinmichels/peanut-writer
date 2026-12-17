@@ -72,9 +72,14 @@ export interface DocxStyle {
     "titleColor": string;
 
     /**
-     * "left" or "center"
+     * "left", "center" or "right"
      */
     "titleAlign": string;
+
+    /**
+     * right-align dates and locations after " | "
+     */
+    "entryTabs"?: boolean;
 
     /**
      * a hairline under the title and byline
@@ -218,6 +223,7 @@ export interface Template {
     "id": string;
     "name": string;
     "description": string;
+    "tags"?: string[] | null;
     "builtin": boolean;
     "docx": DocxStyle;
 
@@ -232,7 +238,7 @@ export interface Template {
     "style": Style;
 
     /**
-     * the whole look, for a template drawn by Theme Studio's (see Theme); nil for others
+     * the whole look, for a template drawn by Template Studio's (see Theme); nil for others
      */
     "theme": Theme | null;
 
@@ -240,10 +246,17 @@ export interface Template {
      * when a user template's files last changed, in Unix milliseconds; 0 for a built-in one
      */
     "modified": number;
+
+    /**
+     * The Theme settings a template that draws itself reads, with its own
+     * look's values: Template Studio keeps its Typst (which reads its theme
+     * through style.typ) and offers only these. Nil for others.
+     */
+    "studio"?: { [_ in string]?: any } | null;
 }
 
 /**
- * Theme is a whole look, every part of it set: what Theme Studio edits. A
+ * Theme is a whole look, every part of it set: what Template Studio edits. A
  * template with one is drawn by studio.typ, which reads it as theme.json, and
  * its Word styles come from it (see Docx). Colors are RRGGBB; one that may be
  * "" is none (or, where noted, another's).

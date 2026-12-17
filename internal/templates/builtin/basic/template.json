@@ -1,5 +1,6 @@
 {
   "name": "Basic",
+  "tags": ["Everyday", "Minimal"],
   "description": "Plain and compact: Times New Roman 11pt, single spaced, bold body-size headings, black throughout.",
   "docx": {
     "paper": "letter",

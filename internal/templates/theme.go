@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -15,7 +16,7 @@ import (
 //go:embed studio.typ
 var studioTyp []byte
 
-// Theme is a whole look, every part of it set: what Theme Studio edits. A
+// Theme is a whole look, every part of it set: what Template Studio edits. A
 // template with one is drawn by studio.typ, which reads it as theme.json, and
 // its Word styles come from it (see Docx). Colors are RRGGBB; one that may be
 // "" is none (or, where noted, another's).
@@ -125,7 +126,7 @@ type HeadingStyle struct {
 	Rule       string  `json:"rule"` // one of HeadingRules, in the accent color
 }
 
-// The choices a Theme has (Theme Studio offers the same).
+// The choices a Theme has (Template Studio offers the same).
 var (
 	Aligns           = []string{"left", "center", "right"}
 	Cases            = []string{"none", "upper", "smallcaps"}
@@ -303,6 +304,9 @@ func ThemeOf(t Template) Theme {
 	if t.Theme != nil {
 		return *t.Theme.clone()
 	}
+	if t.Studio != nil {
+		return studioTheme(t.Studio, t.TypstStyle())
+	}
 	d, th := t.Docx, DefaultTheme()
 	if d.Paper == "a4" {
 		th.Paper = "a4"
@@ -354,6 +358,69 @@ func ThemeOf(t Template) Theme {
 		th.PageNumbers = "none"
 	}
 	return th
+}
+
+// studioTheme is a template that draws itself as a theme: its Studio values
+// (headings merged level by level) over DefaultTheme, with the changes s
+// (Customize's) made, which its Typst reads through the theme too.
+func studioTheme(studio map[string]any, s Style) Theme {
+	var base map[string]any
+	b, _ := json.Marshal(DefaultTheme())
+	_ = json.Unmarshal(b, &base)
+	b, _ = json.Marshal(merge(base, studio))
+	var th Theme
+	_ = json.Unmarshal(b, &th) // decode checks it reads (see Check)
+	th.BodyFont = cmp.Or(s.BodyFont, th.BodyFont)
+	th.HeadingFont = cmp.Or(s.HeadingFont, th.HeadingFont)
+	th.MonoFont = cmp.Or(s.MonoFont, th.MonoFont)
+	th.FontSize = cmp.Or(s.FontSize, th.FontSize)
+	th.TextColor = cmp.Or(s.TextColor, th.TextColor)
+	th.TitleColor = cmp.Or(s.TitleColor, th.TitleColor)
+	th.CaptionColor = cmp.Or(s.CaptionColor, th.CaptionColor)
+	th.AccentColor = cmp.Or(s.AccentColor, th.AccentColor)
+	th.TableHeaderFill = cmp.Or(s.TableHeaderFill, th.TableHeaderFill)
+	th.LineSpacing = cmp.Or(s.LineSpacing, th.LineSpacing)
+	th.HeadingIcon = cmp.Or(s.HeadingIcon, th.HeadingIcon)
+	th.HeadingNumbers = cmp.Or(s.HeadingNumbers, th.HeadingNumbers)
+	if s.HeadingColor != "" {
+		for i := range th.Headings {
+			th.Headings[i].Color = s.HeadingColor
+		}
+	}
+	if s.Bullet != "" {
+		th.Bullets = []string{s.Bullet}
+	}
+	if s.Footer == "none" {
+		th.PageNumbers = "none"
+	}
+	return th
+}
+
+// merge is over's values over base's, objects and arrays merged entry by
+// entry (an array entry over has no base for is over's).
+func merge(base, over any) any {
+	switch o := over.(type) {
+	case map[string]any:
+		b, _ := base.(map[string]any)
+		m := make(map[string]any, len(b)+len(o))
+		maps.Copy(m, b)
+		for k, v := range o {
+			m[k] = merge(b[k], v)
+		}
+		return m
+	case []any:
+		b, _ := base.([]any)
+		a := make([]any, len(o))
+		for i, v := range o {
+			var bi any // a level base lacks starts as its last
+			if len(b) > 0 {
+				bi = b[min(i, len(b)-1)]
+			}
+			a[i] = merge(bi, v)
+		}
+		return a
+	}
+	return over
 }
 
 // Docx is t as Word styles: as close as Word's one margin, heading color

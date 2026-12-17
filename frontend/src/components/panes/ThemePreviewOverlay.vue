@@ -5,12 +5,15 @@ import {
   adjustmentLimits,
   clampAdjustment,
   dragAdjustment,
+  readsAdjustment,
   regionAt,
   regionLabel,
+  studioReads,
   type ThemeAdjustment,
   type ThemeRegion,
   type ThemeSelection,
 } from "@/lib/theme-inspector";
+import { state } from "@/lib/store";
 
 const props = defineProps<{
   page: number;
@@ -109,6 +112,8 @@ interface Drag {
   region: ThemeRegion | null;
 }
 const drag = shallowRef<Drag | null>(null);
+// A template that draws itself gets guides only for what it reads.
+const reads = computed(() => studioReads(state.custom?.studio));
 let moved = false;
 function valueFor(key: ThemeAdjustment["key"], value: number) {
   return drag.value?.handle.key === key ? drag.value.value : value;
@@ -174,6 +179,7 @@ const handles = computed<Handle[]>(() => {
     above = false,
     level?: number,
   ) => {
+    if (!readsAdjustment(reads.value, key)) return;
     value = valueFor(key, value);
     result.push({
       key,
@@ -200,8 +206,10 @@ const handles = computed<Handle[]>(() => {
       if (["title", "subtitle", "byline"].includes(part.kind))
         bottom = Math.max(bottom, part.y + part.h);
     }
-    addSpace("titleSpaceBelow", "Title block space below", theme.titleSpaceBelow);
-    result[result.length - 1].y = bottom + valueFor("titleSpaceBelow", theme.titleSpaceBelow);
+    if (readsAdjustment(reads.value, "titleSpaceBelow")) {
+      addSpace("titleSpaceBelow", "Title block space below", theme.titleSpaceBelow);
+      result[result.length - 1].y = bottom + valueFor("titleSpaceBelow", theme.titleSpaceBelow);
+    }
   } else if (region.kind === "text") {
     addSpace("paragraphSpacing", "Paragraph space below", theme.paragraphSpacing);
   }

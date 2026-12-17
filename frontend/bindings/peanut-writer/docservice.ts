@@ -494,7 +494,7 @@ export function TemplatePreview(id: string): $CancellablePromise<string> {
 }
 
 /**
- * TemplateTheme is the template id's look as a theme, for Theme Studio to
+ * TemplateTheme is the template id's look as a theme, for Template Studio to
  * start from.
  */
 export function TemplateTheme(id: string): $CancellablePromise<templates$0.Theme> {

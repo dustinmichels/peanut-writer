@@ -361,11 +361,11 @@ const fixed: Command[] = [
   {
     id: "designs",
     group: "Design",
-    label: "See All Designs…",
+    label: "Change Template (See All Templates)…",
     run: () => (state.dialog = { kind: "designs" }),
   },
   { id: "customize", group: "Design", label: "Customize Template", run: customizeTemplate },
-  { id: "themeStudio", group: "Design", label: "Theme Studio", run: openThemeStudio },
+  { id: "themeStudio", group: "Design", label: "Template Studio", run: openThemeStudio },
   {
     id: "saveTemplate",
     group: "Design",

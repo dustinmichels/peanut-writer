@@ -53,8 +53,9 @@ hide: subtitle, date
 - `date`: `today` or any fixed text. `hide`: comma-separated properties to keep but not print.
 - `citation-style`: `apa` (default), `chicago-author-date`, `harvard-cite-them-right`, `ieee`, `mla`, `nature`,
   `vancouver`. No footnote styles.
-- Set only if asked: `template` (`classic` default, `wordy`, `basic`, `academic`, `report`, `technical`, `memo`,
-  `minimal`, `manuscript`, `book`, `elegant`, `editorial`, `journal`, `peanut`, `peanut-lite`, `custom`, or a user
+- Set only if asked: `template` (`classic` default, `field-guide`, `broadsheet`, `academic`, `concert-program`,
+  `studio-resume`, `pelagic`, `perigee`, `wayfinder`, `bicycle`, `wordy`, `basic`, `minimal`, `memo`, `report`,
+  `technical`, `journal`, `manuscript`, `book`, `elegant`, `editorial`, `peanut`, `peanut-lite`, `custom`, or a user
   template's name); `paragraphs` (`spaced` or `indented`, overriding the template's paragraph style).
 - `zotero`: the Zotero collection the sources sync with (`My Library / Thesis`, or `all`). The app sets it; keep it if
   present, never add it.

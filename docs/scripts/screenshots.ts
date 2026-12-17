@@ -48,10 +48,10 @@ const scenes: Scene[] = [
     },
   },
   {
-    name: "theme-studio",
+    name: "template-studio",
     setup: async (page) => {
       await tab(page, "Design");
-      await ribbonButton(page, "Theme Studio");
+      await ribbonButton(page, "Template Studio");
       await page.locator("section.studio nav.rail button", { hasText: "Headings" }).click();
     },
   },

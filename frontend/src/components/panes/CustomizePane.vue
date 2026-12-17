@@ -164,7 +164,7 @@ const fileHint = computed(() =>
             :value="state.custom?.base"
             @change="changeBase(($event.target as HTMLSelectElement).value)"
           >
-            <!-- A theme's template is changed in Theme Studio. -->
+            <!-- A theme's template is changed in Template Studio. -->
             <template v-for="t in state.templates" :key="t.id">
               <option v-if="!t.theme" :value="t.id">{{ t.name }}</option>
             </template>
@@ -308,10 +308,10 @@ const fileHint = computed(() =>
       <button
         type="button"
         class="btn"
-        title="Theme Studio: set every part of the look, starting from these changes"
+        title="Template Studio: set every part of the look, starting from these changes"
         @click="(flush(), openThemeStudio())"
       >
-        More in Theme Studio…
+        More in Template Studio…
       </button>
       <button
         type="button"

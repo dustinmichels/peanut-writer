@@ -1,7 +1,7 @@
 # Keeping documents' looks stable when templates change
 
 A document names its template by ID (its folder name, e.g. `minimal`) in front matter. `Name.template.json` exists
-only once customized, and holds `Base` plus a style delta; only Theme Studio themes store the whole look. An unknown ID
+only once customized, and holds `Base` plus a style delta; only Template Studio themes store the whole look. An unknown ID
 silently becomes Default (`Get` in `internal/templates/templates.go`).
 
 ## Idea considered: always store a copy of the theme with the document

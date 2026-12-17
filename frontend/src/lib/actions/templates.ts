@@ -54,7 +54,7 @@ export async function customizeTemplate() {
 }
 
 // openThemeStudio gives the document its own theme, made from the template
-// it uses (unless it has one already), uses it, and shows Theme Studio in
+// it uses (unless it has one already), uses it, and shows Template Studio in
 // place of the editor. Again, it goes back to the editor.
 export async function openThemeStudio() {
   if (state.customizing && state.custom?.theme) {
@@ -62,7 +62,7 @@ export async function openThemeStudio() {
     return;
   }
   await styling; // a Customize change still being saved goes into the theme
-  const t = await run("Theme Studio", () => DocService.ThemeStudio(state.template));
+  const t = await run("Template Studio", () => DocService.ThemeStudio(state.template));
   if (!t) return;
   state.custom = t;
   if (state.template !== t.id) setTemplate(t.id);

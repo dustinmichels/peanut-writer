@@ -1,5 +1,6 @@
 {
   "name": "Academic",
+  "tags": ["Research", "Technical"],
   "description": "In the spirit of a LaTeX article: Computer Modern, numbered sections, justified text, centered title.",
   "docx": {
     "paper": "letter",

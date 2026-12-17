@@ -73,11 +73,34 @@ func (w *writer) titleBlock(m doc.Meta) {
 func (w *writer) blocks(bs []doc.Block) {
 	for i := range bs {
 		w.afterPara = i > 0 && bs[i-1].Type == doc.BlockParagraph
-		w.block(&bs[i])
+		afterEntry := w.st.EntryTabs && i > 0 && bs[i-1].Type == doc.BlockHeading && (bs[i-1].Level == 2 || bs[i-1].Level == 3)
+		w.block(&bs[i], afterEntry)
 	}
 }
 
-func (w *writer) block(b *doc.Block) {
+// entry writes a résumé row with a right tab, preserving inline formatting
+// and heading bookmarks. Only a literal separator in prose counts.
+func (w *writer) entry(xs []doc.Inline, dotted bool) (string, string) {
+	for i, x := range xs {
+		if x.Type != doc.InlineText {
+			continue
+		}
+		left, right, ok := strings.Cut(x.Text, " | ")
+		if !ok {
+			continue
+		}
+		leader := ""
+		if dotted {
+			leader = ` w:leader="dot"`
+		}
+		tabs := fmt.Sprintf(`<w:tabs><w:tab w:val="right"%s w:pos="%d"/></w:tabs>`, leader, w.textW-w.right)
+		p := runProps{i: !dotted}
+		return tabs, w.inlines(xs[:i], p) + w.run(left+"\t"+right, p) + w.inlines(xs[i+1:], p)
+	}
+	return "", w.inlines(xs, runProps{})
+}
+
+func (w *writer) block(b *doc.Block, afterEntry bool) {
 	switch b.Type {
 	case doc.BlockParagraph:
 		style := w.paraStyle
@@ -85,14 +108,24 @@ func (w *writer) block(b *doc.Block) {
 			// As in the PDF, only a paragraph after a paragraph is indented.
 			style = "FirstParagraph"
 		}
-		w.para(style, w.ind(style, 0), w.inlines(b.Inlines, runProps{}))
+		if afterEntry {
+			tabs, runs := w.entry(b.Inlines, false)
+			w.para(style, tabs+w.ind(style, 0), runs)
+		} else {
+			w.para(style, w.ind(style, 0), w.inlines(b.Inlines, runProps{}))
+		}
 	case doc.BlockHeading:
 		if w.inNote {
 			// A heading in a footnote stays out of the outline and the TOC.
 			w.para(w.paraStyle, w.ind(w.paraStyle, 0), w.inlines(b.Inlines, runProps{b: true}))
 			return
 		}
-		runs := w.inlines(b.Inlines, runProps{})
+		var tabs, runs string
+		if w.st.EntryTabs && (b.Level == 2 || b.Level == 3) {
+			tabs, runs = w.entry(b.Inlines, true)
+		} else {
+			runs = w.inlines(b.Inlines, runProps{})
+		}
 		if w.st.HeadingIcon != "" {
 			runs = w.run(templates.IconText(w.st.HeadingIcon)+" ", runProps{}) + runs
 		}
@@ -101,7 +134,7 @@ func (w *writer) block(b *doc.Block) {
 			runs = fmt.Sprintf(`<w:bookmarkStart w:id="%d" w:name="%s"/>%s<w:bookmarkEnd w:id="%[1]d"/>`, w.bookmarkID, name, runs)
 		}
 		style := fmt.Sprintf("Heading%d", min(max(b.Level, 1), 6))
-		w.para(style, w.ind(style, 0), runs)
+		w.para(style, tabs+w.ind(style, 0), runs)
 	case doc.BlockList:
 		w.list(b, 0, w.indent)
 	case doc.BlockQuote:
@@ -235,7 +268,7 @@ func (w *writer) list(b *doc.Block, depth, base int) {
 			default:
 				saved := w.indent
 				w.indent = text
-				w.block(c)
+				w.block(c, false)
 				w.indent = saved
 			}
 		}

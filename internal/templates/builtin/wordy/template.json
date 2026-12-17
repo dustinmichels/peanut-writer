@@ -1,5 +1,6 @@
 {
   "name": "Wordy",
+  "tags": ["Business", "Everyday"],
   "description": "Familiar as a fresh Word document: Aptos, blue headings, 1-inch margins.",
   "docx": {
     "paper": "letter",

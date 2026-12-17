@@ -22,7 +22,7 @@ type Page struct {
 	rev     int      // the live preview's revision drawn on it (see live.go), or 0
 }
 
-// Region is an actual rendered fragment of a Theme Studio style, in page
+// Region is an actual rendered fragment of a Template Studio style, in page
 // points. A style can have several fragments, across lines and pages.
 // Line is zero for template content or when no source mark is available.
 type Region struct {

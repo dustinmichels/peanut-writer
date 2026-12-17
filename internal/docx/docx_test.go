@@ -200,6 +200,17 @@ func TestWrite(t *testing.T) {
 	}
 }
 
+func TestEntryTabs(t *testing.T) {
+	src := "# Work\n\n## Planner | 2024\n\n*City Hall* | Providence\n\nLeave this | alone."
+	st := templates.Get("classic").Docx
+	st.EntryTabs = true
+	xml := styledPartXML(t, src, "", "word/document.xml", st)
+	if strings.Count(xml, `<w:tab w:val="right"`) != 2 || strings.Count(xml, `w:leader="dot"`) != 1 ||
+		!strings.Contains(xml, "Leave this | alone.") || !strings.Contains(xml, "Providence") {
+		t.Fatalf("expected a dotted date, plain location tab and unchanged prose: %s", xml)
+	}
+}
+
 // A hand-edited template.json's odd values still make a file Word opens:
 // font sizes 1–1638pt, spacing 0–1584pt, the text inside the page.
 func TestOddStylesStayInWordsLimits(t *testing.T) {
@@ -498,7 +509,12 @@ func TestNumberedItemsInFootnotes(t *testing.T) {
 // in dir, written in the first template.
 func partXML(t *testing.T, src, dir, name string) string {
 	t.Helper()
-	out, err := Write(doc.Parse(src, dir), templates.List()[0].Docx, Options{})
+	return styledPartXML(t, src, dir, name, templates.List()[0].Docx)
+}
+
+func styledPartXML(t *testing.T, src, dir, name string, style templates.DocxStyle) string {
+	t.Helper()
+	out, err := Write(doc.Parse(src, dir), style, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

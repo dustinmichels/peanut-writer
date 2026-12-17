@@ -98,7 +98,7 @@ func TestEveryTemplateRendersEverything(t *testing.T) {
 		if !tpl.Builtin {
 			continue
 		}
-		// And Theme Studio's template, drawing each built-in's look as a
+		// And Template Studio's template, drawing each built-in's look as a
 		// theme with its choices varied, so every choice is drawn.
 		th := templates.ThemeOf(tpl)
 		pick := func(opts []string) string { return opts[i%len(opts)] }

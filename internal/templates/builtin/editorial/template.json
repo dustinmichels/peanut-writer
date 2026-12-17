@@ -1,5 +1,6 @@
 {
   "name": "Editorial",
+  "tags": ["Literary", "Publishing"],
   "description": "A modern magazine feature: Iowan Old Style text, Avenir Next headlines, a brick-red accent, pull quotes.",
   "docx": {
     "paper": "letter",

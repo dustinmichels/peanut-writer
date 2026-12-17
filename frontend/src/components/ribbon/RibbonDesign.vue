@@ -26,8 +26,8 @@ import { state } from "@/lib/store";
       <RibbonButton
         big
         :icon="SwatchBook"
-        label="Theme Studio"
-        title="Theme Studio: design every part of this document's look (page, headings, title, lists, tables, code, captions) and save it as a template"
+        label="Template Studio"
+        title="Template Studio: design every part of this document's look (page, headings, title, lists, tables, code, captions) and save it as a template"
         :active="state.customizing && !!state.custom?.theme"
         @click="openThemeStudio"
       />

@@ -6,7 +6,8 @@ the title block are set. Switching templates never changes your text ([why](./st
 ## Choosing a template
 
 The **Design** tab shows a few templates on a sample page (always the one in use); click one and the preview changes.
-**See More** lists every template beside your own document as it looks in the one you pick: **Done** keeps it,
+**See More** lists every template beside your document. Pick a tag on the left to narrow the list or **All** to
+clear the filter. Click a template to preview it: **Done** keeps it,
 **Cancel** goes back. The choice is saved in the document. The [command palette](./writing#the-command-palette) has a
 command per template too.
 
@@ -14,23 +15,40 @@ command per template too.
 
 ## Built-in templates
 
-| Template        | Looks like                                                                                      |
-| --------------- | ----------------------------------------------------------------------------------------------- |
-| **Classic**     | Timeless and calm: Georgia, pine-green headings, italic subheads, 1-inch margins. Default.      |
-| **Wordy**       | A fresh Word document: Aptos, blue headings, 1-inch margins.                                    |
-| **Basic**       | Plain and compact: Times New Roman 11 pt, single spaced, bold body-size headings, all black.    |
-| **Academic**    | A LaTeX article: Computer Modern, numbered sections, justified text, centered title.            |
-| **Report**      | A business report: serif body, crisp sans headings, a teal accent, running headers.             |
-| **Technical**   | Docs and specs: PT Sans, numbered headings in slate blue, code panels, quotes as note callouts. |
-| **Memo**        | An office memo: From / Date / Re / Subject between navy rules, a summary bar, "Page n of N".    |
-| **Minimal**     | Quiet Swiss-style sans: black and grays, generous white space, hairline rules.                  |
-| **Manuscript**  | An APA-style paper ready to submit: Times 12 pt, double spaced, indented paragraphs.            |
-| **Book**        | Long writing: Palatino, a title page, each chapter on a new page, indented justified text.      |
-| **Elegant**     | A finely set book page: old-style serif, justified text, small-caps headings, claret.           |
-| **Editorial**   | A modern magazine feature: Iowan Old Style text, Avenir Next headlines, brick red, pull quotes. |
-| **Journal**     | A two-column paper: STIX Two at 10 pt, numbered sections, title and abstract across the top.    |
-| **Peanut**      | Warm and friendly: rounded headings, roasted-peanut browns, soft cream table headers.           |
-| **Peanut Lite** | Peanut without the peanut icons.                                                                |
+| Template            | Looks like                                                                                      |
+| ------------------- | ----------------------------------------------------------------------------------------------- |
+| **Classic**         | Timeless and calm: Georgia, pine-green headings, italic subheads, 1-inch margins. Default.      |
+| **Field Guide**     | A naturalist’s reference with forest-green ink, orange accents and field notes.                 |
+| **Broadsheet**      | A newspaper with a full-width masthead, a ruled issue line, two columns and pull quotes.        |
+| **Academic**        | A LaTeX article: Computer Modern, numbered sections, justified text, centered title.            |
+| **Concert Program** | A chamber music program with centered type, plum and gold ornament and room for movements.      |
+| **Studio Résumé**   | A creative CV with a cobalt nameplate, contact details on the right and ruled section labels.   |
+| **Pelagic**         | A coastal essay with layered waves, a setting sun and centered italic pull quotes.              |
+| **Perigee**         | A research brief with an orbital diagram, numbered sections and monospaced captions.            |
+| **Wayfinder**       | An itinerary with a transit map and station markers beside each main heading.                   |
+| **Bicycle**         | A road bike on the title's road, spoked-wheel bullets, a bike riding the footer.                |
+| **Wordy**           | A fresh Word document: Aptos, blue headings, 1-inch margins.                                    |
+| **Basic**           | Plain and compact: Times New Roman 11 pt, single spaced, bold body-size headings, all black.    |
+| **Minimal**         | Quiet Swiss-style sans: black and grays, generous white space, hairline rules.                  |
+| **Memo**            | An office memo: From / Date / Re / Subject between navy rules, a summary bar, "Page n of N".    |
+| **Report**          | A business report: serif body, crisp sans headings, a teal accent, running headers.             |
+| **Technical**       | Docs and specs: PT Sans, numbered headings in slate blue, code panels, quotes as note callouts. |
+| **Journal**         | A two-column paper: STIX Two at 10 pt, numbered sections, title and abstract across the top.    |
+| **Manuscript**      | An APA-style paper ready to submit: Times 12 pt, double spaced, indented paragraphs.            |
+| **Book**            | Long writing: Palatino, a title page, each chapter on a new page, indented justified text.      |
+| **Elegant**         | A finely set book page: old-style serif, justified text, small-caps headings, claret.           |
+| **Editorial**       | A modern magazine feature: Iowan Old Style text, Avenir Next headlines, brick red, pull quotes. |
+| **Peanut**          | Warm and friendly: rounded headings, roasted-peanut browns, soft cream table headers.           |
+| **Peanut Lite**     | Peanut without the peanut icons.                                                                |
+
+For **Studio Résumé**, put your name in Title, your role in Subtitle and your profile in Abstract. Header, Author,
+Topic and Date stack on the right, so you can use them for your location, email and portfolio. In **Broadsheet**,
+Title names the paper, Topic, Date and Author form the issue line, and each top-level heading starts a story.
+For **Concert Program**, use a top-level heading for each composer, a second-level heading for the piece and
+[manual line breaks](../reference/syntax) between movements. A block quote sets off the intermission.
+
+In **Bicycle**, the footer's little bike rides further along on each page, reaching the end on the last. For the
+closest match, install Source Sans 3.
 
 ## Customizing one document
 
@@ -53,9 +71,9 @@ adds it to your templates for any document to use. A customized document's own t
 
 The customization is saved beside the document as `Name.template.json` and reaches both the PDF and the Word file.
 
-## Designing a theme in Theme Studio
+## Designing a template in Template Studio
 
-**Design → Theme Studio** lets you set every part of the look, not just a few choices. It starts from the template the
+**Design → Template Studio** lets you set every part of the look, not just a few choices. It starts from the template the
 document uses (with any Customize changes). The editor, outline and toolbar step aside, leaving the document on the left
 and its styles on the right; **Done** brings them back.
 
@@ -68,7 +86,7 @@ Work on the page itself, like a browser's inspector:
   the guide above or below it to change its spacing. Escape cancels a drag.
 - **From the keyboard**: Tab to the page, the arrow keys step through its elements, Tab again reaches the guides,
   and the arrow keys nudge them.
-- **Undo** and **Redo** step through theme changes; a whole drag is one step.
+- **Undo** and **Redo** step through changes; a whole drag is one step.
 - **Sample text** swaps the page for placeholder text with one of everything (headings, lists, a quote, a table,
   code, an equation, a footnote), for styling what your document doesn't have yet; **Your document** swaps back.
 
@@ -87,10 +105,14 @@ The settings, by section:
   underline; quotes as a bar, an indent or a box; code background and size; tables ruled, gridded, lined or minimal,
   with header colors and striped rows; caption size, color, label style and placement.
 
-![Theme Studio: the document with its margin guides on the left, each heading level's settings on the right](/screenshots/theme-studio.png)
+![Template Studio: the document with its margin guides on the left, each heading level's settings on the right](/screenshots/template-studio.png)
 
-**Start from…** replaces the theme with any template's look. **Save as Template** adds the theme to your templates;
-a document using one of them can open it in Theme Studio and **Update** it. The theme is saved beside the document as
+Field Guide, Broadsheet, Concert Program and Studio Résumé draw their own artwork (Field Guide's treeline and ruler,
+Concert Program's frame), so Template Studio keeps drawing them their own way and shows only the settings they read; the
+rest of the panel's sections step aside.
+
+**Start from…** replaces the look with any template's. **Save as Template** adds it to your templates; a document
+using one of them can open it in Template Studio and **Update** it. The document's template is saved beside it as
 `Name.template.json`. Word gets what Word's styles can hold: one margin (the average of left and right), the first
 heading level's color and weight for every level, and the first bullet.
 
