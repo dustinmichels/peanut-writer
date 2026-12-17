@@ -1,6 +1,7 @@
 <script lang="ts">
 // The open modals, latest (on top) last: only the top one answers keys.
 const stack: symbol[] = [];
+export const modalOpen = () => stack.length > 0;
 </script>
 
 <script setup lang="ts">

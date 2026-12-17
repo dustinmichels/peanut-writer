@@ -14,6 +14,7 @@ import {
 } from "@/lib/actions";
 import { errorText, state, toast } from "@/lib/store";
 
+const props = defineProps<{ query?: string }>();
 const emit = defineEmits<{ close: [] }>();
 
 type Key =
@@ -114,7 +115,7 @@ const userValues = user as Record<Key, Value | null | undefined>;
 const docValues = doc as Record<Key, Value | null | undefined>;
 
 // The filter box is focused once the settings are shown, so typing narrows them.
-const query = ref("");
+const query = ref(props.query ?? "");
 const filterInput = useTemplateRef("filterInput");
 // matches says whether every word typed appears in text.
 const matches = (text: string) => {
@@ -212,6 +213,8 @@ async function submit() {
   state.showPeanut = after.peanut;
   state.peanutBusy = after.peanutActivity === "busy";
   state.autoFormat = after.autoFormat;
+  state.headingCase = after.headingCase;
+  state.topLevelH2 = after.topLevelH2;
   state.syncOnSave = after.syncOnSave;
   state.syncOnQuit = after.syncOnQuit;
   emit("close");

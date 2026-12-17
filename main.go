@@ -178,6 +178,8 @@ func menu(app *application.App, docs *DocService, updates *updates) *application
 	view.Add("Outline").SetAccelerator("CmdOrCtrl+Shift+B").OnClick(send("outline"))
 	view.Add("Focus Outline").SetAccelerator("CmdOrCtrl+Alt+O").OnClick(send("outlineFocus"))
 	view.Add("Focus on Section").SetAccelerator("CmdOrCtrl+Shift+F").OnClick(send("focusSection"))
+	view.Add("Outline: Fewer Levels").SetAccelerator("CmdOrCtrl+Alt+[").OnClick(send("outlineFewer"))
+	view.Add("Outline: More Levels").SetAccelerator("CmdOrCtrl+Alt+]").OnClick(send("outlineMore"))
 	view.Add("Versions").OnClick(send("versions"))
 	view.Add("Preview").SetAccelerator("CmdOrCtrl+R").OnClick(send("preview"))
 	view.Add("All Panes").SetAccelerator("CmdOrCtrl+Alt+Y").OnClick(send("allPanes"))

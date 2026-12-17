@@ -6,6 +6,7 @@ import {
   Minus,
   PanelRight,
   Plus,
+  Settings,
   TableOfContents,
 } from "lucide-vue-next";
 import { menu, toggleOutline, togglePreview } from "@/lib/actions";
@@ -18,6 +19,17 @@ const templateName = computed(
 );
 const zoomPct = computed(() => Math.round((state.zoom || state.fitZoom) * 100));
 const pages = computed(() => state.pages.length);
+// What auto format does to headings, e.g. "Title Case, ## top level".
+const headings = computed(() =>
+  [
+    ({ title: "Title Case", sentence: "Sentence case" } as Record<string, string>)[
+      state.headingCase
+    ],
+    state.topLevelH2 && "## top level",
+  ]
+    .filter(Boolean)
+    .join(", "),
+);
 </script>
 
 <template>
@@ -35,6 +47,15 @@ const pages = computed(() => state.pages.length);
       @click="state.dialog = { kind: 'designs' }"
     >
       Template: <b>{{ templateName }}</b>
+    </button>
+    <button
+      v-if="state.autoFormat && headings"
+      class="template headings"
+      :aria-label="`Headings: ${headings}`"
+      @click="state.dialog = { kind: 'settings', query: 'heading' }"
+    >
+      <Settings :size="12" />
+      <span class="more">Headings: <b>{{ headings }}</b></span>
     </button>
     <span
       v-if="state.autoFormat"
@@ -140,6 +161,22 @@ b {
 }
 .template:hover b {
   text-decoration: underline;
+}
+/* Just the icon until hovered, so the bar stays quiet. */
+.headings {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.headings .more {
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  transition: max-width 0.2s ease;
+}
+.headings:hover .more,
+.headings:focus-visible .more {
+  max-width: 320px;
 }
 .warn {
   position: relative;

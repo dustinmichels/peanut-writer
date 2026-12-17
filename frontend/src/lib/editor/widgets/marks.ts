@@ -4,8 +4,10 @@
 import { syntaxTree } from "@codemirror/language";
 import { type EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
+import { type BlockStyle, setBlockStyle } from "@/lib/editor/commands";
 import { editorHandlers } from "@/lib/editor/fields";
 import { startMove } from "@/lib/editor/move";
+import { state } from "@/lib/store/state";
 import { deleteButton, gripIcon } from "./icons";
 
 // HeadingMarkWidget shows a heading's #s, which stay out of the cursor's way
@@ -21,12 +23,84 @@ export class HeadingMarkWidget extends WidgetType {
   eq(o: HeadingMarkWidget) {
     return o.level === this.level && o.space === this.space;
   }
-  toDOM() {
+  toDOM(view: EditorView) {
     const el = document.createElement("span");
     el.className = "pw-heading-mark";
+    el.title = "Change heading level";
     el.textContent = "#".repeat(this.level) + (this.space ? " " : "");
+    el.onmousedown = (e) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      headingMenu(view, r.left, r.bottom + 4, this.level, () =>
+        view.state.doc.lineAt(view.posAtDOM(el)),
+      );
+    };
     return el;
   }
+}
+
+// Each item is the style it sets and the look it's labelled with.
+const levels: [BlockStyle, string][] = [
+  ["h1", "h1"],
+  ["h2", "h2"],
+  ["h3", "h3"],
+  ["h4", "h4"],
+  ["p", "p"],
+];
+// With "Make ## the top-level heading" on, ## is Heading 1, ### Heading 2...
+const shifted: [BlockStyle, string][] = [
+  ["h2", "h1"],
+  ["h3", "h2"],
+  ["h4", "h3"],
+  ["p", "p"],
+];
+
+// headingMenu pops out the levels a heading can take at (x, y); line reads
+// the heading's line once one is picked.
+export function headingMenu(
+  view: EditorView,
+  x: number,
+  y: number,
+  level: number,
+  line: () => { to: number },
+) {
+  const menu = document.createElement("div");
+  menu.className = "pw-heading-menu";
+  menu.setAttribute("role", "menu");
+  const close = () => {
+    menu.remove();
+    document.removeEventListener("mousedown", outside, true);
+    document.removeEventListener("keydown", key, true);
+  };
+  const outside = (e: MouseEvent) => {
+    if (!menu.contains(e.target as Node)) close();
+  };
+  const key = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    close();
+    view.focus();
+  };
+  for (const [style, look] of state.autoFormat && state.topLevelH2 ? shifted : levels) {
+    const item = document.createElement("button");
+    item.className = `pw-heading-menu-${look}`;
+    item.setAttribute("role", "menuitem");
+    item.textContent = look === "p" ? "Text" : `Heading ${look[1]}`;
+    if (style === `h${level}`) item.classList.add("pw-current");
+    item.onmousedown = (e) => e.preventDefault();
+    item.onclick = () => {
+      close();
+      // Put the cursor in the heading, so setBlockStyle styles just its line.
+      view.dispatch({ selection: { anchor: line().to } });
+      setBlockStyle(view, style);
+    };
+    menu.append(item);
+  }
+  menu.style.left = `${x}px`;
+  menu.style.top = `${y}px`;
+  document.body.append(menu);
+  document.addEventListener("mousedown", outside, true);
+  document.addEventListener("keydown", key, true);
 }
 
 // QuoteMarkWidget shows a quote's >, so a quote just begun shows it's one.

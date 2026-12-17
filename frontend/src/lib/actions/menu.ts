@@ -9,6 +9,7 @@ import { exportDocx, exportHtml, exportPdf, syncFiles } from "./export";
 import { docsUrl } from "./run";
 import { save, saveAs } from "./saving";
 import {
+  outlineDepth,
   toggleAllPanes,
   toggleFocusSection,
   toggleMarkdown,
@@ -95,6 +96,10 @@ export function menu(action: string) {
       return toggleOutline();
     case "outlineFocus":
       return toggleOutlineFocus();
+    case "outlineFewer":
+      return outlineDepth(-1);
+    case "outlineMore":
+      return outlineDepth(1);
     case "versions":
       return toggleVersions();
     case "preview":

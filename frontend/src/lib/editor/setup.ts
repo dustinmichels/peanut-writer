@@ -45,7 +45,7 @@ import { hiddenKeymap, hiddenMarks, settleCursor, typedBelowBlock, typedFence } 
 import { highlight } from "./highlight";
 import { flashField } from "./reveal";
 import { math } from "./math";
-import { showExtension, showSlot, theme } from "./theme";
+import { numbersExtension, numbersSlot, showExtension, showSlot, theme } from "./theme";
 import type { Handlers } from "./types";
 import { imageCache } from "./widgets/figure";
 import { codeHover } from "./widgets/marks";
@@ -62,6 +62,7 @@ export function createEditor(
   doc: string,
   handlers: Handlers,
   show: boolean,
+  numbers: boolean,
   addon: EditorAddon = { completions: [], extensions: [] },
 ): EditorView {
   const formatting = keymap.of([
@@ -186,7 +187,11 @@ export function createEditor(
     state: EditorState.create({
       doc,
       selection: startSelection(doc),
-      extensions: [extensions, showSlot.of(showExtension(show))],
+      extensions: [
+        extensions,
+        showSlot.of(showExtension(show)),
+        numbersSlot.of(numbersExtension(numbers)),
+      ],
     }),
   });
   editorSetup.set(view, { extensions, handlers });
@@ -200,8 +205,13 @@ export function replaceDoc(view: EditorView, doc: string) {
   imageCache.clear(); // picture paths are relative to the document
   const { extensions, handlers } = editorSetup.get(view)!;
   const show = showSlot.of(showExtension(view.state.facet(showMarkdown)));
+  const numbers = numbersSlot.of(numbersSlot.get(view.state) ?? []);
   view.setState(
-    EditorState.create({ doc, selection: startSelection(doc), extensions: [extensions, show] }),
+    EditorState.create({
+      doc,
+      selection: startSelection(doc),
+      extensions: [extensions, show, numbers],
+    }),
   );
   handlers.changed(view.state, false); // setState skips update listeners
 }

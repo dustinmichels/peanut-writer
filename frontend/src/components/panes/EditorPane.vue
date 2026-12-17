@@ -87,6 +87,7 @@ onMounted(() => {
       },
     },
     state.showMarkdown,
+    state.lineNumbers,
     {
       completions: [...citationEditor.completions, slashCompletions(slashItems)],
       extensions: [

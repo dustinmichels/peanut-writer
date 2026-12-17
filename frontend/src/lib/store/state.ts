@@ -30,7 +30,7 @@ export type Dialog =
   | { kind: "footnote"; label?: string }
   | { kind: "footnotes" } // every footnote, beside its mark's sentence
   | { kind: "properties" }
-  | { kind: "settings" }
+  | { kind: "settings"; query?: string } // query pre-fills the filter box
   | { kind: "about" }
   | { kind: "shortcuts" }
   | { kind: "stats" } // words per section, now and in each backup
@@ -70,6 +70,7 @@ export const state = reactive({
   updates: false, // whether this build can check for updates (builds of a release)
   outline: [] as Heading[], // the headings, from the latest render
   outlineOpen: localStorage.getItem("outline") !== "0", // the outline beside the preview; open unless hidden
+  outlineDepth: Number(localStorage.getItem("outlineDepth")) || 6, // heading levels the outline shows, from its top one; 6 for all
   currentHeading: 0, // source line of the outline heading the editor is scrolled to; 0 for none
   focusSection: localStorage.getItem("focusSection") === "1", // the editor shows one section alone (the outline's toggle)
   focusedHeading: 0, // source line of the heading of the section the editor shows alone; 0 for none
@@ -95,10 +96,13 @@ export const state = reactive({
   zoom: 0, // preview zoom as a fraction; 0 = fit the page to the pane
   // The editor shows the document's Markdown rather than hiding its marks.
   showMarkdown: localStorage.getItem("showMarkdown") === "1",
+  lineNumbers: localStorage.getItem("lineNumbers") === "1", // the editor's line-number gutter
   showPeanut: true, // Peanut beside the ribbon tabs (Settings)
   peanutBusy: false, // Peanut's activity level is "busy", not "chill" (Settings)
   peanutPad: false, // the Peanut controller floats over the window
   autoFormat: true, // saving formats the Markdown with oxfmt (Settings)
+  headingCase: "none", // auto format's heading case: none, title or sentence (Settings)
+  topLevelH2: false, // ## is the top-level heading (Settings)
   formatting: false, // auto format is running
   formatError: "", // why auto format last failed, if it did
   syncOnSave: false, // saving also syncs the PDF and Word copies (Settings)

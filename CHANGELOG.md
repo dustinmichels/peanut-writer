@@ -9,13 +9,19 @@
   `{title=""}` for none).
 - Typing right under a page break or table of contents starts a new paragraph instead of merging into it and undoing
   the block.
+- **Focus on section** (⇧⌘F, now a pill in the outline) also limits the preview to the section, and fades the outline's
+  other headings.
+- Right-clicking a heading in the outline changes its level (Heading 1–4 or Text).
+- **The outline folds by heading level**, like Zed: its header's ⇕ buttons, ⌥⌘[ / ⌥⌘] (or ← / → in the outline)
+  show fewer or more levels, remembered across launches.
 
 - **Sync files on quit is now off by default**: PDF and Word copies are only written when you click Sync files or
   export (turn it back on in Settings).
 - **Export as Web Page** writes `Name.html` straight into the `peanOUT` folder, no dialog, and offers Show in Finder or
   Open in Browser.
 - **Status bar**: the template name opens the Designs dialog, which now has Customize and Create New (Theme Studio)
-  buttons; "Format on save" shows while auto format is on, spins while it runs, and shows why it failed.
+  buttons; "Format on save" shows while auto format is on, spins while it runs, and shows why it failed; beside
+  it, the heading rules ("Title Case, ## top level") open Settings filtered to them.
 - **Code blocks**: typing ` ``` ` makes a whole block with a language field on its top line, so the fence can't be
   broken one backtick at a time, and a red × on hover deletes the block after a confirm; inside code, spelling,
   autocorrect and auto-capitals are off.

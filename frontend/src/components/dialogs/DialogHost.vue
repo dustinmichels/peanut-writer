@@ -88,7 +88,11 @@ function closeCheatSheet() {
     />
     <FootnotesDialog v-else-if="state.dialog.kind === 'footnotes'" @close="close" />
     <PropertiesDialog v-else-if="state.dialog.kind === 'properties'" @close="close" />
-    <SettingsDialog v-else-if="state.dialog.kind === 'settings'" @close="close" />
+    <SettingsDialog
+      v-else-if="state.dialog.kind === 'settings'"
+      :query="state.dialog.query"
+      @close="close"
+    />
     <AboutDialog v-else-if="state.dialog.kind === 'about'" @close="close" />
     <RecentDialog
       v-else-if="state.dialog.kind === 'recent'"

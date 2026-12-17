@@ -2,7 +2,7 @@
 
 import { nextTick } from "vue";
 import { refs } from "@/features/citations/store";
-import { focusedLines, focusSection, setShowMarkdown } from "@/lib/editor";
+import { focusedLines, focusSection, setLineNumbers, setShowMarkdown } from "@/lib/editor";
 import { editor, state } from "@/lib/store";
 
 export type Appearance = "system" | "light" | "dark";
@@ -32,6 +32,12 @@ export function toggleMarkdown() {
   if (editor.value) setShowMarkdown(editor.value, state.showMarkdown);
 }
 
+export function toggleLineNumbers() {
+  state.lineNumbers = !state.lineNumbers;
+  localStorage.setItem("lineNumbers", state.lineNumbers ? "1" : "0");
+  if (editor.value) setLineNumbers(editor.value, state.lineNumbers);
+}
+
 export function toggleOutline() {
   state.outlineOpen = !state.outlineOpen;
   localStorage.setItem("outline", state.outlineOpen ? "1" : "0");
@@ -52,6 +58,22 @@ export function toggleFocusSection() {
   localStorage.setItem("focusSection", state.focusSection ? "1" : "0");
   if (editor.value && !state.focusSection) focusSection(editor.value, null);
   else focusCurrentSection();
+}
+
+// outlineLevels is how many heading levels the outline spans, top to deepest.
+export function outlineLevels() {
+  const levels = state.outline.map((h) => h.level);
+  return levels.length ? Math.max(...levels) - Math.min(...levels) + 1 : 0;
+}
+
+// outlineDepth shows one level of headings more (+1) or fewer (-1) in the
+// outline, like Zed's fold and unfold; never fewer than the top level. Showing
+// every level is stored as 6, so deeper headings added later show too.
+export function outlineDepth(d: 1 | -1) {
+  const n = outlineLevels();
+  const depth = Math.max(1, Math.min(state.outlineDepth, n) + d);
+  state.outlineDepth = depth >= n ? 6 : depth;
+  localStorage.setItem("outlineDepth", String(state.outlineDepth));
 }
 
 // sectionOf is the top-level heading whose section holds line n: the last

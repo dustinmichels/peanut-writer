@@ -46,6 +46,7 @@
 | ⌘R           | Show or hide the preview                       |
 | ⌥⌘Y          | Hide all panes, or show them again             |
 | ⇧⌘F          | Focus on the current section                   |
+| ⌥⌘[ / ⌥⌘]    | Outline: show fewer / more heading levels      |
 
 Click a heading in the outline, or press ⌥⌘O (or **Esc** in the editor), to give the outline focus: then **j** and **k** move to the next and
-previous heading, and **Esc** goes back to the editor.
+previous heading, **←** and **→** show fewer or more heading levels, and **Return** goes back to the editor.

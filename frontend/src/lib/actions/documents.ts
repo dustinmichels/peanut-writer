@@ -45,6 +45,8 @@ export async function loadSettings() {
   state.showPeanut = s.peanut;
   state.peanutBusy = s.peanutActivity === "busy";
   state.autoFormat = s.autoFormat;
+  state.headingCase = s.headingCase;
+  state.topLevelH2 = s.topLevelH2;
   state.syncOnSave = s.syncOnSave;
   state.syncOnQuit = s.syncOnQuit;
   return s;

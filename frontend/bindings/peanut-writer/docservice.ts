@@ -324,10 +324,11 @@ export function RenameTemplate(id: string, name: string, description: string): $
 /**
  * Render renders the document for the preview. A newer call cancels an
  * older one still running. Its pages' SVG is served at /preview/<key>.svg
- * (see servePages), not sent with them.
+ * (see servePages), not sent with them. last > 0 draws only source lines
+ * first..last (the section focused on); the outline stays the whole document's.
  */
-export function Render(content: string): $CancellablePromise<$models.RenderResult> {
-    return $Call.ByID(740367447, content);
+export function Render(content: string, first: number, last: number): $CancellablePromise<$models.RenderResult> {
+    return $Call.ByID(740367447, content, first, last);
 }
 
 /**

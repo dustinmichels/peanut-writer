@@ -1,9 +1,10 @@
 // preview.ts renders the preview of the open document.
 
-import { markRaw } from "vue";
+import { markRaw, shallowRef } from "vue";
 import { DocService } from "@bindings/peanut-writer";
+import { focusedLines } from "@/lib/editor";
 import { themeSample } from "@/lib/theme-sample";
-import { state } from "./state";
+import { editor, state } from "./state";
 import { errorText } from "./toasts";
 
 let renderTimer: ReturnType<typeof setTimeout> | undefined;
@@ -11,10 +12,46 @@ let inFlight = false;
 let pending = false;
 // Bumped for each document opened: a render of one opened before is dropped.
 let generation = 0;
+// The first line of the section the shown pages are of (0: the whole
+// document).
+export let pagesFirst = 0;
 
 // A page's SVG, served by the app (DocService.servePages): a long document's
 // pages take megabytes, so they don't come with the render.
 export const pageURL = (key: string) => `/preview/${key}.svg`;
+
+// The pages within a screen of the preview's visible part, by index: only
+// they have their image (see PreviewPane).
+export const nearPages = shallowRef(new Set<number>());
+
+// addedNear adds to nearPages a render's pages past the last one shown, when
+// that one is near: they'd come in view without an image (blank) until the
+// observer saw them.
+export function addedNear(count: number, shown: number) {
+  if (count <= shown || !nearPages.value.has(shown - 1)) return;
+  const s = new Set(nearPages.value);
+  for (let i = shown; i < count; i++) s.add(i);
+  nearPages.value = s;
+}
+
+// loadNear loads the images of a render's new pages in view. Swapped in
+// unloaded, they showed blank for a moment: a flash when every page is new,
+// as on moving to another focused section.
+function loadNear(pages: { key: string }[]) {
+  const had = new Set(state.pages.map((p) => p.key));
+  const last = state.pages.length - 1;
+  return Promise.all(
+    pages
+      .filter(
+        (p, i) => nearPages.value.has(Math.min(i, Math.max(0, last))) && !had.has(p.key),
+      )
+      .map((p) => {
+        const img = new Image();
+        img.src = pageURL(p.key);
+        return img.decode().catch(() => {});
+      }),
+  );
+}
 
 // clearPreview empties the preview, and what it shows in the outline, for a
 // newly opened document.
@@ -45,8 +82,21 @@ async function renderNow() {
   const gen = generation;
   try {
     const sample = state.sampleDoc;
-    const res = await DocService.Render(sample ? themeSample(state.template) : state.content);
+    // Focused on a section, outside Theme Studio, the preview shows it alone.
+    const f =
+      !sample && state.focusSection && !state.customizing && editor.value
+        ? focusedLines(editor.value.state)
+        : undefined;
+    const res = await DocService.Render(
+      sample ? themeSample(state.template) : state.content,
+      f?.first ?? 0,
+      f?.last ?? 0,
+    );
     if (res.error === "canceled" || gen !== generation) return;
+    if (!res.error) {
+      await loadNear(res.pages ?? []);
+      if (gen !== generation) return;
+    }
     // Raw, and kept when unchanged (most edits): re-rendering a long outline
     // on every render stalled typing.
     const outline = res.outline ?? [];
@@ -63,6 +113,7 @@ async function renderNow() {
     if (res.error) state.renderError = res.error;
     else {
       state.pages = markRaw(res.pages ?? []);
+      pagesFirst = f?.first ?? 0;
       state.renderError = "";
     }
     state.warnings = res.warnings ?? [];

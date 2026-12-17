@@ -1173,8 +1173,9 @@ func (s *DocService) Equations(texs []string) []string {
 
 // Render renders the document for the preview. A newer call cancels an
 // older one still running. Its pages' SVG is served at /preview/<key>.svg
-// (see servePages), not sent with them.
-func (s *DocService) Render(content string) RenderResult {
+// (see servePages), not sent with them. last > 0 draws only source lines
+// first..last (the section focused on); the outline stays the whole document's.
+func (s *DocService) Render(content string, first, last int) RenderResult {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.mu.Lock()
 	if s.cancel != nil {
@@ -1186,12 +1187,19 @@ func (s *DocService) Render(content string) RenderResult {
 	defer cancel()
 
 	d := parseDoc(content, dir, cur)
+	outline := d.Outline()
 	if s.typstErr != nil {
-		return RenderResult{Outline: d.Outline(), Error: s.typstErr.Error()}
+		return RenderResult{Outline: outline, Error: s.typstErr.Error()}
 	}
 	tpl, err := s.templateFor(cur, d.Meta.Template)
 	if err != nil {
-		return RenderResult{Outline: d.Outline(), Error: err.Error(), Template: templates.CustomID}
+		return RenderResult{Outline: outline, Error: err.Error(), Template: templates.CustomID}
+	}
+	// Without the title block; figure, table and equation numbers stay the
+	// whole document's (doc.Parse counts them), heading numbers restart.
+	if last > 0 {
+		d.Blocks = slices.DeleteFunc(d.Blocks, func(b doc.Block) bool { return b.Line < first || b.Line > last })
+		d.Meta.Hide = append(d.Meta.Hide, "title", "subtitle", "author", "topic", "date", "abstract")
 	}
 	pages, warnings, err := s.typst.LivePreview(ctx, d, tpl)
 	if p := templates.Problem(d.Meta.Template); p != "" {
@@ -1206,7 +1214,7 @@ func (s *DocService) Render(content string) RenderResult {
 		s.oldSVGs, s.svgs = s.svgs, svgs
 		s.pagesMu.Unlock()
 	}
-	res := RenderResult{Pages: pages, Outline: d.Outline(), Warnings: append(d.Warnings, warnings...), Template: tpl.ID}
+	res := RenderResult{Pages: pages, Outline: outline, Warnings: append(d.Warnings, warnings...), Template: tpl.ID}
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			res.Error = "canceled"

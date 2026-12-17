@@ -3,7 +3,7 @@
 
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { Compartment, type Extension } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { EditorView, lineNumbers } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { showMarkdown } from "./fields";
 import { highlightTag } from "./highlight";
@@ -24,6 +24,15 @@ export function showExtension(show: boolean): Extension {
 // setShowMarkdown shows or hides the document's Markdown.
 export function setShowMarkdown(view: EditorView, show: boolean) {
   view.dispatch({ effects: showSlot.reconfigure(showExtension(show)) });
+}
+
+export const numbersSlot = new Compartment();
+
+export const numbersExtension = (on: boolean): Extension => (on ? lineNumbers() : []);
+
+// setLineNumbers shows or hides the line numbers in the gutter.
+export function setLineNumbers(view: EditorView, on: boolean) {
+  view.dispatch({ effects: numbersSlot.reconfigure(numbersExtension(on)) });
 }
 
 const highlightCommon = [
@@ -74,6 +83,13 @@ export const theme = EditorView.theme({
     backgroundColor: "rgba(217, 158, 130, 0.32) !important",
   },
   ".cm-placeholder": { color: "var(--muted)", fontStyle: "italic" },
+  ".cm-gutters": {
+    backgroundColor: "transparent",
+    border: "none",
+    color: "var(--muted)",
+    fontFamily: "var(--mono)",
+    fontSize: "12px",
+  },
   ".cm-panels": {
     backgroundColor: "var(--surface)",
     borderColor: "var(--border)",

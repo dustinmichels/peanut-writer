@@ -26,12 +26,20 @@ function move(e: KeyboardEvent) {
   const next = at < 0 ? (by > 0 ? 0 : items.length - 1) : (at + by + items.length) % items.length;
   items[next]?.focus();
 }
+
+// hover moves focus to the row under the pointer, so mouse and keys share one selection.
+// pointermove, not mouseenter: rows scrolling under a still pointer must not steal focus.
+function hover(e: PointerEvent) {
+  const li = e.currentTarget as HTMLElement;
+  if (!li.contains(document.activeElement))
+    li.querySelector<HTMLElement>(".open")?.focus({ preventScroll: true });
+}
 </script>
 
 <template>
   <!-- No title on the rows: the full path showed as one long bold line spilling out of the tooltip. -->
   <ul ref="list" @keydown="move">
-    <li v-for="f in files" :key="f.path">
+    <li v-for="f in files" :key="f.path" @pointermove="hover">
       <button type="button" class="open" @click="emit('open', f.path)">
         <FileText :size="18" />
         <span>
@@ -76,8 +84,8 @@ li {
   color: var(--muted);
   text-align: left;
 }
-.open:hover,
-.open:focus-visible {
+.open:focus,
+li:has(.forget:focus) .open {
   background: var(--hover);
   outline: none;
 }
@@ -97,8 +105,7 @@ li {
   opacity: 0;
   transform: translateY(-50%);
 }
-li:hover .forget,
-.forget:focus-visible {
+li:focus-within .forget {
   opacity: 1;
 }
 .forget:hover,

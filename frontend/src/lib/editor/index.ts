@@ -33,6 +33,6 @@ export { crossRefs, equationsField, itemsField, textOf } from "./fields";
 export { focusedLines, focusSection } from "./focus";
 export { goTo, goToFlash, lineScrollTop, revealLine, revealMargin, revealSource } from "./reveal";
 export { createEditor, replaceDoc } from "./setup";
-export { setShowMarkdown } from "./theme";
+export { setLineNumbers, setShowMarkdown } from "./theme";
 export type { BlockToDelete, Handlers } from "./types";
 export { pictureURL } from "./widgets/figure";

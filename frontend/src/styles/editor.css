@@ -112,6 +112,50 @@
   font-style: normal;
   color: var(--marks);
 }
+.cm-editor .pw-heading-mark {
+  cursor: pointer;
+  border-radius: 3px;
+}
+.cm-editor .pw-heading-mark:hover {
+  color: var(--accent-ink);
+  background: var(--panel);
+}
+.pw-heading-menu {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  min-width: 9em;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+}
+.pw-heading-menu button {
+  all: unset;
+  padding: 3px 8px;
+  border-radius: 4px;
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+.pw-heading-menu button:hover {
+  background: var(--panel);
+}
+.pw-heading-menu .pw-current {
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+.pw-heading-menu button.pw-heading-menu-h1 {
+  font-size: 18px;
+}
+.pw-heading-menu button.pw-heading-menu-h2 {
+  font-size: 16px;
+}
+.pw-heading-menu button.pw-heading-menu-h3 {
+  font-size: 14px;
+}
 .cm-editor .pw-bullet {
   display: inline-block;
   width: 1.2em;

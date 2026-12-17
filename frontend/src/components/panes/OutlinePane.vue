@@ -1,13 +1,43 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from "vue";
-import { PanelLeftClose } from "lucide-vue-next";
-import { toggleFocusSection, toggleOutline } from "@/lib/actions";
+import {
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Focus,
+  PanelLeftClose,
+} from "lucide-vue-next";
+import {
+  outlineDepth,
+  outlineLevels,
+  toggleFocusSection,
+  toggleOutline,
+} from "@/lib/actions";
+import { headingMenu } from "@/lib/editor/widgets/marks";
 import { editor, state } from "@/lib/store";
 
 const emit = defineEmits<{ jump: [line: number] }>();
 
 // Indent relative to the document's top heading level.
 const top = computed(() => Math.min(...state.outline.map((h) => h.level)));
+
+// The outline indices of the headings within the levels shown.
+const levels = computed(outlineLevels);
+const depth = computed(() => Math.min(state.outlineDepth, levels.value));
+const shown = computed(() =>
+  state.outline.flatMap((h, i) =>
+    h.level - top.value < depth.value ? [i] : [],
+  ),
+);
+// How many hidden headings each shown one folds away, by outline index.
+const folded = computed(() => {
+  const n: number[] = [];
+  let last = -1;
+  state.outline.forEach((h, i) => {
+    if (h.level - top.value < depth.value) last = i;
+    else if (last >= 0) n[last] = (n[last] ?? 0) + 1;
+  });
+  return n;
+});
 
 // Focused on a section, its headings (the focused one and those under it, up
 // to the next of its level or above) are boxed, as outline indices [from, to).
@@ -19,7 +49,13 @@ const section = computed(() => {
   const next = state.outline.findIndex((h, i) => i > from && h.level <= level);
   return { from, to: next < 0 ? state.outline.length : next };
 });
-const inSection = (i: number) => !!section.value && i >= section.value.from && i < section.value.to;
+const inSection = (i: number) =>
+  !!section.value && i >= section.value.from && i < section.value.to;
+// The section's first and last shown headings, where its box opens and closes.
+const boxEnds = computed(() => {
+  const s = shown.value.filter(inSection);
+  return { first: s[0], last: s[s.length - 1] };
+});
 
 // The heading last picked in the outline while it has focus; the editor may
 // not scroll to it (a short document, the end of one), so it isn't tracked.
@@ -35,15 +71,28 @@ const current = computed(() => {
   const i = state.outline.findIndex((h) => h.line === state.currentHeading);
   return inSection(i) ? state.currentHeading : state.outline[s.from].line;
 });
+// With deeper levels hidden, a hidden current heading lights the shown one
+// whose section holds it.
+const currentShown = computed(() => {
+  const i = state.outline.findIndex((h) => h.line === current.value);
+  const j = shown.value.findLast((k) => k <= i);
+  return j === undefined ? current.value : state.outline[j].line;
+});
 
 // Keep the current heading in view in a long outline.
 const list = useTemplateRef("list");
-watch(current, () => list.value?.querySelector(".current")?.scrollIntoView({ block: "nearest" }), {
-  flush: "post",
-});
+watch(
+  currentShown,
+  () =>
+    list.value?.querySelector(".current")?.scrollIntoView({ block: "nearest" }),
+  {
+    flush: "post",
+  },
+);
 
 // Clicking the outline focuses it (jumping focuses the editor, so take it
-// back); then j and k step through the headings and Esc returns to the editor.
+// back); then j/k or ↓/↑ step through the headings and Enter edits below the
+// highlighted heading (like Jupyter's edit mode). Esc only enters the outline.
 const nav = useTemplateRef("nav");
 function show(line: number) {
   emit("jump", line);
@@ -51,14 +100,36 @@ function show(line: number) {
   picked.value = line;
   nav.value?.focus({ preventScroll: true });
 }
+// Right-clicking a heading pops out the levels it can take.
+function levelMenu(e: MouseEvent, line: number, level: number) {
+  const v = editor.value;
+  if (!v) return;
+  e.preventDefault();
+  headingMenu(v, e.clientX, e.clientY, level, () => v.state.doc.line(line));
+}
 function key(e: KeyboardEvent) {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === "Escape") return editor.value?.focus();
-  const d = e.key === "j" ? 1 : e.key === "k" ? -1 : 0;
-  if (!d || !state.outline.length) return;
+  // The header's and focus toggle's buttons keep Enter.
+  if (e.key === "Enter" && !(e.target as Element).closest("header, .focus")) {
+    e.preventDefault();
+    const v = editor.value;
+    const l = current.value;
+    if (v && l && l < v.state.doc.lines)
+      v.dispatch({ selection: { anchor: v.state.doc.line(l + 1).from } });
+    return v?.focus();
+  }
+  // ← and → show a level fewer or more, like Zed's outline panel.
+  const l = { ArrowLeft: -1, ArrowRight: 1 }[e.key] as -1 | 1 | undefined;
+  if (l) {
+    e.preventDefault();
+    return outlineDepth(l);
+  }
+  const d = { j: 1, ArrowDown: 1, k: -1, ArrowUp: -1 }[e.key] ?? 0;
+  const s = shown.value;
+  if (!d || !s.length) return;
   e.preventDefault();
-  const i = state.outline.findIndex((h) => h.line === current.value);
-  show(state.outline[Math.max(0, Math.min(state.outline.length - 1, i + d))].line);
+  const i = s.findIndex((k) => state.outline[k].line === currentShown.value);
+  show(state.outline[s[Math.max(0, Math.min(s.length - 1, i + d))]].line);
 }
 </script>
 
@@ -66,7 +137,10 @@ function key(e: KeyboardEvent) {
   <nav
     id="outline"
     ref="nav"
-    class="outline"
+    :class="[
+      'outline',
+      { lost: !state.outline.some((h) => h.line === currentShown) },
+    ]"
     aria-label="Outline"
     tabindex="-1"
     @keydown="key"
@@ -74,52 +148,88 @@ function key(e: KeyboardEvent) {
   >
     <header>
       <span>Outline</span>
-      <button title="Hide Outline (⇧⌘B)" @click="toggleOutline">
-        <PanelLeftClose :size="14" />
-      </button>
+      <div class="tools">
+        <button
+          v-if="levels > 1"
+          title="Show Fewer Heading Levels (⌥⌘[)"
+          :disabled="depth <= 1"
+          @click="outlineDepth(-1)"
+        >
+          <ChevronsDownUp :size="14" />
+        </button>
+        <button
+          v-if="levels > 1"
+          title="Show More Heading Levels (⌥⌘])"
+          :disabled="depth >= levels"
+          @click="outlineDepth(1)"
+        >
+          <ChevronsUpDown :size="14" />
+        </button>
+        <button title="Hide Outline (⇧⌘B)" @click="toggleOutline">
+          <PanelLeftClose :size="14" />
+        </button>
+      </div>
     </header>
-    <label
+    <button
       v-if="state.outline.length"
       class="focus"
+      :aria-pressed="state.focusSection"
       title="Focus on Section: dim everything but the section you're in (⇧⌘F)"
+      @click="toggleFocusSection"
     >
-      <input :checked="state.focusSection" type="checkbox" @change="toggleFocusSection" />
-      Focus on section
-    </label>
+      <Focus :size="14" />
+      <span>Focus on section</span>
+      <kbd>⇧⌘F</kbd>
+    </button>
     <ul v-if="state.outline.length" ref="list">
       <li
         v-for="(h, i) in state.outline"
+        v-show="h.level - top < depth"
         :key="i"
         v-memo="[
           h.line,
           h.level,
           h.text,
           top,
-          h.line === current,
+          depth,
+          folded[i],
+          h.line === currentShown,
           inSection(i),
-          i === section?.from,
-          i + 1 === section?.to,
+          !!section,
+          i === boxEnds.first,
+          i === boxEnds.last,
         ]"
         :class="{
           sect: inSection(i),
-          first: i === section?.from,
-          last: i + 1 === section?.to,
+          dim: section && !inSection(i),
+          first: i === boxEnds.first,
+          last: i === boxEnds.last,
         }"
       >
         <button
-          :class="{ top: h.level === top, current: h.line === current }"
-          :aria-current="h.line === current ? 'location' : undefined"
+          :class="{ top: h.level === top, current: h.line === currentShown }"
+          :aria-current="h.line === currentShown ? 'location' : undefined"
           :style="{ paddingLeft: `${10 + (h.level - top) * 12}px` }"
           :title="h.text"
           @click="show(h.line)"
+          @contextmenu="levelMenu($event, h.line, h.level)"
         >
-          {{ h.text }}
+          <span class="text">{{ h.text }}</span>
+          <span
+            v-if="folded[i]"
+            class="folded"
+            :title="`${folded[i]} heading${folded[i] > 1 ? 's' : ''} folded inside`"
+            >{{ folded[i] }}</span
+          >
         </button>
       </li>
     </ul>
-    <p v-else class="empty">Headings show up here. Start a line with <code>#</code> to add one.</p>
+    <p v-else class="empty">
+      Headings show up here. Start a line with <code>#</code> to add one.
+    </p>
     <footer class="keys" aria-hidden="true">
-      <kbd>j</kbd> <kbd>k</kbd> move · <kbd>esc</kbd> done
+      <kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>←</kbd> <kbd>→</kbd> levels ·
+      <kbd>⏎</kbd> edit
     </footer>
   </nav>
 </template>
@@ -143,6 +253,11 @@ function key(e: KeyboardEvent) {
 }
 .outline:focus-within .keys {
   display: block;
+}
+/* Focused with no heading highlighted (above the first one), so the focus
+   still shows. Inset so the layout doesn't shift. */
+.outline.lost:focus-within {
+  box-shadow: inset 0 0 0 2px var(--danger);
 }
 /* Focused, the current heading is filled like a selected row in a macOS
    sidebar: the keys act on it. */
@@ -180,21 +295,60 @@ header button {
   background: transparent;
   color: var(--quote);
 }
-header button:hover {
+header button:hover:not(:disabled) {
   background: var(--hover);
 }
+header button:disabled {
+  opacity: 0.35;
+}
+.tools {
+  display: flex;
+}
+/* A soft pill that takes the section box's blue while on. */
 .focus {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
+  gap: 7px;
+  margin: 6px 6px 0;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
   color: var(--quote);
-  border-bottom: 1px solid var(--border);
-  user-select: none;
+  font: inherit;
+  text-align: left;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
 }
-.focus input {
+.focus span {
+  flex: 1;
+}
+.focus kbd {
   margin: 0;
-  accent-color: var(--accent);
+  border-color: var(--border);
+  color: var(--muted);
+}
+.focus:hover {
+  background: var(--hover);
+}
+.focus[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--focus) 45%, transparent);
+  background: color-mix(in srgb, var(--focus) 12%, transparent);
+  color: var(--focus);
+}
+.focus[aria-pressed="true"] kbd {
+  border-color: color-mix(in srgb, var(--focus) 35%, transparent);
+  color: inherit;
+}
+/* Focused on a section, the headings outside it recede. */
+li.dim button {
+  opacity: 0.45;
+  transition: opacity 0.15s;
+}
+li.dim button:hover {
+  opacity: 0.8;
 }
 ul {
   flex: 1;
@@ -231,7 +385,9 @@ li.sect button {
   clip-path: inset(0 5.5px);
 }
 li button {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   width: 100%;
   padding: 4px 10px;
   border: 0;
@@ -240,8 +396,31 @@ li button {
   font: inherit;
   text-align: left;
   white-space: nowrap;
+}
+li button .text {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* A heading with deeper ones folded away shows how many, faintly. */
+.folded {
+  flex: none;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 15px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+li button.current .folded {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  color: inherit;
+  opacity: 0.75;
 }
 li button.top {
   font-weight: 600;

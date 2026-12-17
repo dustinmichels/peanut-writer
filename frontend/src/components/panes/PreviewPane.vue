@@ -4,7 +4,7 @@ import { AlertTriangle, PanelRightClose } from "lucide-vue-next";
 import { togglePreview } from "@/lib/actions";
 import { inOrder } from "@/lib/bisect";
 import type { PreviewBlocks } from "@/lib/scrollsync";
-import { pageURL, scheduleRender, state } from "@/lib/store";
+import { addedNear, nearPages, pageURL, scheduleRender, state } from "@/lib/store";
 import type { Theme } from "@bindings/peanut-writer/internal/templates/models";
 import {
   refreshSelection,
@@ -91,6 +91,8 @@ watch(
   (next) => {
     const prev = pages.value;
     const old = new Map(prev.map((p) => [p.key, p]));
+    addedNear(next.length, prev.length);
+    if (prev.length && !next.some((p) => old.has(p.key))) crossfade();
     pages.value = next.map(
       (p) =>
         old.get(p.key) ?? {
@@ -115,6 +117,32 @@ watch(
   },
 );
 
+// crossfade lays a copy of the preview as it is over it and fades the copy
+// out, for a whole new set of pages (another focused section): cut over,
+// they flashed. Runs before the DOM is updated, so the copy is of the old.
+function crossfade() {
+  const sc = scroller.value;
+  if (!sc || !sc.clientHeight) return;
+  const ghost = sc.cloneNode(true) as HTMLElement;
+  ghost.removeAttribute("aria-label");
+  ghost.setAttribute("aria-hidden", "true");
+  Object.assign(ghost.style, {
+    position: "absolute",
+    top: `${sc.offsetTop}px`,
+    left: `${sc.offsetLeft}px`,
+    width: `${sc.clientWidth}px`,
+    height: `${sc.clientHeight}px`,
+    overflow: "hidden",
+    pointerEvents: "none",
+  });
+  sc.after(ghost);
+  ghost.scrollTop = sc.scrollTop;
+  ghost.scrollLeft = sc.scrollLeft;
+  ghost
+    .animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: "ease-in" })
+    .finished.finally(() => ghost.remove());
+}
+
 const PX = 96 / 72;
 const fit = computed(() => {
   const w = pages.value[0]?.width ?? 612;
@@ -123,11 +151,10 @@ const fit = computed(() => {
 watch(fit, (f) => (state.fitZoom = f), { immediate: true });
 const zoom = computed(() => state.zoom || fit.value);
 
-// The pages within a screen of the visible part, by index: only they have
+// The pages within a screen of the visible part (nearPages): only they have
 // their image. Each page's SVG is a document of its own, and with a long
 // document's hundred-odd loaded WebKit stalled for a second or more at a time
 // while typing. Scrolled back to, a page's image comes from the cache.
-const near = shallowRef(new Set<number>());
 let io: IntersectionObserver | undefined;
 function observePage(el: unknown) {
   if (el instanceof Element) io?.observe(el);
@@ -142,13 +169,13 @@ onMounted(() => {
   ro.observe(scroller.value!);
   io = new IntersectionObserver(
     (entries) => {
-      const s = new Set(near.value);
+      const s = new Set(nearPages.value);
       for (const e of entries) {
         const i = Number((e.target as HTMLElement).dataset.page);
         if (e.isIntersecting) s.add(i);
         else s.delete(i);
       }
-      near.value = s;
+      nearPages.value = s;
     },
     { root: scroller.value, rootMargin: "100% 0px" },
   );
@@ -277,7 +304,7 @@ defineExpose({ scroller, blocks });
           }"
           @click="clicked($event, i)"
         >
-          <img v-if="near.has(i)" :src="p.url" :alt="`Page ${i + 1}`" draggable="false" />
+          <img v-if="nearPages.has(i)" :src="p.url" :alt="`Page ${i + 1}`" draggable="false" />
           <!-- From state.pages: a page kept for its looks may have moved lines. -->
           <button
             v-for="(l, j) in inspectorTheme ? [] : (state.pages[i]?.links ?? [])"
@@ -293,7 +320,7 @@ defineExpose({ scroller, blocks });
             @click.stop="emit('jump', l.line)"
           />
           <ThemePreviewOverlay
-            v-if="inspectorTheme && near.has(i)"
+            v-if="inspectorTheme && nearPages.has(i)"
             :page="i"
             :width="p.width"
             :height="p.height"
@@ -317,6 +344,7 @@ defineExpose({ scroller, blocks });
 
 <style scoped>
 .pane {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;

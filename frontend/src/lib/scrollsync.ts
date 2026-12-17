@@ -10,7 +10,7 @@ import { watch } from "vue";
 import type { EditorView } from "@codemirror/view";
 import { bisect } from "@/lib/bisect";
 import { focusedLines, lineScrollTop, revealMargin } from "@/lib/editor";
-import { state } from "@/lib/store";
+import { pagesFirst, state } from "@/lib/store";
 
 type Point = [editor: number, preview: number]; // scrollTops showing the same place
 
@@ -105,6 +105,9 @@ export function syncScroll(
     if (!ed.clientHeight) return;
     state.currentHeading = currentHeading();
     if (!state.scrollLinked) return;
+    // Moved to another section, the preview still shows the last one until
+    // it's rendered: scrolled to where the new one isn't, it flashed.
+    if ((focusedLines(view.state)?.first ?? 0) !== pagesFirst) return;
     previewUntil = performance.now() + echoMs;
     const a = anchors();
     let p = along(a, ed.scrollTop, 0);

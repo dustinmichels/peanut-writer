@@ -13,6 +13,7 @@ import RibbonNotes from "./RibbonNotes.vue";
 import RibbonVersions from "./RibbonVersions.vue";
 import RibbonView from "./RibbonView.vue";
 import { versionDraft } from "./versionDraft";
+import { modalOpen } from "@/components/ui/Modal.vue";
 import { refreshVersions, state } from "@/lib/store";
 
 const tabs = [
@@ -39,9 +40,10 @@ function selectTab(id: Tab) {
   if (id === "versions" && !collapsed.value) refreshVersions();
 }
 
-// ⌃Tab and ⌃⇧Tab open the next and previous tab, wherever the focus is.
+// ⌃Tab and ⌃⇧Tab open the next and previous tab, wherever the focus is,
+// unless a dialog is over the ribbon.
 function cycle(e: KeyboardEvent) {
-  if (e.key !== "Tab" || !e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key !== "Tab" || !e.ctrlKey || e.metaKey || e.altKey || modalOpen()) return;
   e.preventDefault();
   e.stopPropagation();
   const i = tabs.findIndex((t) => t.id === tab.value);
