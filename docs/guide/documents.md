@@ -6,8 +6,10 @@
 [`.peanut` package](./peanut-format) of that name there. Move, copy or send it like any file; double-click it to open
 it. Save As starts beside the current document and brings its pictures along, and asks before replacing a document.
 
-**Open** (⌘O) takes a package or any Markdown file. The start dialog, **File → Open Recent…** (⇧⌘O), the **File → Open
-Recent** submenu and the ribbon's File → Recent list the last 10 documents; the × beside one takes it off.
+**Open** (⌘O) takes a package or any Markdown file. Peanut Writer remembers your last 30 documents. The start dialog,
+**File → Open Recent…** (⇧⌘O), the **File → Open Recent** submenu and the ribbon's File → Recent list the newest 8;
+**File → Find Recent Documents…** (or **Show All** in those dialogs) lists all 30 with a filter by name or folder. The
+× beside one takes it off.
 
 ## Saving
 

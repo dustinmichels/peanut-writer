@@ -99,6 +99,7 @@ function closeCheatSheet() {
     <RecentDialog
       v-else-if="state.dialog.kind === 'recent'"
       :files="state.dialog.files"
+      :find="state.dialog.find"
       @close="close"
     />
     <StartDialog

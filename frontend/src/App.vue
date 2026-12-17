@@ -108,7 +108,10 @@ narrow.addEventListener("change", fitPanes);
 // A newly opened document shows its first section when focused on sections.
 watch(() => state.outline, focusCurrentSection);
 // The preview shows the focused section alone (see renderNow).
-watch(() => [state.focusedHeading, state.customizing], () => scheduleRender(0));
+watch(
+  () => [state.focusedHeading, state.customizing],
+  () => scheduleRender(0),
+);
 
 // Nothing behind a dialog takes the focus or typing. Sync, so closing one
 // and focusing the editor in the same breath works.

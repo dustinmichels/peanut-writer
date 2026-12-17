@@ -15,18 +15,9 @@ const sectionOf: Record<string, string> = {
   settings: "General",
   shortcuts: "General",
   ...Object.fromEntries(
-    [
-      "normal",
-      "h1",
-      "h2",
-      "h3",
-      "h4",
-      "quote",
-      "bullets",
-      "numbering",
-      "indent",
-      "outdent",
-    ].map((id) => [id, "Paragraph"]),
+    ["normal", "h1", "h2", "h3", "h4", "quote", "bullets", "numbering", "indent", "outdent"].map(
+      (id) => [id, "Paragraph"],
+    ),
   ),
   outline: "Outline",
   outlineFocus: "Outline",
@@ -38,17 +29,9 @@ const sectionOf: Record<string, string> = {
 const rename: Record<string, string> = { Format: "Text" };
 
 const sections = new Map<string, Row[]>(
-  [
-    "General",
-    "File",
-    "Edit",
-    "Selection",
-    "Text",
-    "Paragraph",
-    "Insert",
-    "View",
-    "Outline",
-  ].map((s) => [s, []]),
+  ["General", "File", "Edit", "Selection", "Text", "Paragraph", "Insert", "View", "Outline"].map(
+    (s) => [s, []],
+  ),
 );
 sections
   .get("General")!
@@ -78,8 +61,7 @@ const tabs = [
 ] as const;
 const tab = ref<(typeof tabs)[number][0]>("writing");
 // A group the palette adds later lands on Navigation.
-const onTab = (title: string, id: string) =>
-  writing.has(title) === (id === "writing");
+const onTab = (title: string, id: string) => writing.has(title) === (id === "writing");
 
 // Tab and ⌃Tab (either with ⇧) switch tabs; with two, both ways land on the other.
 function switchTab(e: KeyboardEvent) {
@@ -92,12 +74,7 @@ onUnmounted(() => window.removeEventListener("keydown", switchTab));
 </script>
 
 <template>
-  <Modal
-    title="Keyboard Shortcuts"
-    wide
-    @close="emit('close')"
-    @submit="emit('close')"
-  >
+  <Modal title="Keyboard Shortcuts" wide @close="emit('close')" @submit="emit('close')">
     <div class="tabs" role="tablist">
       <button
         v-for="[id, label] in tabs"

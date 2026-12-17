@@ -42,9 +42,7 @@ function loadNear(pages: { key: string }[]) {
   const last = state.pages.length - 1;
   return Promise.all(
     pages
-      .filter(
-        (p, i) => nearPages.value.has(Math.min(i, Math.max(0, last))) && !had.has(p.key),
-      )
+      .filter((p, i) => nearPages.value.has(Math.min(i, Math.max(0, last))) && !had.has(p.key))
       .map((p) => {
         const img = new Image();
         img.src = pageURL(p.key);

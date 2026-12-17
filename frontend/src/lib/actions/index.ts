@@ -3,6 +3,8 @@
 export { insertCrossRef, refLabel, unlinkCrossRef } from "./crossrefs";
 export {
   contentChanged,
+  fewRecent,
+  findRecent,
   forgetRecent,
   loadDoc,
   loadSettings,

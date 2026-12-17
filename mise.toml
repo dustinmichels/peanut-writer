@@ -44,6 +44,18 @@ codesign --force --deep --sign - "$app"
 echo "installed $app"
 '''
 
+[tasks."cleanup:testing"]
+description = "Delete /Applications/Peanut Testing.app and forget it in Launch Services (settings and templates, shared with Peanut Writer, are kept)"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+app="/Applications/Peanut Testing.app"
+if [[ ! -e "$app" ]]; then echo "not installed: $app"; exit 0; fi
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$app" || true
+rm -rf "$app"
+echo "removed $app"
+'''
+
 [tasks.cleanup]
 description = "Delete build output (bin/, frontend/dist, .task, .wails) and forget stale app bundles in Launch Services. Afterwards `go build .` fails (main.go embeds frontend/dist) until the next `mise run build` or `dev`"
 run = '''

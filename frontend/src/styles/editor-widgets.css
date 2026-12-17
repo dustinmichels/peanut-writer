@@ -168,6 +168,7 @@
 .pw-figure-frame img {
   display: block;
   width: 100%;
+  height: auto; /* the width and height attributes give only the aspect ratio */
   max-height: 260px;
   object-fit: contain;
   border-radius: 6px;

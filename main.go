@@ -147,6 +147,7 @@ func menu(app *application.App, docs *DocService, updates *updates) *application
 	file.Add("Open Recent…").SetAccelerator("CmdOrCtrl+Shift+O").OnClick(send("recent"))
 	docs.menu, docs.recentMenu = m, file.AddSubmenu("Open Recent")
 	docs.fillRecentMenu()
+	file.Add("Find Recent Documents…").OnClick(send("findRecent"))
 	file.AddSeparator()
 	file.Add("Save").SetAccelerator("CmdOrCtrl+S").OnClick(send("save"))
 	file.Add("Save As…").SetAccelerator("CmdOrCtrl+Shift+S").OnClick(send("saveAs"))

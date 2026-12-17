@@ -2,7 +2,8 @@
 // StatsDialog shows the document's words: a few totals, then by section
 // (now, with how each has changed over the backups), over time (the whole
 // document at each backup), and as a word cloud.
-import { computed, onMounted, ref, shallowRef } from "vue";
+import { computed, onMounted, onUnmounted, reactive, ref, shallowRef } from "vue";
+import { ChevronRight } from "lucide-vue-next";
 import { DocService } from "@bindings/peanut-writer";
 import Modal from "@/components/ui/Modal.vue";
 import { WordCloud } from "@/features/wordcloud";
@@ -17,6 +18,16 @@ const tabs = [
   ["cloud", "Word Cloud"],
 ] as const;
 const tab = ref<(typeof tabs)[number][0]>("sections");
+
+// ⌃Tab / ⌃⇧Tab cycle the tabs; plain Tab stays for moving between controls.
+function switchTab(e: KeyboardEvent) {
+  if (e.key !== "Tab" || !e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault();
+  const i = tabs.findIndex(([id]) => id === tab.value);
+  tab.value = tabs[(i + (e.shiftKey ? tabs.length - 1 : 1)) % tabs.length][0];
+}
+onMounted(() => window.addEventListener("keydown", switchTab));
+onUnmounted(() => window.removeEventListener("keydown", switchTab));
 
 // The backups, oldest first, read once the dialog opens.
 const backups = shallowRef<{ saved: number; text: string }[] | null>(null);
@@ -33,33 +44,65 @@ const when = (ms: number) =>
     minute: "2-digit",
   });
 
-type Row = { key: string; level: number; title: string; counts: (number | null)[]; gone: boolean };
+type Row = {
+  key: string;
+  level: number;
+  title: string;
+  counts: (number | null)[];
+  own: (number | null)[];
+  gone: boolean;
+};
 
 // One row per section, matched across copies (the backups, then now) by its
 // title (and which one of that title it is); sections only in backups come
-// last, as removed.
+// last, as removed. A section's count includes its subsections'; `own` is
+// its words alone, which the totals add up.
 const table = computed(() => {
   const copies = [...(backups.value ?? []).map((b) => b.text), state.content];
   const rows = new Map<string, Row>();
   // Now first, so rows follow the document as it is.
   for (let col = copies.length - 1; col >= 0; col--) {
     const seen = new Map<string, number>();
-    for (const s of sectionWords(copies[col])) {
+    const secs = sectionWords(copies[col]);
+    for (const [i, s] of secs.entries()) {
+      let sum = s.words;
+      for (let j = i + 1; s.level && j < secs.length && secs[j].level > s.level; j++)
+        sum += secs[j].words;
       const n = seen.get(s.title) ?? 0;
       seen.set(s.title, n + 1);
       const key = `${s.title}\u0000${n}`;
       let row = rows.get(key);
       if (!row) {
         const gone = col < copies.length - 1;
-        row = { key, level: s.level, title: s.title, counts: copies.map(() => null), gone };
+        const counts = copies.map(() => null);
+        row = { key, level: s.level, title: s.title, counts, own: [...counts], gone };
         rows.set(key, row);
       }
-      row.counts[col] = s.words;
+      row.counts[col] = sum;
+      row.own[col] = s.words;
     }
   }
   const list = [...rows.values()];
-  const totals = copies.map((_, i) => list.reduce((t, r) => t + (r.counts[i] ?? 0), 0));
+  const totals = copies.map((_, i) => list.reduce((t, r) => t + (r.own[i] ?? 0), 0));
   return { rows: list, totals };
+});
+
+// Folded sections hide their subsections, as in the outline. Removed rows
+// sit apart at the end, so they nest only among themselves.
+const folded = reactive(new Set<string>());
+const toggle = (key: string) => (folded.has(key) ? folded.delete(key) : folded.add(key));
+const shown = computed(() => {
+  const rows = table.value.rows;
+  const out: { row: Row; parent: boolean }[] = [];
+  let hide = Infinity;
+  for (const [i, r] of rows.entries()) {
+    if (i && r.gone !== rows[i - 1].gone) hide = Infinity;
+    if (r.level > hide) continue;
+    hide = folded.has(r.key) ? r.level : Infinity;
+    const next = rows[i + 1];
+    out.push({ row: r, parent: !!r.level && next?.gone === r.gone && next.level > r.level });
+  }
+  return out;
 });
 
 const top = computed(() =>
@@ -165,12 +208,24 @@ const chart = computed(() => {
           <span v-if="hasBackups" class="num" title="Now against the oldest backup">Change</span>
         </div>
         <div
-          v-for="r in table.rows"
+          v-for="{ row: r, parent } in shown"
           :key="r.key"
           class="row"
           :class="{ gone: r.gone, minor: r.level > top }"
         >
           <span class="title" :style="{ paddingLeft: indent(r) }">
+            <button
+              v-if="parent"
+              type="button"
+              class="fold"
+              :class="{ open: !folded.has(r.key) }"
+              :aria-expanded="!folded.has(r.key)"
+              :title="folded.has(r.key) ? 'Show subsections' : 'Hide subsections'"
+              @click="toggle(r.key)"
+            >
+              <ChevronRight :size="14" />
+            </button>
+            <span v-else class="fold" />
             <em v-if="!r.level">Before the first heading</em>
             <template v-else>{{ r.title || "Untitled heading" }}</template>
             <span v-if="r.gone" class="tag">removed</span>
@@ -230,7 +285,7 @@ const chart = computed(() => {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="r in table.rows" :key="r.key" :class="{ gone: r.gone }">
+                <tr v-for="{ row: r } in shown" :key="r.key" :class="{ gone: r.gone }">
                   <td class="title" :style="{ paddingLeft: `calc(6px + ${indent(r)})` }">
                     <em v-if="!r.level">Before the first heading</em>
                     <template v-else>{{ r.title || "Untitled heading" }}</template>
@@ -365,6 +420,22 @@ const chart = computed(() => {
 }
 .row.minor .title {
   font-weight: normal;
+}
+.fold {
+  display: inline-flex;
+  vertical-align: -2px;
+  width: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.fold svg {
+  transition: transform 0.15s;
+}
+.fold.open svg {
+  transform: rotate(90deg);
 }
 .row.gone {
   color: var(--muted);

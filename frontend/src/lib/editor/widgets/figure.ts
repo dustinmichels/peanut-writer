@@ -19,6 +19,14 @@ import { deleteButton, gripIcon, itemBlock } from "./icons";
 
 // Pictures by reference, for the open document (replaceDoc clears it).
 export const imageCache = new Map<string, Promise<string>>();
+// Pictures' sizes and figures' heights as last drawn, for the open document
+// (replaceDoc clears them): a figure drawn again (CodeMirror drops those
+// scrolled far off) or not yet drawn takes its place at once. Without them
+// the editor grew as pictures loaded, and its scrollbar flickered.
+export const pictureSizes = new Map<string, [number, number]>();
+export const figureHeights = new Map<string, number>();
+// A figure not yet drawn: a picture at its max height (260px) and caption.
+const unknownFigureHeight = 300;
 
 const positions: { pos: Position; title: string }[] = [
   { pos: "left", title: "Align left" },
@@ -69,6 +77,8 @@ export function pictureURL(src: string, imageURL: (src: string) => Promise<strin
 // loadPicture shows the picture src in img, or a note in its place when
 // there's no such file.
 function loadPicture(img: HTMLImageElement, src: string, handlers: Handlers) {
+  const size = pictureSizes.get(src);
+  if (size) [img.width, img.height] = size;
   pictureURL(src, handlers.imageURL).then((url) => {
     if (url) img.src = url;
     else {
@@ -104,6 +114,13 @@ export class FigureWidget extends WidgetType {
       a.label === b.label &&
       a.position === b.position
     );
+  }
+  get key() {
+    const { pictures, columns, width } = this.item;
+    return JSON.stringify([pictures?.map((p) => p.src), columns, width, this.caption]);
+  }
+  get estimatedHeight() {
+    return figureHeights.get(this.key) ?? unknownFigureHeight;
   }
   toDOM(view: EditorView) {
     const pictures = this.item.pictures ?? [];
@@ -157,6 +174,10 @@ export class FigureWidget extends WidgetType {
         cell.append(img);
         body.append(cell);
       } else body.append(img);
+      img.onload = () => {
+        pictureSizes.set(p.src, [img.naturalWidth, img.naturalHeight]);
+        figureHeights.set(this.key, el.offsetHeight);
+      };
       loadPicture(img, p.src, this.handlers);
     }
 

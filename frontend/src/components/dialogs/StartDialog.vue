@@ -5,7 +5,16 @@ import { BookOpen, FilePlus, FolderOpen, Github, Sparkles } from "lucide-vue-nex
 import type { RecentFile } from "@bindings/peanut-writer/models";
 import Modal from "@/components/ui/Modal.vue";
 import RecentList from "@/components/ui/RecentList.vue";
-import { docsUrl, newDoc, openDoc, openRecent, openWelcome, repoUrl } from "@/lib/actions";
+import {
+  docsUrl,
+  fewRecent,
+  findRecent,
+  newDoc,
+  openDoc,
+  openRecent,
+  openWelcome,
+  repoUrl,
+} from "@/lib/actions";
 
 // What the app offers on opening: a new document, a recent one, another one,
 // or the sample (the welcome guide). Closing it leaves a blank, untitled one.
@@ -62,7 +71,20 @@ function then(action: () => unknown) {
     </div>
     <section v-if="files.length">
       <h3>Open Recent</h3>
-      <RecentList v-model="files" @open="(p) => then(() => openRecent(p))" />
+      <RecentList
+        v-model="files"
+        :limit="fewRecent"
+        @open="(p) => then(() => openRecent(p))"
+      />
+      <button
+        v-if="files.length > fewRecent"
+        type="button"
+        class="more"
+        title="Find Recent Documents: all of them, with a filter"
+        @click="then(findRecent)"
+      >
+        Show all {{ files.length }}…
+      </button>
     </section>
     <template #footer>
       <nav class="links">
@@ -124,6 +146,19 @@ h3 {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+.more {
+  margin: 4px 0 0 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 13px;
+}
+.more:hover,
+.more:focus-visible {
+  text-decoration: underline;
+  outline: none;
 }
 .links {
   display: flex;

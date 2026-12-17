@@ -83,6 +83,12 @@ const fixed: Command[] = [
     run: () => menu("recent"),
   },
   {
+    id: "findRecent",
+    group: "File",
+    label: "Find Recent Documents…",
+    run: () => menu("findRecent"),
+  },
+  {
     id: "save",
     group: "File",
     label: "Save",

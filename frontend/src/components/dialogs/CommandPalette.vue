@@ -26,9 +26,7 @@ function gotos(): Command[] {
     }));
 }
 
-const shown = computed(() =>
-  [...commands(), ...gotos()].filter((c) => matches(c, query.value)),
-);
+const shown = computed(() => [...commands(), ...gotos()].filter((c) => matches(c, query.value)));
 watch(query, () => (selected.value = 0));
 
 function enabled(c: Command) {

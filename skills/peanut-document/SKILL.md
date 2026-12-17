@@ -67,10 +67,13 @@ hide: subtitle, date
   `1969--2013`); `---` an em dash for a break in a sentence. Never use `-` for a range.
 - HTML is dropped (block HTML entirely; inline tags keep their text). `<br>` breaks a line; `<!-- … -->` is a note that
   never prints.
-- Bare URLs are links only inside footnotes. Elsewhere write `<https://…>` or `[text](https://…)`.
+- Bare URLs and emails become links; `[text](https://…)` for link text.
 - No sub/superscript syntax: use math (`$\mathrm{H_2O}$`, `$x^2$`).
 - `==highlight==`, `~strike~`, footnotes `text[^1]` + `[^1]: Note.` (numbered by appearance; unreferenced notes don't
-  print). `[TOC]` alone on a line: table of contents. `\pagebreak`: new page.
+  print). `\pagebreak` alone on a line: new page.
+- `[TOC]` alone on a line: table of contents; `[TOC]{depth=2 title="Outline"}` limits its levels (default 3) and
+  renames its heading (`title=""` drops it).
+- Heading levels count from the shallowest used: with no `#`, `##` is the top level.
 - `{#…}` attributes work **only** on figures, `Table:` captions and `$$` equations. Headings can't be
   cross-referenced; `## Intro {#sec:intro}` prints the braces.
 - Task lists, callouts (`> [!NOTE]`), wiki links, definition lists and emoji codes print literally. Don't use them.

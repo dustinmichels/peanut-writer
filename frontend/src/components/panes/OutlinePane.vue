@@ -1,17 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from "vue";
-import {
-  ChevronsDownUp,
-  ChevronsUpDown,
-  Focus,
-  PanelLeftClose,
-} from "lucide-vue-next";
-import {
-  outlineDepth,
-  outlineLevels,
-  toggleFocusSection,
-  toggleOutline,
-} from "@/lib/actions";
+import { ChevronsDownUp, ChevronsUpDown, Focus, PanelLeftClose } from "lucide-vue-next";
+import { outlineDepth, outlineLevels, toggleFocusSection, toggleOutline } from "@/lib/actions";
 import { headingMenu } from "@/lib/editor/widgets/marks";
 import { editor, state } from "@/lib/store";
 
@@ -24,9 +14,7 @@ const top = computed(() => Math.min(...state.outline.map((h) => h.level)));
 const levels = computed(outlineLevels);
 const depth = computed(() => Math.min(state.outlineDepth, levels.value));
 const shown = computed(() =>
-  state.outline.flatMap((h, i) =>
-    h.level - top.value < depth.value ? [i] : [],
-  ),
+  state.outline.flatMap((h, i) => (h.level - top.value < depth.value ? [i] : [])),
 );
 // How many hidden headings each shown one folds away, by outline index.
 const folded = computed(() => {
@@ -49,8 +37,7 @@ const section = computed(() => {
   const next = state.outline.findIndex((h, i) => i > from && h.level <= level);
   return { from, to: next < 0 ? state.outline.length : next };
 });
-const inSection = (i: number) =>
-  !!section.value && i >= section.value.from && i < section.value.to;
+const inSection = (i: number) => !!section.value && i >= section.value.from && i < section.value.to;
 // The section's first and last shown headings, where its box opens and closes.
 const boxEnds = computed(() => {
   const s = shown.value.filter(inSection);
@@ -83,8 +70,7 @@ const currentShown = computed(() => {
 const list = useTemplateRef("list");
 watch(
   currentShown,
-  () =>
-    list.value?.querySelector(".current")?.scrollIntoView({ block: "nearest" }),
+  () => list.value?.querySelector(".current")?.scrollIntoView({ block: "nearest" }),
   {
     flush: "post",
   },
@@ -137,10 +123,7 @@ function key(e: KeyboardEvent) {
   <nav
     id="outline"
     ref="nav"
-    :class="[
-      'outline',
-      { lost: !state.outline.some((h) => h.line === currentShown) },
-    ]"
+    :class="['outline', { lost: !state.outline.some((h) => h.line === currentShown) }]"
     aria-label="Outline"
     tabindex="-1"
     @keydown="key"
@@ -224,12 +207,9 @@ function key(e: KeyboardEvent) {
         </button>
       </li>
     </ul>
-    <p v-else class="empty">
-      Headings show up here. Start a line with <code>#</code> to add one.
-    </p>
+    <p v-else class="empty">Headings show up here. Start a line with <code>#</code> to add one.</p>
     <footer class="keys" aria-hidden="true">
-      <kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>←</kbd> <kbd>→</kbd> levels ·
-      <kbd>⏎</kbd> edit
+      <kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>←</kbd> <kbd>→</kbd> levels · <kbd>⏎</kbd> edit
     </footer>
   </nav>
 </template>

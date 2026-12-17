@@ -1,13 +1,24 @@
 <script setup lang="ts">
-import { onMounted, useTemplateRef } from "vue";
+import { computed, onMounted, useTemplateRef } from "vue";
 import { FileText, X } from "lucide-vue-next";
 import type { RecentFile } from "@bindings/peanut-writer/models";
 import { forgetRecent } from "@/lib/actions";
 
 // The recent documents, the first one focused; × takes one off the list.
+// Shows those whose name or folder contains filter, the first limit of them.
 const files = defineModel<RecentFile[]>({ required: true });
+const props = defineProps<{ limit?: number; filter?: string }>();
 const emit = defineEmits<{ open: [path: string] }>();
 const list = useTemplateRef("list");
+
+const shown = computed(() => {
+  const q = props.filter?.trim().toLowerCase();
+  const fs = q
+    ? files.value.filter((f) => `${f.name} ${f.folder}`.toLowerCase().includes(q))
+    : files.value;
+  return fs.slice(0, props.limit);
+});
+defineExpose({ shown, focus: () => list.value?.querySelector("button")?.focus() });
 
 onMounted(() => list.value?.querySelector("button")?.focus());
 
@@ -39,7 +50,7 @@ function hover(e: PointerEvent) {
 <template>
   <!-- No title on the rows: the full path showed as one long bold line spilling out of the tooltip. -->
   <ul ref="list" @keydown="move">
-    <li v-for="f in files" :key="f.path" @pointermove="hover">
+    <li v-for="f in shown" :key="f.path" @pointermove="hover">
       <button type="button" class="open" @click="emit('open', f.path)">
         <FileText :size="18" />
         <span>

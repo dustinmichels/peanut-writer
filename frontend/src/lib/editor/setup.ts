@@ -47,7 +47,7 @@ import { flashField } from "./reveal";
 import { math } from "./math";
 import { numbersExtension, numbersSlot, showExtension, showSlot, theme } from "./theme";
 import type { Handlers } from "./types";
-import { imageCache } from "./widgets/figure";
+import { figureHeights, imageCache, pictureSizes } from "./widgets/figure";
 import { codeHover } from "./widgets/marks";
 
 // An add-on to the editor (a feature such as the citation manager): its
@@ -202,7 +202,10 @@ const editorSetup = new WeakMap<EditorView, { extensions: Extension[]; handlers:
 
 // replaceDoc swaps in a new document, starting a fresh undo history.
 export function replaceDoc(view: EditorView, doc: string) {
-  imageCache.clear(); // picture paths are relative to the document
+  // Picture paths are relative to the document.
+  imageCache.clear();
+  pictureSizes.clear();
+  figureHeights.clear();
   const { extensions, handlers } = editorSetup.get(view)!;
   const show = showSlot.of(showExtension(view.state.facet(showMarkdown)));
   const numbers = numbersSlot.of(numbersSlot.get(view.state) ?? []);

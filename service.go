@@ -136,8 +136,13 @@ type RecentFile struct {
 	Folder string `json:"folder"` // its folder, with ~ for the home folder
 }
 
-// maxRecent is how many documents the recent list keeps.
-const maxRecent = 10
+// maxRecent is how many documents the recent list keeps; the File → Open
+// Recent submenu shows the newest shownRecent (as does the editor's fewRecent),
+// Find Recent Documents… all of them.
+const (
+	maxRecent   = 30
+	shownRecent = 8
+)
 
 // appState is what the app remembers between runs (state.json in its config
 // folder).
@@ -2198,6 +2203,7 @@ func (s *DocService) fillRecentMenu() {
 	}
 	m.Clear()
 	files := s.RecentFiles()
+	files = files[:min(len(files), shownRecent)]
 	names := map[string]int{}
 	for _, f := range files {
 		names[f.Name]++

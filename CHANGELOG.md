@@ -2,6 +2,8 @@
 
 ## 2026-12-16
 
+- **Find Recent Documents…** (File menu) lists the last 30 documents with a filter; the Open Recent lists show the
+  newest 8.
 - **Go to heading**: the command palette lists each top-level heading ("Goto: Week 8"), and ⌘P opens it on just
   those, as in Zed.
 - **Theme Studio is a design workspace**: the writing panes tuck away while you inspect styles on the document itself,
@@ -33,7 +35,8 @@
   Insert Picture dialog to drop pictures on or choose them (two or more make a grid).
 - Peanut lifts his cowboy hat over his head instead of pulling it through his body.
 - Opening or creating a document puts the cursor on the first line under its properties, not beside the properties card.
-- **Word Stats** (Versions ribbon or command palette): totals, words per section with trend lines since the oldest
+- **Word Stats** (Versions ribbon or command palette, ⌃Tab between tabs): totals, words per section (counting its
+  subsections, which fold away as in the outline) with trend lines since the oldest
   backup, a chart of the document's growth across backups, and a word cloud of the document or one section that
   saves as a PNG. Word counts no longer count `\pagebreak`, `[TOC]` or `[References]` lines.
 - **Increase / Decrease All Heading Levels** (command palette) shift every heading in the document by one level.
