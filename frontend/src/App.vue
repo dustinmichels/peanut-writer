@@ -87,17 +87,19 @@ function pick(line: number, next: number, t: number) {
   revealSource(editor.value, line, next, t);
 }
 
-// Half a screen is too narrow for the outline beside the editor and preview:
-// hide it there (without saving that), and bring it back on widening.
+// Half a screen only fits the editor: hide the outline and preview there
+// (without saving that), and bring back what was hidden on widening.
 const narrow = matchMedia("(max-width: 960px)");
-let hidOutline = false;
+const hid = { outlineOpen: false, previewOpen: false };
 function fitPanes() {
-  if (narrow.matches && state.outlineOpen) {
-    state.outlineOpen = false;
-    hidOutline = true;
-  } else if (!narrow.matches && hidOutline) {
-    state.outlineOpen = true;
-    hidOutline = false;
+  for (const pane of ["outlineOpen", "previewOpen"] as const) {
+    if (narrow.matches && state[pane]) {
+      state[pane] = false;
+      hid[pane] = true;
+    } else if (!narrow.matches && hid[pane]) {
+      state[pane] = true;
+      hid[pane] = false;
+    }
   }
 }
 fitPanes();
@@ -174,7 +176,7 @@ watchEffect(
       <PaneRail v-if="!previewShown" label="Preview" side="right" @open="togglePreview" />
     </main>
     <StatusBar />
-    <DialogHost />
+    <DialogHost @jump="jump" />
     <Toasts />
     <Tooltip />
   </div>

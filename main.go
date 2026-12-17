@@ -81,7 +81,7 @@ func main() {
 		Title:     "Peanut Writer",
 		Width:     1440,
 		Height:    900,
-		MinWidth:  960,
+		MinWidth:  600, // half a laptop screen; App.vue hides the outline below 960px
 		MinHeight: 600,
 		// The title bar's drag area comes from --wails-draggable in the page
 		// (TitleBar.vue). A native InvisibleTitleBarHeight drag area on top of
@@ -185,6 +185,7 @@ func menu(app *application.App, docs *DocService, updates *updates) *application
 	view.Add("All Panes").SetAccelerator("CmdOrCtrl+Alt+Y").OnClick(send("allPanes"))
 	view.AddSeparator()
 	view.Add("Command Palette…").SetAccelerator("CmdOrCtrl+Shift+P").OnClick(send("commands"))
+	view.Add("Go to Heading…").SetAccelerator("CmdOrCtrl+P").OnClick(send("goto"))
 
 	m.AddRole(application.WindowMenu)
 	help := m.AddSubmenu("Help")

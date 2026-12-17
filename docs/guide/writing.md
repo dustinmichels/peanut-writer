@@ -19,7 +19,8 @@ You type on the left; the typeset pages appear on the right, updating as you go.
 
 **⇧⌘P** (View → Command Palette…) searches every command by name. Each word you type matches the start of a word, so "ex
 wo" finds _Export as Word_ and "acad" switches to the _Academic_ template. ↑ and ↓ choose, Return runs, Esc closes.
-Commands that wouldn't do anything right now are dimmed.
+Commands that wouldn't do anything right now are dimmed. The palette also lists each top-level heading as _Goto: …_;
+**⌘P** opens it showing just those, like Zed's ⌘P.
 
 ![The command palette, finding the export commands from "ex"](/screenshots/command-palette.png)
 

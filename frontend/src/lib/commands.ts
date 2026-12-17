@@ -455,6 +455,14 @@ const fixed: Command[] = [
   },
   { id: "restoreView", group: "View", label: "Restore Default View", run: restoreView },
   {
+    id: "goto",
+    group: "View",
+    label: "Go to Heading…",
+    shortcut: "⌘P",
+    run: () => menu("goto"),
+    enabled: () => state.outline.length > 0,
+  },
+  {
     id: "peanutPad",
     group: "Peanut",
     label: "Controller",

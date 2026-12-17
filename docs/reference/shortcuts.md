@@ -3,6 +3,7 @@
 | Shortcut     | Does                                           |
 | ------------ | ---------------------------------------------- |
 | ⇧⌘P          | Command palette                                |
+| ⌘P           | Go to a top-level heading (palette's Goto)     |
 | ⌥⌘/          | Keyboard shortcuts                             |
 | `/`          | Slash menu: insert a picture, table, citation… |
 | ⌘N           | New document                                   |

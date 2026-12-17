@@ -27,6 +27,8 @@ import StatsDialog from "./StatsDialog.vue";
 import CleanupDialog from "./CleanupDialog.vue";
 import { editor, state } from "@/lib/store";
 
+defineEmits<{ jump: [line: number] }>();
+
 function close() {
   state.dialog = null;
   editor.value?.focus();
@@ -107,7 +109,12 @@ function closeCheatSheet() {
     <TemplatesDialog v-else-if="state.dialog.kind === 'templates'" @close="close" />
     <DesignsDialog v-else-if="state.dialog.kind === 'designs'" @close="close" />
     <SaveTemplateDialog v-else-if="state.dialog.kind === 'saveTemplate'" @close="close" />
-    <CommandPalette v-else-if="state.dialog.kind === 'commands'" @close="close" />
+    <CommandPalette
+      v-else-if="state.dialog.kind === 'commands'"
+      :query="state.dialog.query"
+      @close="close"
+      @jump="$emit('jump', $event)"
+    />
     <ShortcutsDialog v-else-if="state.dialog.kind === 'shortcuts'" @close="close" />
     <StatsDialog v-else-if="state.dialog.kind === 'stats'" @close="close" />
     <CleanupDialog

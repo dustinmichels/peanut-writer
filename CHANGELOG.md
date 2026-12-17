@@ -2,6 +2,8 @@
 
 ## 2026-12-16
 
+- **Go to heading**: the command palette lists each top-level heading ("Goto: Week 8"), and ⌘P opens it on just
+  those, as in Zed.
 - **Theme Studio is a design workspace**: the writing panes tuck away while you inspect styles on the document itself,
   drag margin and spacing guides, and undo or redo theme changes; Done restores your writing layout. Sample text
   shows the theme on lorem ipsum with one of everything.

@@ -39,7 +39,7 @@ export type Dialog =
   | { kind: "templates" }
   | { kind: "designs" } // every template, with the document in the one picked
   | { kind: "saveTemplate" }
-  | { kind: "commands" }
+  | { kind: "commands"; query?: string } // query pre-fills the search box
   | ({ kind: "cleanup" } & Cleanup);
 
 // Cleanup lists files or references nothing uses, to pick which go.

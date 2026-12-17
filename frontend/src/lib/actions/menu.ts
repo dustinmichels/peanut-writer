@@ -73,6 +73,9 @@ export function menu(action: string) {
     case "commands":
       state.dialog = state.dialog?.kind === "commands" ? null : { kind: "commands" };
       return;
+    case "goto":
+      state.dialog = state.dialog?.kind === "commands" ? null : { kind: "commands", query: "Goto " };
+      return;
     case "undo":
       if (!fieldEdit("undo") && v && !state.dialog) undo(v);
       return;

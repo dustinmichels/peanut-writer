@@ -33,6 +33,7 @@ const sectionOf: Record<string, string> = {
   focusSection: "Outline",
   outlineFewer: "Outline",
   outlineMore: "Outline",
+  goto: "Outline",
 };
 const rename: Record<string, string> = { Format: "Text" };
 

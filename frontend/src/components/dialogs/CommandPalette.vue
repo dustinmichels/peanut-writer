@@ -2,16 +2,33 @@
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
 import { Search } from "lucide-vue-next";
 import { type Command, commands, matches } from "@/lib/commands";
+import { state } from "@/lib/store";
 
-const emit = defineEmits<{ close: [] }>();
+const props = defineProps<{ query?: string }>();
+const emit = defineEmits<{ close: []; jump: [line: number] }>();
 
-const query = ref("");
+const query = ref(props.query ?? "");
 const selected = ref(0);
 const input = useTemplateRef("input");
 const list = useTemplateRef("list");
 onMounted(() => input.value?.focus());
 
-const shown = computed(() => commands().filter((c) => matches(c, query.value)));
+// One "Goto" command per top-level heading; jumping needs the app's scroll sync, so it goes up as an event.
+function gotos(): Command[] {
+  const top = Math.min(...state.outline.map((h) => h.level));
+  return state.outline
+    .filter((h) => h.level === top)
+    .map((h) => ({
+      id: `goto:${h.line}`,
+      group: "Goto",
+      label: h.text,
+      run: () => emit("jump", h.line),
+    }));
+}
+
+const shown = computed(() =>
+  [...commands(), ...gotos()].filter((c) => matches(c, query.value)),
+);
 watch(query, () => (selected.value = 0));
 
 function enabled(c: Command) {
