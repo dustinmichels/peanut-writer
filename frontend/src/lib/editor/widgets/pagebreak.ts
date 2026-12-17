@@ -25,6 +25,9 @@ export class PageBreakWidget extends WidgetType {
   constructor(readonly handlers: Handlers) {
     super();
   }
+  get estimatedHeight() {
+    return 77;
+  }
   eq() {
     return true;
   }

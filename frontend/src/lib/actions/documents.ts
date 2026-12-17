@@ -132,7 +132,7 @@ export async function openRecent(path: string) {
 }
 
 // fewRecent is how many recent documents the start and Open Recent dialogs
-// list (Go's shownRecent, for the File menu); findRecent lists them all.
+// list (Go's shownRecent, for the File menu); browseRecent lists them all.
 export const fewRecent = 8;
 
 // showRecent offers the recent documents.
@@ -141,10 +141,10 @@ export async function showRecent() {
   if (files) state.dialog = { kind: "recent", files };
 }
 
-// findRecent offers every recent document, with a filter.
-export async function findRecent() {
+// browseRecent offers every recent document in a table.
+export async function browseRecent() {
   const files = await run("Recent documents", () => DocService.RecentFiles());
-  if (files) state.dialog = { kind: "recent", files, find: true };
+  if (files) state.dialog = { kind: "browseRecent", files };
 }
 
 // showStart brings back the dialog the app opens with.

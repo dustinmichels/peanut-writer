@@ -17,6 +17,7 @@ import SettingsDialog from "./SettingsDialog.vue";
 import CheatSheet from "./CheatSheet.vue";
 import AboutDialog from "./AboutDialog.vue";
 import RecentDialog from "./RecentDialog.vue";
+import BrowseRecentDialog from "./BrowseRecentDialog.vue";
 import StartDialog from "./StartDialog.vue";
 import TemplatesDialog from "./TemplatesDialog.vue";
 import DesignsDialog from "./DesignsDialog.vue";
@@ -99,7 +100,11 @@ function closeCheatSheet() {
     <RecentDialog
       v-else-if="state.dialog.kind === 'recent'"
       :files="state.dialog.files"
-      :find="state.dialog.find"
+      @close="close"
+    />
+    <BrowseRecentDialog
+      v-else-if="state.dialog.kind === 'browseRecent'"
+      :files="state.dialog.files"
       @close="close"
     />
     <StartDialog

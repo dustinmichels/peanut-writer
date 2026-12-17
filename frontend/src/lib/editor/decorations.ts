@@ -44,6 +44,7 @@ import { coverage } from "./hidden";
 import type { Handlers } from "./types";
 import { EquationWidget } from "./widgets/equation";
 import { FigureWidget } from "./widgets/figure";
+import { HeadingMarkWidget } from "./widgets/marks";
 import { FootnoteMarkWidget, NoteHeadWidget } from "./widgets/footnotes";
 import { PropertiesCard } from "./widgets/properties";
 import { RefWidget } from "./widgets/refs";
@@ -172,8 +173,31 @@ function buildDecorations(state: EditorState, handlers: Handlers): Decos {
     });
   }
 
-  // Cross-references and footnote marks, outside code and math.
   const out = coverage(state);
+  // Only state decorations contribute to offscreen height. Give the taller
+  // headings their mark here; hiddenMarks still handles cursor movement.
+  for (let n = syntaxTree(state).topNode.firstChild; n; n = n.nextSibling) {
+    if (!/^ATXHeading[123]$/.test(n.name) || out(n.from)) continue;
+    const mark = n.firstChild!;
+    const level = mark.to - mark.from;
+    const start = doc.lineAt(mark.from).from;
+    ranges.push({
+      from: start,
+      to: start,
+      deco: Decoration.line({ class: `pw-h pw-h${level}` }),
+    });
+    let to = mark.to;
+    while (text[to] === " ") to++;
+    ranges.push({
+      from: mark.from,
+      to,
+      deco: Decoration.replace({
+        widget: new HeadingMarkWidget(level, to > mark.to),
+      }),
+    });
+  }
+
+  // Cross-references and footnote marks, outside code and math.
   for (const r of crossRefs(state)) {
     if (out(r.from)) continue;
     const target = labels.get(r.label);
@@ -349,8 +373,10 @@ export const lineStyles = ViewPlugin.fromClass(
           enter: (n) => {
             const h = /^ATXHeading(\d)$/.exec(n.name);
             const cls = blockLineClass[n.name];
-            if (h) add(n.from, `pw-h pw-h${h[1]}`);
-            else if (cls) {
+            if (h) {
+              if (+h[1] > 3 || n.node.parent?.name !== "Document" || view.state.facet(showMarkdown))
+                add(n.from, `pw-h pw-h${h[1]}`);
+            } else if (cls) {
               for (let p = Math.max(n.from, from); p <= Math.min(n.to, to);) {
                 const line = view.state.doc.lineAt(p);
                 if (line.from >= from && line.from <= to) add(line.from, cls);

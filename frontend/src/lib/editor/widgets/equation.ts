@@ -16,6 +16,9 @@ export class EquationWidget extends WidgetType {
   ) {
     super();
   }
+  get estimatedHeight() {
+    return 24 + 42 + 36; // padding, bar and minimum equation body
+  }
   eq(o: EquationWidget) {
     return (
       o.math.tex === this.math.tex && o.math.label === this.math.label && o.number === this.number

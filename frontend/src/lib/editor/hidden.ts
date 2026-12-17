@@ -200,7 +200,16 @@ function buildHidden(view: EditorView): Hidden {
     for (let p = from; p <= to;) {
       const line = doc.lineAt(p);
       if (!covered(line.from)) {
-        for (const m of linePrefix(state, line))
+        for (const m of linePrefix(state, line)) {
+          // Top-level H1–H3 marks are drawn by the state decorations.
+          if (
+            m.level &&
+            m.level <= 3 &&
+            syntaxTree(state).resolveInner(m.from, 1).parent?.parent?.name === "Document"
+          ) {
+            atomic.push(Decoration.replace({ kind: "prefix" }).range(m.from, m.to));
+            continue;
+          }
           hide(
             m.from,
             m.to,
@@ -213,6 +222,7 @@ function buildHidden(view: EditorView): Hidden {
                   ? new QuoteMarkWidget()
                   : undefined,
           );
+        }
       }
       p = line.to + 1;
     }

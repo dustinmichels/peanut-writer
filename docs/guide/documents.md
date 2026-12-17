@@ -8,8 +8,9 @@ it. Save As starts beside the current document and brings its pictures along, an
 
 **Open** (⌘O) takes a package or any Markdown file. Peanut Writer remembers your last 30 documents. The start dialog,
 **File → Open Recent…** (⇧⌘O), the **File → Open Recent** submenu and the ribbon's File → Recent list the newest 8;
-**File → Find Recent Documents…** (or **Show All** in those dialogs) lists all 30 with a filter by name or folder. The
-× beside one takes it off.
+**File → Browse Recent Documents…** (or **Browse All** in those dialogs) shows all 30 as a table, with each one's
+folder, when it last changed and its size; filter it by name or folder, or click a column to sort by it. The × beside
+one takes it off.
 
 ## Saving
 

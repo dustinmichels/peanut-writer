@@ -8,7 +8,7 @@ import RecentList from "@/components/ui/RecentList.vue";
 import {
   docsUrl,
   fewRecent,
-  findRecent,
+  browseRecent,
   newDoc,
   openDoc,
   openRecent,
@@ -71,19 +71,15 @@ function then(action: () => unknown) {
     </div>
     <section v-if="files.length">
       <h3>Open Recent</h3>
-      <RecentList
-        v-model="files"
-        :limit="fewRecent"
-        @open="(p) => then(() => openRecent(p))"
-      />
+      <RecentList v-model="files" :limit="fewRecent" @open="(p) => then(() => openRecent(p))" />
       <button
         v-if="files.length > fewRecent"
         type="button"
         class="more"
-        title="Find Recent Documents: all of them, with a filter"
-        @click="then(findRecent)"
+        title="Browse Recent Documents: all of them, with when they changed"
+        @click="then(browseRecent)"
       >
-        Show all {{ files.length }}…
+        Browse all {{ files.length }}…
       </button>
     </section>
     <template #footer>

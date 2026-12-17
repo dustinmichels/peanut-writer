@@ -69,11 +69,13 @@ export const theme = EditorView.theme({
     fontFamily: "var(--writing)",
     lineHeight: "1.7",
     overflow: "auto",
+    // CodeMirror estimates wrapping from the full width of .cm-content.
+    padding: "0 48px",
   },
   ".cm-content": {
-    maxWidth: "760px",
+    maxWidth: "664px",
     margin: "0 auto",
-    padding: "36px 48px 40vh",
+    padding: "36px 0 40vh",
     caretColor: "var(--roast)",
   },
   ".cm-line": { padding: "0 2px" },
@@ -84,6 +86,7 @@ export const theme = EditorView.theme({
   },
   ".cm-placeholder": { color: "var(--muted)", fontStyle: "italic" },
   ".cm-gutters": {
+    margin: "0 48px 0 -48px",
     backgroundColor: "transparent",
     border: "none",
     color: "var(--muted)",

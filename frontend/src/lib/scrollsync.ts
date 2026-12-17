@@ -104,7 +104,7 @@ export function syncScroll(
     // for the preview to follow: a new render would send it to the top.
     if (!ed.clientHeight) return;
     state.currentHeading = currentHeading();
-    if (!state.scrollLinked) return;
+    if (!state.scrollLinked || !state.previewOpen) return;
     // Moved to another section, the preview still shows the last one until
     // it's rendered: scrolled to where the new one isn't, it flashed.
     if ((focusedLines(view.state)?.first ?? 0) !== pagesFirst) return;
@@ -148,7 +148,7 @@ export function syncScroll(
   };
   // While linked, scrolling the preview brings the editor along.
   const onPreview = () => {
-    if (!state.scrollLinked || performance.now() < previewUntil) return;
+    if (!state.previewOpen || !state.scrollLinked || performance.now() < previewUntil) return;
     pin = undefined;
     editorUntil = performance.now() + echoMs;
     ed.scrollTop = along(anchors(), preview.scrollTop, 1);

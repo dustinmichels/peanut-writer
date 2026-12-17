@@ -131,14 +131,17 @@ type StartupInfo struct {
 
 // RecentFile is a recently opened or saved document.
 type RecentFile struct {
-	Path   string `json:"path"`
-	Name   string `json:"name"`
-	Folder string `json:"folder"` // its folder, with ~ for the home folder
+	Path     string `json:"path"`
+	Name     string `json:"name"`
+	Folder   string `json:"folder"`   // its folder, with ~ for the home folder
+	Package  bool   `json:"package"`  // a .peanut package, not a bare Markdown file
+	Modified int64  `json:"modified"` // when its Markdown last changed, in Unix milliseconds
+	Size     int64  `json:"size"`     // of its Markdown, in bytes
 }
 
 // maxRecent is how many documents the recent list keeps; the File → Open
 // Recent submenu shows the newest shownRecent (as does the editor's fewRecent),
-// Find Recent Documents… all of them.
+// Browse Recent Documents… all of them.
 const (
 	maxRecent   = 30
 	shownRecent = 8
@@ -2148,14 +2151,19 @@ func (s *DocService) RecentFiles() []RecentFile {
 	home, _ := os.UserHomeDir()
 	files := []RecentFile{}
 	for _, p := range paths {
-		if _, err := os.Stat(p); err != nil {
+		info, err := os.Stat(p)
+		if err != nil {
 			continue // moved, deleted, or on a drive that isn't mounted
 		}
-		folder := filepath.Dir(shownPath(p))
+		shown := shownPath(p)
+		folder := filepath.Dir(shown)
 		if home != "" && (folder == home || strings.HasPrefix(folder, home+string(filepath.Separator))) {
 			folder = "~" + folder[len(home):]
 		}
-		files = append(files, RecentFile{Path: p, Name: docName(p), Folder: folder})
+		files = append(files, RecentFile{
+			Path: p, Name: docName(p), Folder: folder, Package: shown != p,
+			Modified: info.ModTime().UnixMilli(), Size: info.Size(),
+		})
 	}
 	return files
 }

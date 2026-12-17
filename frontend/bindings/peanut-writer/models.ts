@@ -54,6 +54,21 @@ export interface RecentFile {
      * its folder, with ~ for the home folder
      */
     "folder": string;
+
+    /**
+     * a .peanut package, not a bare Markdown file
+     */
+    "package": boolean;
+
+    /**
+     * when its Markdown last changed, in Unix milliseconds
+     */
+    "modified": number;
+
+    /**
+     * of its Markdown, in bytes
+     */
+    "size": number;
 }
 
 /**

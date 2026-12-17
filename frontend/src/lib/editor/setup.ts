@@ -2,7 +2,7 @@
 
 import { acceptCompletion, autocompletion, type CompletionSource } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { syntaxTree } from "@codemirror/language";
+import { forceParsing, syntaxTree } from "@codemirror/language";
 import { markdown, markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { EditorState, type Extension } from "@codemirror/state";
@@ -49,6 +49,7 @@ import { numbersExtension, numbersSlot, showExtension, showSlot, theme } from ".
 import type { Handlers } from "./types";
 import { figureHeights, imageCache, pictureSizes } from "./widgets/figure";
 import { codeHover } from "./widgets/marks";
+import { wrapping } from "./wrapping";
 
 // An add-on to the editor (a feature such as the citation manager): its
 // completions, offered beside the cross-references', and its extensions.
@@ -107,6 +108,7 @@ export function createEditor(
     highlightSelectionMatches(),
     search({ top: true }),
     EditorView.lineWrapping,
+    wrapping,
     EditorState.allowMultipleSelections.of(false),
     bodyHint,
     markdown({ base: markdownLanguage, addKeymap: false, extensions: [math, highlight] }),
@@ -194,6 +196,9 @@ export function createEditor(
       ],
     }),
   });
+  // Include offscreen blocks in the initial height map, not on the first
+  // scroll through each section. Bound the work for very large documents.
+  forceParsing(view, view.state.doc.length, 40);
   editorSetup.set(view, { extensions, handlers });
   return view;
 }
@@ -216,5 +221,6 @@ export function replaceDoc(view: EditorView, doc: string) {
       extensions: [extensions, show, numbers],
     }),
   );
+  forceParsing(view, view.state.doc.length, 40);
   handlers.changed(view.state, false); // setState skips update listeners
 }

@@ -5,20 +5,12 @@ import type { RecentFile } from "@bindings/peanut-writer/models";
 import { forgetRecent } from "@/lib/actions";
 
 // The recent documents, the first one focused; × takes one off the list.
-// Shows those whose name or folder contains filter, the first limit of them.
+// Shows the first limit of them.
 const files = defineModel<RecentFile[]>({ required: true });
-const props = defineProps<{ limit?: number; filter?: string }>();
+const props = defineProps<{ limit?: number }>();
 const emit = defineEmits<{ open: [path: string] }>();
 const list = useTemplateRef("list");
-
-const shown = computed(() => {
-  const q = props.filter?.trim().toLowerCase();
-  const fs = q
-    ? files.value.filter((f) => `${f.name} ${f.folder}`.toLowerCase().includes(q))
-    : files.value;
-  return fs.slice(0, props.limit);
-});
-defineExpose({ shown, focus: () => list.value?.querySelector("button")?.focus() });
+const shown = computed(() => files.value.slice(0, props.limit));
 
 onMounted(() => list.value?.querySelector("button")?.focus());
 

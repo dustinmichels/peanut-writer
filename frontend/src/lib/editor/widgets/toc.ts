@@ -58,6 +58,9 @@ export class TocWidget extends WidgetType {
   ) {
     super();
   }
+  get estimatedHeight() {
+    return 56; // bar and wrapper padding
+  }
   eq(o: TocWidget) {
     return o.depth === this.depth && o.title === this.title;
   }

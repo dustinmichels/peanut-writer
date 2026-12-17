@@ -4,7 +4,7 @@ import { redo, undo } from "@codemirror/commands";
 import { openSearchPanel } from "@codemirror/search";
 import { Browser } from "@wailsio/runtime";
 import { editor, state } from "@/lib/store";
-import { findRecent, newDoc, openDoc, openWelcome, quit, showRecent } from "./documents";
+import { browseRecent, newDoc, openDoc, openWelcome, quit, showRecent } from "./documents";
 import { exportDocx, exportHtml, exportPdf, syncFiles } from "./export";
 import { docsUrl } from "./run";
 import { save, saveAs } from "./saving";
@@ -37,8 +37,8 @@ export function menu(action: string) {
       return openDoc();
     case "recent":
       return showRecent();
-    case "findRecent":
-      return findRecent();
+    case "browseRecent":
+      return browseRecent();
     case "save":
       return save();
     case "saveAs":

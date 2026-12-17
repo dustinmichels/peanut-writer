@@ -34,7 +34,8 @@ export type Dialog =
   | { kind: "about" }
   | { kind: "shortcuts" }
   | { kind: "stats" } // words per section, now and in each backup
-  | { kind: "recent"; files: RecentFile[]; find?: boolean }
+  | { kind: "recent"; files: RecentFile[] }
+  | { kind: "browseRecent"; files: RecentFile[] }
   | { kind: "start"; files: RecentFile[] }
   | { kind: "templates" }
   | { kind: "designs" } // every template, with the document in the one picked

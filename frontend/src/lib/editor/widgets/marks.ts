@@ -10,6 +10,9 @@ import { startMove } from "@/lib/editor/move";
 import { state } from "@/lib/store/state";
 import { deleteButton, gripIcon } from "./icons";
 
+// One line plus top padding in editor.css.
+const headingHeights = [0, 51.8, 40.3, 37.74];
+
 // HeadingMarkWidget shows a heading's #s, which stay out of the cursor's way
 // like the rest of the line's prefix. The space after them shows only when
 // it's typed: `##` alone is a heading, but `##Title` isn't.
@@ -19,6 +22,9 @@ export class HeadingMarkWidget extends WidgetType {
     readonly space: boolean,
   ) {
     super();
+  }
+  get estimatedHeight() {
+    return headingHeights[this.level] ?? -1;
   }
   eq(o: HeadingMarkWidget) {
     return o.level === this.level && o.space === this.space;

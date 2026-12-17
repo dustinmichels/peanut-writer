@@ -76,19 +76,26 @@ export function pictureURL(src: string, imageURL: (src: string) => Promise<strin
 
 // loadPicture shows the picture src in img, or a note in its place when
 // there's no such file.
-function loadPicture(img: HTMLImageElement, src: string, handlers: Handlers) {
+function loadPicture(img: HTMLImageElement, src: string, handlers: Handlers, done: () => void) {
   const size = pictureSizes.get(src);
   if (size) [img.width, img.height] = size;
+  const missing = () => {
+    img.parentElement?.classList.add("missing");
+    const msg = document.createElement("span");
+    msg.textContent = `Missing picture: ${src}`;
+    msg.ondblclick = img.ondblclick; // opens the figure, as the picture did
+    img.replaceWith(msg);
+    done();
+  };
+  img.onerror = missing;
+  img.onload = () => {
+    if (img.isConnected) pictureSizes.set(src, [img.naturalWidth, img.naturalHeight]);
+    done();
+  };
   pictureURL(src, handlers.imageURL).then((url) => {
     if (url) img.src = url;
-    else {
-      img.parentElement?.classList.add("missing");
-      const msg = document.createElement("span");
-      msg.textContent = `Missing picture: ${src}`;
-      msg.ondblclick = img.ondblclick; // opens the figure, as the picture did
-      img.replaceWith(msg);
-    }
-  });
+    else missing();
+  }, missing);
 }
 
 export class FigureWidget extends WidgetType {
@@ -163,6 +170,16 @@ export class FigureWidget extends WidgetType {
       body.style.gridTemplateColumns = `repeat(${this.item.columns || 1}, minmax(0, 1fr))`;
       frame.append(body);
     }
+    // Keep the estimated space while images load instead of collapsing the
+    // figure to its caption and expanding it again for each grid cell.
+    const wrap = block(el, "pw-figure-block");
+    let pending = pictures.length;
+    if (pending) wrap.style.minHeight = `${this.estimatedHeight}px`;
+    const done = () => {
+      if (--pending) return;
+      wrap.style.minHeight = "";
+      if (wrap.offsetHeight) figureHeights.set(this.key, wrap.offsetHeight);
+    };
     for (const p of pictures) {
       const img = document.createElement("img");
       img.alt = plain(grid ? p.alt : this.item.caption);
@@ -174,11 +191,7 @@ export class FigureWidget extends WidgetType {
         cell.append(img);
         body.append(cell);
       } else body.append(img);
-      img.onload = () => {
-        pictureSizes.set(p.src, [img.naturalWidth, img.naturalHeight]);
-        figureHeights.set(this.key, el.offsetHeight);
-      };
-      loadPicture(img, p.src, this.handlers);
+      loadPicture(img, p.src, this.handlers, done);
     }
 
     const tools = document.createElement("div");
@@ -264,7 +277,7 @@ export class FigureWidget extends WidgetType {
         if (it) this.handlers.deleteBlock(itemBlock(it));
       }),
     );
-    return block(el, "pw-figure-block");
+    return wrap;
   }
   ignoreEvent() {
     return true;

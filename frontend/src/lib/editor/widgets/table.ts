@@ -19,6 +19,10 @@ export class TableBar extends WidgetType {
   ) {
     super();
   }
+  get estimatedHeight() {
+    // Padding, bar, grid spacing, then a header and single-line rows.
+    return 72 + 26 * (1 + this.table.rows.length);
+  }
   eq(o: TableBar) {
     // Not by JSON: every table's widget is compared on each keystroke.
     const same = <T>(a: T[], b: T[]) => a.length === b.length && a.every((x, i) => x === b[i]);

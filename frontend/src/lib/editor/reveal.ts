@@ -86,7 +86,5 @@ export function revealSource(view: EditorView, n: number, next: number, t: numbe
 // revealLine puts it. Lines out of view have estimated heights.
 export function lineScrollTop(view: EditorView, n: number): number | undefined {
   if (n < 1 || n > view.state.doc.lines) return;
-  const scroller = view.scrollDOM;
-  const docTop = view.documentTop - scroller.getBoundingClientRect().top + scroller.scrollTop;
-  return docTop + view.lineBlockAt(view.state.doc.line(n).from).top - revealMargin;
+  return view.documentPadding.top + view.lineBlockAt(view.state.doc.line(n).from).top - revealMargin;
 }

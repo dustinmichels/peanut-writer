@@ -2,8 +2,9 @@
 
 ## 2026-12-16
 
-- **Find Recent Documents…** (File menu) lists the last 30 documents with a filter; the Open Recent lists show the
-  newest 8.
+- The editor scrollbar stays steadier when scrolling quickly past headings, tables and page breaks.
+- **Browse Recent Documents…** (File menu) shows the last 30 documents as a sortable, filterable table with when each
+  last changed; the Open Recent lists show the newest 8.
 - **Go to heading**: the command palette lists each top-level heading ("Goto: Week 8"), and ⌘P opens it on just
   those, as in Zed.
 - **Theme Studio is a design workspace**: the writing panes tuck away while you inspect styles on the document itself,

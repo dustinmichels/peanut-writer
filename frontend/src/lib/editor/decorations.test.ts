@@ -28,6 +28,8 @@ const doc = `---
 title: Test
 ---
 
+##   Intro
+
 Intro, see @fig:cat and @tbl:t, a note[^a] and \`@fig:cat\` in code.
 
 ![A cat](cat.png){#fig:cat}
