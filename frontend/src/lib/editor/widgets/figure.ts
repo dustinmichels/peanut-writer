@@ -129,7 +129,7 @@ export class FigureWidget extends WidgetType {
   get estimatedHeight() {
     return figureHeights.get(this.key) ?? unknownFigureHeight;
   }
-  toDOM(view: EditorView) {
+  toDOM(view: EditorView, ready?: () => void) {
     const pictures = this.item.pictures ?? [];
     const grid = pictures.length > 1;
     const el = document.createElement("div");
@@ -178,7 +178,8 @@ export class FigureWidget extends WidgetType {
     const done = () => {
       if (--pending) return;
       wrap.style.minHeight = "";
-      if (wrap.offsetHeight) figureHeights.set(this.key, wrap.offsetHeight);
+      if (ready) ready();
+      else if (wrap.offsetHeight) figureHeights.set(this.key, wrap.offsetHeight);
     };
     for (const p of pictures) {
       const img = document.createElement("img");

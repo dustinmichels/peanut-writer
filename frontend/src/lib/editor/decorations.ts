@@ -41,6 +41,7 @@ import {
   redraw,
 } from "./fields";
 import { coverage } from "./hidden";
+import { blockHeights, wrapping } from "./wrapping";
 import type { Handlers } from "./types";
 import { EquationWidget } from "./widgets/equation";
 import { FigureWidget } from "./widgets/figure";
@@ -318,10 +319,25 @@ export function decorations(handlers: Handlers): Extension {
         return buildDecorations(tr.state, handlers);
       if (tr.docChanged) return moved(d, tr) ?? buildDecorations(tr.state, handlers);
       // Parsed further: code there hides references.
-      return parsedTo(tr.state) > d.parsedTo ? buildDecorations(tr.state, handlers) : d;
+      if (parsedTo(tr.state) > d.parsedTo) return buildDecorations(tr.state, handlers);
+      for (const e of tr.effects) {
+        if (e.is(blockHeights)) {
+          const { from, to, add } = e.value;
+          const deco = d.deco.update({
+            filterFrom: from,
+            filterTo: to,
+            filter: (pos, end, deco) => pos === end || !deco.spec.block || !add.has(pos),
+            add: [...add.values()],
+            sort: true,
+          });
+          return { ...d, deco };
+        }
+      }
+      return d;
     },
     provide: (f) => [
       EditorView.decorations.from(f, (d) => d.deco),
+      wrapping((s) => s.field(f).deco),
       EditorView.atomicRanges.of((v) => v.state.field(f).atomic),
     ],
   });

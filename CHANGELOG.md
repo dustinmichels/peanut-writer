@@ -2,7 +2,7 @@
 
 ## 2026-12-16
 
-- The editor scrollbar stays steadier when scrolling quickly past headings, tables and page breaks.
+- Documents open without waiting for offscreen layout. The editor measures nearby content first, pauses during scrolling and remembers heights for reopening.
 - **Browse Recent Documents…** (File menu) shows the last 30 documents as a sortable, filterable table with when each
   last changed; the Open Recent lists show the newest 8.
 - **Go to heading**: the command palette lists each top-level heading ("Goto: Week 8"), and ⌘P opens it on just
