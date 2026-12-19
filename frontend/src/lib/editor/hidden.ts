@@ -515,18 +515,28 @@ export const typedFence = EditorView.inputHandler.of((view, from, to, text) => {
   return true;
 });
 
-// typedBelowBlock keeps text typed on the empty line right under a page break
-// or table of contents out of that paragraph, which would undo the block, by
-// putting a blank line between.
-export const typedBelowBlock = EditorView.inputHandler.of((view, from, to, text) => {
+// typedBesideBlock keeps text typed on an empty line right next to a block
+// shown as a widget (a figure, table, equation, page break, table of
+// contents) out of that block's paragraph, which would undo it, by putting a
+// blank line between.
+export const typedBesideBlock = EditorView.inputHandler.of((view, from, to, text) => {
   const state = view.state;
   if (state.facet(showMarkdown) || from !== to) return false;
   const line = state.doc.lineAt(from);
-  if (line.number === 1 || line.text.trim() !== "") return false;
-  if (deadLine(state, state.doc.line(line.number - 1)) !== "block") return false;
+  if (line.text.trim() !== "") return false;
+  const covered = coverage(state);
+  const isBlock = (n: number) => {
+    if (n < 1 || n > state.doc.lines) return false;
+    const l = state.doc.line(n);
+    return covered(l.from) || deadLine(state, l) === "block";
+  };
+  const above = isBlock(line.number - 1);
+  const below = isBlock(line.number + 1);
+  if (!above && !below) return false;
+  const before = above ? "\n" : "";
   view.dispatch({
-    changes: { from: line.from, to: line.to, insert: `\n${text}` },
-    selection: { anchor: line.from + 1 + text.length },
+    changes: { from: line.from, to: line.to, insert: `${before}${text}${below ? "\n" : ""}` },
+    selection: { anchor: line.from + before.length + text.length },
     userEvent: "input.type",
   });
   return true;

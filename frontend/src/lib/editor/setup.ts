@@ -48,7 +48,7 @@ import {
   hiddenKeymap,
   hiddenMarks,
   settleCursor,
-  typedBelowBlock,
+  typedBesideBlock,
   typedFence,
 } from "./hidden";
 import { highlight } from "./highlight";
@@ -188,7 +188,7 @@ export function createEditor(
     hiddenMarks,
     settleCursor,
     typedFence,
-    typedBelowBlock,
+    typedBesideBlock,
     codeHover,
     guardProperties,
     focusField,
