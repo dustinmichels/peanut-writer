@@ -40,7 +40,7 @@ import {
   startSelection,
   typedEquation,
 } from "./fields";
-import { followFootnotes, followLabels, guardProperties } from "./filters";
+import { followFootnotes, followLabels, guardProperties, straightQuotes } from "./filters";
 import { focusField, focusGuard, focusKeymap } from "./focus";
 import {
   cursorBlock,
@@ -191,6 +191,7 @@ export function createEditor(
     typedBesideBlock,
     codeHover,
     guardProperties,
+    straightQuotes,
     focusField,
     flashField,
     followLabels,

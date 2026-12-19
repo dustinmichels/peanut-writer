@@ -128,7 +128,7 @@ export async function openDoc() {
 export async function openRecent(path: string) {
   if (!(await ensureSaved())) return;
   const info = await run("Open", () => DocService.OpenPath(path));
-  if (info) loadDoc(info);
+  if (info && !info.canceled) loadDoc(info);
 }
 
 // fewRecent is how many recent documents the start and Open Recent dialogs

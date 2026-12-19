@@ -31,17 +31,17 @@ import (
 // Service is the citation manager of the open document, whose BibLaTeX file
 // bibFile names.
 type Service struct {
-	bibFile func() string
+	bibFile func(context.Context) string
 }
 
 // New is the citation manager of the document whose BibLaTeX file bibFile
 // names, asked each call (the open document changes).
-func New(bibFile func() string) *Service { return &Service{bibFile: bibFile} }
+func New(bibFile func(context.Context) string) *Service { return &Service{bibFile: bibFile} }
 
 // read is the open document's BibLaTeX file and its path; empty when it has
 // none yet.
-func (s *Service) read() ([]byte, string, error) {
-	p := s.bibFile()
+func (s *Service) read(ctx context.Context) ([]byte, string, error) {
+	p := s.bibFile(ctx)
 	b, err := os.ReadFile(p)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, p, err
@@ -66,8 +66,8 @@ func write(p string, b []byte) error {
 func (s *Service) CitationStyles() []string { return doc.Styles }
 
 // References are the open document's references, in order.
-func (s *Service) References() ([]refs.Reference, error) {
-	b, _, err := s.read()
+func (s *Service) References(ctx context.Context) ([]refs.Reference, error) {
+	b, _, err := s.read(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -76,8 +76,8 @@ func (s *Service) References() ([]refs.Reference, error) {
 
 // BibTeX is the open document's BibLaTeX file as it stands; "" when it has
 // no references yet.
-func (s *Service) BibTeX() (string, error) {
-	b, _, err := s.read()
+func (s *Service) BibTeX(ctx context.Context) (string, error) {
+	b, _, err := s.read(ctx)
 	return string(b), err
 }
 
@@ -96,8 +96,8 @@ var viewable = map[string]bool{
 // Finder if it isn't a kind of document. A file in My Library's Zotero
 // storage opens in Zotero's reader, at the page labelled page ("245", "ix")
 // if it has one, unless Zotero can't take it.
-func (s *Service) OpenFile(key, page string) error {
-	b, p, err := s.read()
+func (s *Service) OpenFile(ctx context.Context, key, page string) error {
+	b, p, err := s.read(ctx)
 	if err != nil {
 		return err
 	}
@@ -218,8 +218,8 @@ func fromZotero(b []byte, library string) []byte {
 // as saved. With old "", r is new: its key is made up if it has none. A
 // saved reference keeps its key (citations use it), and the fields the
 // dialog doesn't show.
-func (s *Service) SaveReference(old string, r refs.Reference) (refs.Reference, error) {
-	b, p, err := s.read()
+func (s *Service) SaveReference(ctx context.Context, old string, r refs.Reference) (refs.Reference, error) {
+	b, p, err := s.read(ctx)
 	if err != nil {
 		return refs.Reference{}, err
 	}
@@ -232,8 +232,8 @@ func (s *Service) SaveReference(old string, r refs.Reference) (refs.Reference, e
 
 // DeleteReference takes the reference of key out of the open document's
 // references. Citations of it then show as missing.
-func (s *Service) DeleteReference(key string) error {
-	b, p, err := s.read()
+func (s *Service) DeleteReference(ctx context.Context, key string) error {
+	b, p, err := s.read(ctx)
 	if err != nil {
 		return err
 	}
@@ -242,8 +242,8 @@ func (s *Service) DeleteReference(key string) error {
 
 // UnusedReferences are the open document's references content doesn't
 // cite, in order.
-func (s *Service) UnusedReferences(content string) ([]refs.Reference, error) {
-	b, _, err := s.read()
+func (s *Service) UnusedReferences(ctx context.Context, content string) ([]refs.Reference, error) {
+	b, _, err := s.read(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -256,8 +256,8 @@ func (s *Service) UnusedReferences(content string) ([]refs.Reference, error) {
 
 // DeleteReferences takes the references of keys out of the open document's
 // references.
-func (s *Service) DeleteReferences(keys []string) error {
-	b, p, err := s.read()
+func (s *Service) DeleteReferences(ctx context.Context, keys []string) error {
+	b, p, err := s.read(ctx)
 	if err != nil {
 		return err
 	}
@@ -276,8 +276,8 @@ func (s *Service) Lookup(id string) (refs.Reference, error) {
 
 // PreviewImport lists the references in text (BibTeX or RIS) as Import
 // would add them, saying which the document has already.
-func (s *Service) PreviewImport(text string) ([]refs.Candidate, error) {
-	b, _, err := s.read()
+func (s *Service) PreviewImport(ctx context.Context, text string) ([]refs.Candidate, error) {
+	b, _, err := s.read(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -286,8 +286,8 @@ func (s *Service) PreviewImport(text string) ([]refs.Candidate, error) {
 
 // Import adds the references of text at the indexes pick (as PreviewImport
 // lists them) to the open document's references.
-func (s *Service) Import(text string, pick []int) error {
-	b, p, err := s.read()
+func (s *Service) Import(ctx context.Context, text string, pick []int) error {
+	b, p, err := s.read(ctx)
 	if err != nil {
 		return err
 	}
@@ -319,12 +319,12 @@ func (s *Service) ZoteroCollections() ([]zotero.Collection, error) {
 
 // AddSources fetches sources from Zotero into the open document's
 // references, replacing older copies of them.
-func (s *Service) AddSources(sources []zotero.Source) error {
+func (s *Service) AddSources(ctx context.Context, sources []zotero.Source) error {
 	byLibrary := map[string][]string{}
 	for _, src := range sources {
 		byLibrary[src.Library] = append(byLibrary[src.Library], src.Key)
 	}
-	b, p, err := s.read()
+	b, p, err := s.read(ctx)
 	if err != nil {
 		return err
 	}
@@ -349,8 +349,8 @@ type SourcesUpdate struct {
 // references keep the copy they have: those not cited (entered to cite
 // later), and those Zotero's library lacks (entered in the dialog, deleted,
 // or in a group library).
-func (s *Service) UpdateSources(content string) (SourcesUpdate, error) {
-	old, p, err := s.read()
+func (s *Service) UpdateSources(ctx context.Context, content string) (SourcesUpdate, error) {
+	old, p, err := s.read(ctx)
 	if err != nil {
 		return SourcesUpdate{}, err
 	}
@@ -397,9 +397,8 @@ type Audit struct {
 
 // AuditSources says which sources content cites aren't in collection (a
 // path, as front matter names it, or "all" for the whole library).
-func (s *Service) AuditSources(content, collection string) (Audit, error) {
+func (s *Service) AuditSources(ctx context.Context, content, collection string) (Audit, error) {
 	var a Audit
-	ctx := context.Background()
 	z := zotero.New()
 	in, err := z.Collection(ctx, collection)
 	if err != nil {
@@ -413,7 +412,7 @@ func (s *Service) AuditSources(content, collection string) (Audit, error) {
 	if err != nil {
 		return a, err
 	}
-	b, _, err := s.read()
+	b, _, err := s.read(ctx)
 	if err != nil {
 		return a, err
 	}
@@ -442,15 +441,14 @@ type SourcesImport struct {
 // ImportToZotero adds the document's references of keys to Zotero as new
 // items, in collection (a path, or "all": where Zotero's window has
 // selected), then copies them back from it, so they read as Zotero's.
-func (s *Service) ImportToZotero(keys []string, collection string) (SourcesImport, error) {
+func (s *Service) ImportToZotero(ctx context.Context, keys []string, collection string) (SourcesImport, error) {
 	var res SourcesImport
-	ctx := context.Background()
 	z := zotero.New()
 	in, err := z.Collection(ctx, collection)
 	if err != nil {
 		return res, err
 	}
-	b, p, err := s.read()
+	b, p, err := s.read(ctx)
 	if err != nil {
 		return res, err
 	}

@@ -57,6 +57,7 @@ test("figure captions", () => {
       width: 0,
       position: "" as const,
       columns: 1,
+      border: "",
     };
     expect(figureMarkdown(spec)).toBe(md);
     expect(figureSpec(scan(md)[0]).caption).toBe(caption);

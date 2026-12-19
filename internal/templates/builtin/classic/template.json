@@ -2,6 +2,7 @@
   "name": "Classic",
   "tags": ["Everyday", "Literary"],
   "description": "Timeless and calm: Georgia, pine-green headings, italic subheads, 1-inch margins.",
+  "borders": [{ "id": "matted", "name": "Matted" }],
   "docx": {
     "paper": "letter",
     "margin": 1,

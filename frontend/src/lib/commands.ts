@@ -77,6 +77,13 @@ const style = (s: BlockStyle) => inEditor((v) => setBlockStyle(v, s));
 
 const fixed: Command[] = [
   { id: "new", group: "File", label: "New", shortcut: "⌘N", run: () => menu("new") },
+  {
+    id: "newWindow",
+    group: "File",
+    label: "New Window",
+    shortcut: "⇧⌘N",
+    run: () => void DocService.NewWindow(),
+  },
   { id: "open", group: "File", label: "Open…", shortcut: "⌘O", run: () => menu("open") },
   {
     id: "recent",

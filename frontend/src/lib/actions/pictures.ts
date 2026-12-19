@@ -44,6 +44,7 @@ export function addFigure(srcs: string[], at?: number) {
       width: grid ? 0 : 70,
       position: "",
       columns: Math.min(srcs.length, 3),
+      border: "",
     }),
     { at },
   );

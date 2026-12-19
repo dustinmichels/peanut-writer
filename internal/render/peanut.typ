@@ -123,6 +123,33 @@
   align(center + horizon, text(fill: luma(120), size: 0.85em)[Missing image \ #raw(what)]),
 )
 
+// A figure's border (`border=…`), drawn around each picture: the template's
+// own (its `figure-borders`, name: picture => content) or one of these.
+// Another name draws none. doc.Borders lists these.
+#let _borders = state("peanut-borders", (:))
+#let _frame-stroke = 0.75pt + luma(150)
+#let _shadowed(img) = layout(size => {
+  let m = measure(img, width: size.width)
+  // Typst can't blur: rings of faint fills, each a little larger, fade out.
+  // The box is left to fit the picture, whose width may be relative.
+  box({
+    for i in range(1, 7) {
+      place(dx: 1.5pt, dy: 2.5pt, box(width: m.width, height: m.height, outset: i * 0.8pt, radius: i * 0.8pt, fill: black.transparentize(95%)))
+    }
+    img
+  })
+})
+#let _bordered(name, img) = if name == "" { img } else {
+  context {
+    let own = _borders.get()
+    if name in own { (own.at(name))(img) }
+    else if name == "line" { box(stroke: _frame-stroke, img) }
+    else if name == "rounded" { box(stroke: _frame-stroke, radius: 6pt, clip: true, img) }
+    else if name == "shadow" { _shadowed(img) }
+    else { img }
+  }
+}
+
 // paragraphs sets the body's paragraphs apart the way front matter's
 // `paragraphs` asks, if not the template's way: "spaced" (a gap) or
 // "indented" (the first line). templates.DocxStyle.WithParagraphs matches it
@@ -278,6 +305,7 @@
   else if t == "figure" {
     let w = n.at("width", default: 0)
     let pics = n.at("pictures", default: ())
+    let border = n.at("border", default: "")
     let body = if pics.len() > 0 {
       // A grid: the pictures fill equal columns, together w wide (or the
       // full width).
@@ -286,11 +314,11 @@
         gutter: 0.6em,
         align: center + horizon,
         ..pics.map(p => if p.at("src", default: "") != "" {
-          image(p.src, width: 100%)
+          _bordered(border, image(p.src, width: 100%))
         } else { _missing(p.at("missing", default: "")) }),
       ))
     } else if n.at("src", default: "") != "" {
-      image(n.src, width: if w > 0 { w * 1% } else { auto })
+      _bordered(border, image(n.src, width: if w > 0 { w * 1% } else { auto }))
     } else { _missing(n.at("missing", default: "")) }
     let cap = n.at("caption", default: ())
     let f = figure(body, kind: image, caption: if cap.len() > 0 { all(cap) } else { none })
@@ -320,8 +348,10 @@
   }
 }
 
-// render renders the whole document body.
-#let render(doc, format-block: none) = {
+// render renders the whole document body. borders are the template's figure
+// borders (see _bordered).
+#let render(doc, format-block: none, borders: (:)) = {
+  _borders.update(borders)
   // Footnote numbers are drawn smaller and raised rather than with the
   // font's superscript glyphs: many fonts have ¹ ² ³ but not 4 and up. The
   // size and rise are set, not read from the font (Typst's default): some

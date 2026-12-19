@@ -18,6 +18,21 @@ import {
 } from "@/lib/markdown";
 import { footnotesField, frontMatterEnd, itemsField, showMarkdown, textOf } from "./fields";
 
+// straightQuotes undoes the system's smart quotes as you type: the Markdown
+// keeps plain " and ', and the rendered document curls them. Pasted text is
+// left as it is.
+const curly: Record<string, string> = { "“": '"', "”": '"', "‘": "'", "’": "'" };
+export const straightQuotes = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged || !tr.isUserEvent("input.type")) return tr;
+  const changes: ChangeSpec[] = [];
+  tr.changes.iterChanges((_fromA, _toA, fromB, _toB, inserted) => {
+    const text = inserted.toString();
+    for (let i = 0; i < text.length; i++)
+      if (curly[text[i]]) changes.push({ from: fromB + i, to: fromB + i + 1, insert: curly[text[i]] });
+  });
+  return changes.length ? [tr, { changes, sequential: true }] : tr;
+});
+
 // guardProperties keeps typing, deleting and dragging out of the front
 // matter while the Markdown is hidden: the card stands in for it, and its
 // dialog is the one way to change it. Edits reaching into it are cut back to

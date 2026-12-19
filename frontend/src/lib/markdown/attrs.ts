@@ -11,8 +11,9 @@ export function parseAttrs(block: string | undefined): {
   width: number;
   position: Position;
   columns: number;
+  border: string;
 } {
-  const out = { id: "", width: 0, position: "" as Position, columns: 0 };
+  const out = { id: "", width: 0, position: "" as Position, columns: 0, border: "" };
   if (!block) return out;
   const kv = new Map<string, string>();
   for (const f of attrFields(block.slice(1, -1))) {
@@ -28,6 +29,8 @@ export function parseAttrs(block: string | undefined): {
   }
   const a = (kv.get("align") ?? "").toLowerCase();
   if (a === "left" || a === "right") out.position = a;
+  const b = (kv.get("border") ?? "").trim().toLowerCase();
+  if (b !== "none") out.border = b;
   const c = (kv.get("columns") ?? "").trim();
   if (/^[+-]?\d+$/.test(c) && Number(c) > 0) out.columns = Number(c);
   return out;

@@ -53,7 +53,10 @@ func mainTyp(docFile string) string {
 const mainBody = `#import "peanut.typ": inspectable, overlong, paragraphs, render
 #import "style.typ": custom-look
 #import "template.typ" as design
-#let render = render.with(format-block: dictionary(design).at("peanut-block", default: none))
+#let render = render.with(
+  format-block: dictionary(design).at("peanut-block", default: none),
+  borders: dictionary(design).at("figure-borders", default: (:)),
+)
 #show: overlong
 #show: design.template.with(doc.meta)
 #show: custom-look

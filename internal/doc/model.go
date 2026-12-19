@@ -171,10 +171,13 @@ type Block struct {
 	// Missing names what was asked for). Width is a percentage of the text
 	// width; 0 means the image's natural size, shrunk to fit (a grid: the
 	// full text width). Position is "left" or "right"; "" means centered.
+	// Border names the frame drawn around each picture: one of Borders, or
+	// one the template adds (see templates.Template.Borders); "" for none.
 	Src      string  `json:"src,omitempty"`
 	Missing  string  `json:"missing,omitempty"`
 	Width    float64 `json:"width,omitempty"`
 	Position string  `json:"position,omitempty"`
+	Border   string  `json:"border,omitempty"`
 
 	// figure with two or more pictures (a grid sharing the caption): the
 	// pictures in reading order, Columns to a row; Src and Missing are

@@ -15,6 +15,12 @@
 #let header-fill = custom-color("tableHeaderFill", none)
 #let muted = luma(105)
 
+// Figure borders beyond the built-in ones (template.json's "borders"): a
+// picture matted in white, inside a hairline in the accent.
+#let figure-borders = (
+  matted: img => box(inset: 7pt, stroke: 0.5pt + pine, img),
+)
+
 // Small, spaced capitals for labels and the byline.
 #let caps(size, fill, body) = text(size: size, tracking: 0.12em, fill: fill, upper(body))
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-19
+
+- **Several documents at once**: File → New Window (⇧⌘N) opens another window, and a document double-clicked in
+  Finder opens in a window of its own. ⌘W closes a window; quitting asks about each window's unsaved changes.
+- **Figure borders**: the figure dialog's **Border** puts a line, rounded frame or drop shadow around each picture
+  (`border=shadow`), in the PDF, Word file and web page. Templates can add their own (Classic has **Matted**).
+- **Straight quotes in the Markdown**: the system's smart quotes no longer turn typed `"` and `'` into curly ones in
+  the editor; the PDF, Word file and web page still curl them.
+
 ## 2026-12-18
 
 - **Callouts**: a quote starting `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` (with an optional

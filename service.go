@@ -28,6 +28,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"peanut-writer/internal/atomicfile"
 	"peanut-writer/internal/backup"
@@ -65,32 +66,21 @@ func sampleFor(tpl templates.Template) (name, content string, err error) {
 }
 
 // DocService is the editor's link to the file system and to Typst: it holds
-// the open document's location and renders, saves and exports it.
+// each window's open document (a session) and renders, saves and exports it.
+// Bound methods find the calling window's session through their context.
 type DocService struct {
 	app     *application.App
-	window  *application.WebviewWindow
 	updates *updates // nil unless this build checks for updates
 
 	mu        sync.Mutex
-	path      string // the open document's file; "" until it's saved
-	dir       string // where its images live: path's folder, or a scratch folder
-	dirty     bool
-	unsynced  bool // Sync on quit is on and the PDF and Word copies are behind the document
-	quitting  bool // the user chose to quit, so closing mustn't ask again
-	cancel    context.CancelFunc
-	pagesMu   sync.Mutex
-	svgs      map[string]string // the preview's pages by key (see servePages)
-	oldSVGs   map[string]string // ...and the render's before
+	sessions  map[uint]*session // by window ID
+	quitAll   bool              // the app is quitting: a window closed after its unsaved changes are dealt with asks the next one
 	fonts     []string          // the fonts Typst can use, listed on first use
 	typst     *render.Typst
 	typstErr  error
 	oxfmt     *mdfmt.Oxfmt // found on first use
 	state     appState
-	untitled  Settings          // the open document's settings while it has no file
-	untitledT *templates.Custom // ...and its own template
-	scratches []string          // scratch folders, removed on quit
-	started   bool              // the editor has called Startup
-	pending   string            // a document Finder asked to open before then
+	scratches []string // scratch folders, removed on quit
 
 	backupMu   sync.Mutex     // one backup at a time
 	stateMu    sync.Mutex     // one state.json write at a time
@@ -100,6 +90,24 @@ type DocService struct {
 	menuMu     sync.Mutex
 	menu       *application.Menu // the menu bar
 	recentMenu *application.Menu // File → Open Recent
+}
+
+// session is a window and the document open in it. Its fields are guarded by
+// DocService.mu.
+type session struct {
+	window    *application.WebviewWindow
+	path      string // the open document's file; "" until it's saved
+	dir       string // where its images live: path's folder, or a scratch folder
+	dirty     bool
+	unsynced  bool // Sync on quit is on and the PDF and Word copies are behind the document
+	closing   bool // its unsaved changes were dealt with, so closing mustn't ask again
+	cancel    context.CancelFunc
+	svgs      map[string]string // the preview's pages by key (see servePages)
+	oldSVGs   map[string]string // ...and the render's before
+	untitled  Settings          // the open document's settings while it has no file
+	untitledT *templates.Custom // ...and its own template
+	started   bool              // the editor has called Startup
+	pending   string            // a document to open on Startup
 }
 
 // DocInfo describes the open document.
@@ -176,37 +184,159 @@ type SettingsInfo struct {
 }
 
 func newDocService() *DocService {
-	s := &DocService{}
+	s := &DocService{sessions: map[uint]*session{}}
 	s.typst, s.typstErr = render.Find()
 	s.loadState()
 	return s
 }
 
+// --- Windows -----------------------------------------------------------------
+
+// NewWindow opens another window, with the start dialog.
+func (s *DocService) NewWindow() { s.newWindow("") }
+
+// newWindow opens a window of its own for another document, which opens
+// pending ("" for the start dialog).
+func (s *DocService) newWindow(pending string) {
+	w := s.app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:     "Peanut Writer",
+		Width:     1440,
+		Height:    900,
+		MinWidth:  600, // half a laptop screen; App.vue hides the outline below 960px
+		MinHeight: 600,
+		// The title bar's drag area comes from --wails-draggable in the page
+		// (TitleBar.vue). A native InvisibleTitleBarHeight drag area on top of
+		// it would start a window drag on every click there, swallowing the
+		// mouse-up the page needs to finish clicks.
+		Mac: application.MacWindow{TitleBar: application.MacTitleBarHiddenInset},
+		// Files dropped on a data-file-drop-target element arrive as
+		// WindowFilesDropped (the webview's own drop events never see them).
+		EnableFileDrop:   true,
+		BackgroundColour: application.NewRGB(251, 247, 241),
+		URL:              "/",
+	})
+	d := &session{window: w, pending: pending}
+	s.mu.Lock()
+	s.sessions[w.ID()] = d
+	s.mu.Unlock()
+	// With unsaved changes the editor asks first.
+	w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		s.mu.Lock()
+		ask := (d.dirty || d.unsynced) && !d.closing
+		if ask {
+			s.quitAll = false // closing this window, not quitting
+		} else {
+			delete(s.sessions, w.ID())
+			if d.cancel != nil {
+				d.cancel()
+			}
+		}
+		p := d.path
+		s.mu.Unlock()
+		if ask {
+			e.Cancel()
+			send(w, "menu", "quit")
+			return
+		}
+		if p != "" {
+			s.backupLater(p)
+		}
+	})
+	// Pictures dropped on the editor become figures where they land; ones
+	// dropped on the figure dialog's picture join that figure ("target").
+	w.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
+		drop := map[string]any{"paths": e.Context().DroppedFiles()}
+		if t := e.Context().DropTargetDetails(); t != nil {
+			drop["x"], drop["y"], drop["target"] = t.X, t.Y, t.ElementID
+		}
+		send(w, "filesDropped", drop)
+	})
+	enableSpellcheck(w)
+}
+
+// send sends the editor in window w the event name, with data.
+func send(w application.Window, name string, data any) {
+	w.DispatchWailsEvent(&application.CustomEvent{Name: name, Data: data})
+}
+
+// doc is the session of the window that made a bound call.
+func (s *DocService) doc(ctx context.Context) *session {
+	w, _ := ctx.Value(application.WindowKey).(application.Window)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if w != nil {
+		if d := s.sessions[w.ID()]; d != nil {
+			return d
+		}
+	}
+	// A call still on its way from a window that has closed: nothing it does
+	// is shown, and it has no document to change.
+	return &session{}
+}
+
+// current is the session of the focused window, or any window's if none is;
+// nil if there's no window.
+func (s *DocService) current() *session {
+	w := s.app.Window.Current()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if w != nil {
+		if d := s.sessions[w.ID()]; d != nil {
+			return d
+		}
+	}
+	for _, d := range s.sessions {
+		return d
+	}
+	return nil
+}
+
+// toCurrent sends the focused window's editor the event name, with data.
+func (s *DocService) toCurrent(name string, data any) {
+	if d := s.current(); d != nil {
+		send(d.window, name, data)
+	}
+}
+
+// openElsewhere is the session, other than d, with the document at p open;
+// nil if none. Called with s.mu held.
+func (s *DocService) openElsewhere(d *session, p string) *session {
+	for _, x := range s.sessions {
+		if x != d && x.path != "" && sameFile(x.path, p) {
+			return x
+		}
+	}
+	return nil
+}
+
 // --- Documents ---------------------------------------------------------------
 
-// Startup opens the document Finder launched the app with, if any; else a
+// Startup opens the document the window was opened for, if any; else a
 // blank document, with the recent ones for the editor to offer beside it.
-func (s *DocService) Startup() (StartupInfo, error) {
+func (s *DocService) Startup(ctx context.Context) (StartupInfo, error) {
 	s.backupOnce.Do(func() { go s.backupPeriodically() })
 	info := StartupInfo{Templates: templates.List(), Version: appVersion, Updates: s.updates != nil}
 	if s.typstErr != nil {
 		info.TypstError = s.typstErr.Error()
 	}
+	d := s.doc(ctx)
 	s.mu.Lock()
-	pending := s.pending
-	s.started, s.pending = true, ""
+	pending := d.pending
+	d.started, d.pending = true, ""
 	s.mu.Unlock()
 	if pending != "" {
-		opened, err := s.OpenPath(pending)
-		if err == nil {
+		opened, err := s.OpenPath(ctx, pending)
+		if err == nil && !opened.Canceled {
 			info.Document = opened
 			return info, nil
 		}
-		s.app.Dialog.Error().SetTitle("Couldn't open " + filepath.Base(pending)).
-			SetMessage(err.Error()).AttachToWindow(s.window).Show()
+		if err != nil {
+			s.app.Dialog.Error().SetTitle("Couldn't open " + filepath.Base(pending)).
+				SetMessage(err.Error()).AttachToWindow(d.window).Show()
+		}
 	}
 	var err error
-	info.Document, err = s.newUntitled()
+	info.Document, err = s.newUntitled(d)
 	info.Recent = s.RecentFiles()
 	return info, err
 }
@@ -219,20 +349,21 @@ func (s *DocService) CheckForUpdates() {
 }
 
 // newUntitled starts a blank document with no file yet.
-func (s *DocService) newUntitled() (DocInfo, error) {
+func (s *DocService) newUntitled(d *session) (DocInfo, error) {
 	dir, err := s.scratch()
 	if err != nil {
 		return DocInfo{}, err
 	}
-	s.setOpen("", dir)
+	s.setOpen(d, "", dir)
 	return DocInfo{Name: "Untitled"}, nil
 }
 
 // NewDocument asks for a name and a place, and starts a document in a package
 // of that name there, its properties titled with the name (in title case),
 // authored by the default author, dated today and marked with the app's version.
-func (s *DocService) NewDocument() (DocInfo, error) {
-	p, err := s.choosePackage("Untitled", "", "")
+func (s *DocService) NewDocument(ctx context.Context) (DocInfo, error) {
+	d := s.doc(ctx)
+	p, err := s.choosePackage(d, "Untitled", "", "")
 	if err != nil || p == "" {
 		return DocInfo{Canceled: true}, err
 	}
@@ -244,7 +375,7 @@ func (s *DocService) NewDocument() (DocInfo, error) {
 	os.Remove(documentSettingsPath(p)) // a replaced document's
 	os.Remove(customTemplatePath(p))
 	os.Remove(bibPath(p, ""))
-	s.setOpen(p, filepath.Dir(p))
+	s.setOpen(d, p, filepath.Dir(p))
 	s.remember(p)
 	return DocInfo{Path: p, Name: name, Content: content}, nil
 }
@@ -390,17 +521,18 @@ func docFile(p string) (string, error) {
 // package of that name there (Name.peanut: it holds the document, its images
 // and its backups) and returns the path of the document's file inside it. ""
 // means the user canceled, or chose not to replace an existing document; only
-// self (the document being saved as, if any) is replaced without asking.
-func (s *DocService) choosePackage(name, dir, self string) (string, error) {
-	d := s.app.Dialog.SaveFile().
+// self (the document being saved as, if any) is replaced without asking, and
+// never one open in another window.
+func (s *DocService) choosePackage(d *session, name, dir, self string) (string, error) {
+	dlg := s.app.Dialog.SaveFile().
 		SetMessage("Saved as a " + packageExt + " package with pictures and backups.").
 		SetFilename(name).
 		CanCreateDirectories(true).
-		AttachToWindow(s.window)
+		AttachToWindow(d.window)
 	if dir != "" {
-		d.SetDirectory(dir)
+		dlg.SetDirectory(dir)
 	}
-	p, err := d.PromptForSingleSelection()
+	p, err := dlg.PromptForSingleSelection()
 	if err != nil || p == "" {
 		return "", err
 	}
@@ -421,7 +553,13 @@ func (s *DocService) choosePackage(name, dir, self string) (string, error) {
 		// and template as a replaced document's).
 		return self, nil
 	}
-	if _, err := os.Stat(p); err == nil && !s.confirmReplace(name, "Its package already holds a document of that name; replacing it overwrites that document.") {
+	s.mu.Lock()
+	other := s.openElsewhere(d, p)
+	s.mu.Unlock()
+	if other != nil {
+		return "", fmt.Errorf("“%s” is open in another window: close it there first", name)
+	}
+	if _, err := os.Stat(p); err == nil && !s.confirmReplace(d, name, "Its package already holds a document of that name; replacing it overwrites that document.") {
 		return "", nil
 	}
 	return p, nil
@@ -440,19 +578,19 @@ func sameFile(a, b string) bool {
 
 // confirmReplace asks whether to replace the existing file name, as detail
 // explains.
-func (s *DocService) confirmReplace(name, detail string) bool {
+func (s *DocService) confirmReplace(w *session, name, detail string) bool {
 	choice := make(chan bool, 1)
 	d := s.app.Dialog.Question().
 		SetTitle(fmt.Sprintf("“%s” already exists. Do you want to replace it?", name)).
 		SetMessage(detail)
 	d.AddButton("Replace").OnClick(func() { choice <- true })
 	cancel := d.AddButton("Cancel").OnClick(func() { choice <- false })
-	d.SetDefaultButton(cancel).SetCancelButton(cancel).AttachToWindow(s.window).Show()
+	d.SetDefaultButton(cancel).SetCancelButton(cancel).AttachToWindow(w.window).Show()
 	return <-choice
 }
 
 // OpenWelcome opens the welcome guide as an unsaved document.
-func (s *DocService) OpenWelcome() (DocInfo, error) {
+func (s *DocService) OpenWelcome(ctx context.Context) (DocInfo, error) {
 	dir, err := s.scratch()
 	if err != nil {
 		return DocInfo{}, err
@@ -461,7 +599,7 @@ func (s *DocService) OpenWelcome() (DocInfo, error) {
 	if err != nil {
 		return DocInfo{}, err
 	}
-	s.setOpen("", dir)
+	s.setOpen(s.doc(ctx), "", dir)
 	return DocInfo{Name: "Welcome", Content: content}, nil
 }
 
@@ -481,11 +619,11 @@ func copyStarter(dir string) (string, error) {
 
 // OpenDocument asks for a document (a package, or a Markdown file) and opens
 // it.
-func (s *DocService) OpenDocument() (DocInfo, error) {
+func (s *DocService) OpenDocument(ctx context.Context) (DocInfo, error) {
 	d := s.app.Dialog.OpenFile().
 		SetTitle("Open").
 		CanChooseFiles(true).
-		AttachToWindow(s.window)
+		AttachToWindow(s.doc(ctx).window)
 	// On macOS Wails turns "*.peanut" into a plain-data file type, which a
 	// package isn't, so the filter greys out every .peanut; the extension is
 	// checked after the pick instead.
@@ -501,12 +639,13 @@ func (s *DocService) OpenDocument() (DocInfo, error) {
 	default:
 		return DocInfo{}, fmt.Errorf("%s isn't a Peanut Writer, Markdown or text document", filepath.Base(p))
 	}
-	return s.OpenPath(p)
+	return s.OpenPath(ctx, p)
 }
 
 // OpenPath opens the document at p: a package, or a Markdown file. A file
-// that's gone is dropped from the recent list.
-func (s *DocService) OpenPath(p string) (DocInfo, error) {
+// that's gone is dropped from the recent list. One open in another window is
+// shown there instead (Canceled).
+func (s *DocService) OpenPath(ctx context.Context, p string) (DocInfo, error) {
 	md, err := docFile(p)
 	var b []byte
 	if err == nil {
@@ -523,7 +662,15 @@ func (s *DocService) OpenPath(p string) (DocInfo, error) {
 		// The editor would show its other characters as �, and save them so.
 		return DocInfo{}, fmt.Errorf("%s isn't UTF-8 text: save it as UTF-8 in another editor (TextEdit, say) first", filepath.Base(md))
 	}
-	s.setOpen(md, filepath.Dir(md))
+	d := s.doc(ctx)
+	s.mu.Lock()
+	other := s.openElsewhere(d, md)
+	s.mu.Unlock()
+	if other != nil {
+		other.window.Focus()
+		return DocInfo{Canceled: true}, nil
+	}
+	s.setOpen(d, md, filepath.Dir(md))
 	s.remember(md)
 	s.backupLater(md)
 	return DocInfo{Path: md, Name: docName(md), Content: withoutBOM(string(b))}, nil
@@ -531,8 +678,8 @@ func (s *DocService) OpenPath(p string) (DocInfo, error) {
 
 // ReadOpen is the open document as its file now holds it, which another app
 // may have changed.
-func (s *DocService) ReadOpen() (DocInfo, error) {
-	p := s.openPath()
+func (s *DocService) ReadOpen(ctx context.Context) (DocInfo, error) {
+	p := s.openPath(s.doc(ctx))
 	if p == "" {
 		return DocInfo{}, errors.New("the document has no file")
 	}
@@ -549,18 +696,19 @@ func (s *DocService) ReadOpen() (DocInfo, error) {
 // ConfirmReload asks what to do when another app changed the document's file
 // while it has unsaved edits here: true takes the file's text, false keeps the
 // edits, which then save over it once the file's text is backed up.
-func (s *DocService) ConfirmReload(name string) (bool, error) {
+func (s *DocService) ConfirmReload(ctx context.Context, name string) (bool, error) {
+	w := s.doc(ctx)
 	choice := make(chan bool, 1)
 	d := s.app.Dialog.Question().
 		SetTitle(fmt.Sprintf("“%s” was changed in another app.", name)).
 		SetMessage("Keep your unsaved edits here (the file's version goes to Backups), or use the file's version (Undo brings your edits back)?")
 	keep := d.AddButton("Keep My Edits").OnClick(func() { choice <- false })
 	d.AddButton("Use File's Version").OnClick(func() { choice <- true })
-	d.SetDefaultButton(keep).SetCancelButton(keep).AttachToWindow(s.window).Show()
+	d.SetDefaultButton(keep).SetCancelButton(keep).AttachToWindow(w.window).Show()
 	if <-choice {
 		return true, nil
 	}
-	return false, s.backup(s.openPath())
+	return false, s.backup(s.openPath(w))
 }
 
 // withoutBOM is a document's text without a leading byte order mark, which
@@ -571,44 +719,56 @@ func withoutBOM(text string) string {
 }
 
 // openedWithFile opens the document at p, which Finder asked the app to open:
-// through the editor once it has started (so it deals with unsaved changes
-// first), else as the document it starts with.
+// in the window it's open in already, or the focused one's while it holds a
+// blank document (as the document it starts with, if it hasn't started),
+// else in a new window.
 func (s *DocService) openedWithFile(p string) {
+	d := s.current()
+	md, _ := docFile(p)
 	s.mu.Lock()
-	started := s.started
-	if !started {
-		s.pending = p
+	other := s.openElsewhere(nil, md)
+	start := d != nil && !d.started
+	if start {
+		d.pending = p
 	}
+	reuse := d != nil && d.started && d.path == "" && !d.dirty
 	s.mu.Unlock()
-	if started {
-		s.app.Event.Emit("openRecent", p)
+	switch {
+	case other != nil:
+		other.window.Focus()
+	case start:
+	case reuse:
+		d.window.Focus()
+		send(d.window, "openRecent", p)
+	default:
+		s.newWindow(p)
 	}
 }
 
 // Save writes the document to its file, asking where first if it has none.
 // Core properties it lacks are filled in (see fillProperties); the returned
 // Content is what was written.
-func (s *DocService) Save(content string) (DocInfo, error) {
-	s.mu.Lock()
-	p := s.path
-	s.mu.Unlock()
+func (s *DocService) Save(ctx context.Context, content string) (DocInfo, error) {
+	d := s.doc(ctx)
+	p := s.openPath(d)
 	if p == "" {
-		return s.SaveAs(content)
+		return s.SaveAs(ctx, content)
 	}
 	content = fillProperties(content, docName(p))
 	if err := atomicfile.Write(p, []byte(content), 0o644); err != nil {
 		return DocInfo{}, err
 	}
-	s.SetDirty(false)
+	s.setDirty(d, false)
 	return DocInfo{Path: p, Name: docName(p), Content: content}, nil
 }
 
 // SaveAs asks for a name and a place and saves the document in a package of
 // that name there, bringing its images along and filling in core properties
 // it lacks.
-func (s *DocService) SaveAs(content string) (DocInfo, error) {
+func (s *DocService) SaveAs(ctx context.Context, content string) (DocInfo, error) {
+	d := s.doc(ctx)
 	s.mu.Lock()
-	oldDir, oldPath := s.dir, s.path
+	oldDir, oldPath := d.dir, d.path
 	s.mu.Unlock()
 	name, dir := "Untitled", ""
 	if oldPath != "" {
@@ -620,7 +780,7 @@ func (s *DocService) SaveAs(content string) (DocInfo, error) {
 	} else if t := doc.Parse(content, "").Meta.Title; t != "" {
 		name = safeFileName(t)
 	}
-	p, err := s.choosePackage(name, dir, oldPath)
+	p, err := s.choosePackage(d, name, dir, oldPath)
 	if err != nil || p == "" {
 		return DocInfo{Canceled: true}, err
 	}
@@ -631,40 +791,44 @@ func (s *DocService) SaveAs(content string) (DocInfo, error) {
 	if err := atomicfile.Write(p, []byte(content), 0o644); err != nil {
 		return DocInfo{}, err
 	}
-	if err := s.carrySettings(oldPath, p); err != nil {
+	if err := s.carrySettings(d, oldPath, p); err != nil {
 		return DocInfo{}, fmt.Errorf("copying settings: %w", err)
 	}
-	if err := s.carryTemplate(oldPath, p); err != nil {
+	if err := s.carryTemplate(d, oldPath, p); err != nil {
 		return DocInfo{}, fmt.Errorf("copying the document's template: %w", err)
 	}
 	if err := carryBib(oldPath, oldDir, p); err != nil {
 		return DocInfo{}, fmt.Errorf("copying the document's references: %w", err)
 	}
-	s.setOpen(p, filepath.Dir(p))
+	s.setOpen(d, p, filepath.Dir(p))
 	s.remember(p)
 	return DocInfo{Path: p, Name: docName(p), Content: content}, nil
 }
 
 // SetDirty records whether the document has unsaved changes.
-func (s *DocService) SetDirty(dirty bool) {
+func (s *DocService) SetDirty(ctx context.Context, dirty bool) {
+	s.setDirty(s.doc(ctx), dirty)
+}
+
+func (s *DocService) setDirty(d *session, dirty bool) {
 	s.mu.Lock()
-	s.dirty = dirty
+	d.dirty = dirty
 	name := "Untitled"
-	if s.path != "" {
-		name = docName(s.path)
+	if d.path != "" {
+		name = docName(d.path)
 	}
 	s.mu.Unlock()
-	if s.window != nil {
+	if d.window != nil {
 		if dirty {
 			name += " — Edited"
 		}
-		s.window.SetTitle(name)
+		d.window.SetTitle(name)
 	}
 }
 
 // ConfirmDiscard asks what to do with unsaved changes: "save", "discard" or
 // "cancel".
-func (s *DocService) ConfirmDiscard(name string) string {
+func (s *DocService) ConfirmDiscard(ctx context.Context, name string) string {
 	choice := make(chan string, 1)
 	d := s.app.Dialog.Question().
 		SetTitle(fmt.Sprintf("Do you want to save the changes you made to “%s”?", name)).
@@ -672,49 +836,76 @@ func (s *DocService) ConfirmDiscard(name string) string {
 	save := d.AddButton("Save").OnClick(func() { choice <- "save" })
 	d.AddButton("Don't Save").OnClick(func() { choice <- "discard" })
 	cancel := d.AddButton("Cancel").OnClick(func() { choice <- "cancel" })
-	d.SetDefaultButton(save).SetCancelButton(cancel).AttachToWindow(s.window).Show()
+	d.SetDefaultButton(save).SetCancelButton(cancel).AttachToWindow(s.doc(ctx).window).Show()
 	return <-choice
 }
 
 // SetUnsynced records whether closing must first sync the PDF and Word
 // copies (Sync on quit is on and they're behind the document).
-func (s *DocService) SetUnsynced(unsynced bool) {
+func (s *DocService) SetUnsynced(ctx context.Context, unsynced bool) {
+	d := s.doc(ctx)
 	s.mu.Lock()
-	s.unsynced = unsynced
+	d.unsynced = unsynced
 	s.mu.Unlock()
 }
 
-// Quit quits without asking about unsaved changes (the editor already did).
-func (s *DocService) Quit() {
+// Quit closes the window without asking about unsaved changes (the editor
+// already did); while the app is quitting, the next window with unsaved
+// changes is asked about them, or the app quits once none is left.
+func (s *DocService) Quit(ctx context.Context) {
+	d := s.doc(ctx)
 	s.mu.Lock()
-	s.quitting = true
+	d.closing = true
+	all := s.quitAll
 	s.mu.Unlock()
-	s.app.Quit()
-}
-
-// shouldClose reports whether the window may close now; if not, the editor
-// is asked to deal with unsaved changes (and unsynced copies) first.
-func (s *DocService) shouldClose() bool {
-	s.mu.Lock()
-	ok := !(s.dirty || s.unsynced) || s.quitting
-	s.mu.Unlock()
-	if !ok {
-		s.app.Event.Emit("menu", "quit")
+	if d.window != nil {
+		d.window.Close()
 	}
-	return ok
+	if all && s.shouldQuit() {
+		s.app.Quit()
+	}
 }
 
-// setOpen makes p (or an untitled document, if "") the open document. The
-// document it replaces gets a last backup.
-func (s *DocService) setOpen(p, dir string) {
+// closeWindow closes the focused window, asking about unsaved changes first.
+func (s *DocService) closeWindow() {
+	if d := s.current(); d != nil {
+		d.window.Close()
+	}
+}
+
+// shouldQuit reports whether the app may quit now; if not, the first window
+// with unsaved changes (or unsynced copies) is asked to deal with them, then
+// quits again (see Quit).
+func (s *DocService) shouldQuit() bool {
 	s.mu.Lock()
-	old := s.path
-	s.path, s.dir = p, dir
+	var ask *session
+	for _, d := range s.sessions {
+		if (d.dirty || d.unsynced) && !d.closing {
+			ask = d
+			break
+		}
+	}
+	s.quitAll = ask != nil
+	s.mu.Unlock()
+	if ask == nil {
+		return true
+	}
+	ask.window.Focus()
+	send(ask.window, "menu", "quit")
+	return false
+}
+
+// setOpen makes p (or an untitled document, if "") the document open in d.
+// The document it replaces gets a last backup.
+func (s *DocService) setOpen(d *session, p, dir string) {
+	s.mu.Lock()
+	old := d.path
+	d.path, d.dir = p, dir
 	if p == "" {
-		s.untitled, s.untitledT = Settings{}, nil
+		d.untitled, d.untitledT = Settings{}, nil
 	}
 	s.mu.Unlock()
-	s.SetDirty(false)
+	s.setDirty(d, false)
 	if old != "" && old != p {
 		s.backupLater(old)
 	}
@@ -727,11 +918,23 @@ const backupInterval = 10 * time.Minute
 
 func (s *DocService) backupPeriodically() {
 	for range time.Tick(backupInterval) {
-		s.mu.Lock()
-		p := s.path
-		s.mu.Unlock()
-		s.backupFailed(s.backup(p))
+		for _, p := range s.openPaths() {
+			s.backupFailed(s.backup(p))
+		}
 	}
+}
+
+// openPaths are the files of the documents open in every window.
+func (s *DocService) openPaths() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var paths []string
+	for _, d := range s.sessions {
+		if d.path != "" {
+			paths = append(paths, d.path)
+		}
+	}
+	return paths
 }
 
 // backupLater backs up p in the background; quitting waits for it.
@@ -792,21 +995,22 @@ func (s *DocService) scratch() (string, error) {
 	return dir, nil
 }
 
-// ServiceShutdown backs up the open document, once the backups started in
+// ServiceShutdown backs up the open documents, once the backups started in
 // the background are done, and removes the scratch folders.
 func (s *DocService) ServiceShutdown() error {
 	s.backups.Wait()
-	s.mu.Lock()
-	p := s.path
-	s.mu.Unlock()
-	s.backupFailed(s.backup(p))
+	for _, p := range s.openPaths() {
+		s.backupFailed(s.backup(p))
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, d := range s.scratches {
 		os.RemoveAll(d)
 	}
-	if s.cancel != nil {
-		s.cancel()
+	for _, d := range s.sessions {
+		if d.cancel != nil {
+			d.cancel()
+		}
 	}
 	if s.typst != nil {
 		s.typst.Close()
@@ -889,44 +1093,44 @@ func copyImages(content, from, to string) error {
 
 // AddImage stores an image (base64 data, from a paste) in the document's
 // images folder and returns its path relative to the document.
-func (s *DocService) AddImage(name, data string) (string, error) {
+func (s *DocService) AddImage(ctx context.Context, name, data string) (string, error) {
 	b, err := base64.StdEncoding.DecodeString(data)
 	if err != nil {
 		return "", err
 	}
-	return s.storeImage(name, b)
+	return s.storeImage(s.doc(ctx), name, b)
 }
 
 // ChooseImage asks for an image file and stores it like AddImageFile; "" if
 // the user cancels.
-func (s *DocService) ChooseImage() (string, error) {
+func (s *DocService) ChooseImage(ctx context.Context) (string, error) {
 	p, err := s.app.Dialog.OpenFile().
 		SetTitle("Insert Picture").
 		AddFilter("Images", "*.png;*.jpg;*.jpeg;*.gif;*.svg;*.webp").
 		CanChooseFiles(true).
-		AttachToWindow(s.window).
+		AttachToWindow(s.doc(ctx).window).
 		PromptForSingleSelection()
 	if err != nil || p == "" {
 		return "", err
 	}
-	return s.AddImageFile(p)
+	return s.AddImageFile(ctx, p)
 }
 
 // ChooseImages asks for one or more image files and stores each like
 // AddImageFile; none if the user cancels.
-func (s *DocService) ChooseImages() ([]string, error) {
+func (s *DocService) ChooseImages(ctx context.Context) ([]string, error) {
 	paths, err := s.app.Dialog.OpenFile().
 		SetTitle("Insert Pictures").
 		AddFilter("Images", "*.png;*.jpg;*.jpeg;*.gif;*.svg;*.webp").
 		CanChooseFiles(true).
-		AttachToWindow(s.window).
+		AttachToWindow(s.doc(ctx).window).
 		PromptForMultipleSelection()
 	if err != nil {
 		return nil, err
 	}
 	srcs := make([]string, 0, len(paths))
 	for _, p := range paths {
-		src, err := s.AddImageFile(p)
+		src, err := s.AddImageFile(ctx, p)
 		if err != nil {
 			return srcs, err
 		}
@@ -937,7 +1141,7 @@ func (s *DocService) ChooseImages() ([]string, error) {
 
 // AddImageFile copies the image at path (picked or dropped) into the
 // document's images folder and returns its path relative to the document.
-func (s *DocService) AddImageFile(path string) (string, error) {
+func (s *DocService) AddImageFile(ctx context.Context, path string) (string, error) {
 	name := filepath.Base(path)
 	if err := checkImageName(name); err != nil {
 		return "", err
@@ -946,7 +1150,7 @@ func (s *DocService) AddImageFile(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return s.storeImage(name, b)
+	return s.storeImage(s.doc(ctx), name, b)
 }
 
 var (
@@ -961,7 +1165,7 @@ func checkImageName(name string) error {
 	return nil
 }
 
-func (s *DocService) storeImage(name string, b []byte) (string, error) {
+func (s *DocService) storeImage(d *session, name string, b []byte) (string, error) {
 	if err := checkImageName(name); err != nil {
 		return "", err
 	}
@@ -971,9 +1175,7 @@ func (s *DocService) storeImage(name string, b []byte) (string, error) {
 		sum := sha256.Sum256(b)
 		base = "image-" + hex.EncodeToString(sum[:4])
 	}
-	s.mu.Lock()
-	dir := s.dir
-	s.mu.Unlock()
+	dir := s.openDir(d)
 	images := filepath.Join(dir, "images")
 	if err := os.MkdirAll(images, 0o755); err != nil {
 		return "", err
@@ -1014,10 +1216,12 @@ func (s *DocService) storeImage(name string, b []byte) (string, error) {
 // RenameImages renames image files the document refers to (by reference, to
 // a new file name in the same folder, keeping the file's extension) and
 // returns their new references by old. It checks them all before renaming any.
-func (s *DocService) RenameImages(names map[string]string) (map[string]string, error) {
-	s.mu.Lock()
-	dir := s.dir
-	s.mu.Unlock()
+func (s *DocService) RenameImages(ctx context.Context, names map[string]string) (map[string]string, error) {
+	return renameImages(s.openDir(s.doc(ctx)), names)
+}
+
+// renameImages is RenameImages for the document whose pictures are in dir.
+func renameImages(dir string, names map[string]string) (map[string]string, error) {
 	type move struct{ from, to string }
 	var moves []move
 	refs := map[string]string{}
@@ -1064,10 +1268,14 @@ func (s *DocService) RenameImages(names map[string]string) (map[string]string, e
 // version (it uses the same folder): their paths relative to the document
 // ("images/a.png"). Backups don't count: one made since a picture was
 // removed nearly always shows it, and backups keep their own copies.
-func (s *DocService) UnusedImages(content string) ([]string, error) {
-	s.mu.Lock()
-	dir, cur := s.dir, s.path
-	s.mu.Unlock()
+func (s *DocService) UnusedImages(ctx context.Context, content string) ([]string, error) {
+	dir, cur := s.open(s.doc(ctx))
+	return unusedImages(dir, cur, content)
+}
+
+// unusedImages is UnusedImages for the document at cur, whose pictures are
+// in dir.
+func unusedImages(dir, cur, content string) ([]string, error) {
 	images := filepath.Join(dir, "images")
 	entries, err := os.ReadDir(images)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -1116,10 +1324,12 @@ func (s *DocService) UnusedImages(content string) ([]string, error) {
 
 // TrashImages moves the pictures of names (as UnusedImages lists them) to
 // the Trash.
-func (s *DocService) TrashImages(names []string) error {
-	s.mu.Lock()
-	dir := s.dir
-	s.mu.Unlock()
+func (s *DocService) TrashImages(ctx context.Context, names []string) error {
+	return trashImages(s.openDir(s.doc(ctx)), names)
+}
+
+// trashImages is TrashImages for the document whose pictures are in dir.
+func trashImages(dir string, names []string) error {
 	for _, n := range names {
 		rel := filepath.FromSlash(n)
 		if !filepath.IsLocal(rel) || filepath.Dir(rel) != "images" {
@@ -1134,11 +1344,8 @@ func (s *DocService) TrashImages(names []string) error {
 
 // ImageURL returns an image the document refers to as a data URL, for the
 // editor to show; "" if there's no such file.
-func (s *DocService) ImageURL(ref string) string {
-	s.mu.Lock()
-	dir := s.dir
-	s.mu.Unlock()
-	p := doc.ImagePath(dir, ref)
+func (s *DocService) ImageURL(ctx context.Context, ref string) string {
+	p := doc.ImagePath(s.openDir(s.doc(ctx)), ref)
 	if p == "" || checkImageName(p) != nil {
 		return ""
 	}
@@ -1183,14 +1390,15 @@ func (s *DocService) Equations(texs []string) []string {
 // older one still running. Its pages' SVG is served at /preview/<key>.svg
 // (see servePages), not sent with them. last > 0 draws only source lines
 // first..last (the section focused on); the outline stays the whole document's.
-func (s *DocService) Render(content string, first, last int) RenderResult {
+func (s *DocService) Render(ctx context.Context, content string, first, last int) RenderResult {
+	sd := s.doc(ctx)
 	ctx, cancel := context.WithCancel(context.Background())
 	s.mu.Lock()
-	if s.cancel != nil {
-		s.cancel()
+	if sd.cancel != nil {
+		sd.cancel()
 	}
-	s.cancel = cancel
-	dir, cur := s.dir, s.path
+	sd.cancel = cancel
+	dir, cur := sd.dir, sd.path
 	s.mu.Unlock()
 	defer cancel()
 
@@ -1199,7 +1407,7 @@ func (s *DocService) Render(content string, first, last int) RenderResult {
 	if s.typstErr != nil {
 		return RenderResult{Outline: outline, Error: s.typstErr.Error()}
 	}
-	tpl, err := s.templateFor(cur, d.Meta.Template)
+	tpl, err := s.templateFor(sd, cur, d.Meta.Template)
 	if err != nil {
 		return RenderResult{Outline: outline, Error: err.Error(), Template: templates.CustomID}
 	}
@@ -1218,9 +1426,9 @@ func (s *DocService) Render(content string, first, last int) RenderResult {
 		for _, p := range pages {
 			svgs[p.Key] = p.SVG
 		}
-		s.pagesMu.Lock()
-		s.oldSVGs, s.svgs = s.svgs, svgs
-		s.pagesMu.Unlock()
+		s.mu.Lock()
+		sd.oldSVGs, sd.svgs = sd.svgs, svgs
+		s.mu.Unlock()
 	}
 	res := RenderResult{Pages: pages, Outline: outline, Warnings: append(d.Warnings, warnings...), Template: tpl.ID}
 	if err != nil {
@@ -1244,12 +1452,19 @@ func (s *DocService) servePages(next http.Handler) http.Handler {
 			return
 		}
 		key = strings.TrimSuffix(key, ".svg")
-		s.pagesMu.Lock()
-		svg, found := s.svgs[key]
-		if !found {
-			svg, found = s.oldSVGs[key]
+		// Any window's: a key is a hash of its page.
+		var svg string
+		found := false
+		s.mu.Lock()
+		for _, d := range s.sessions {
+			if svg, found = d.svgs[key]; !found {
+				svg, found = d.oldSVGs[key]
+			}
+			if found {
+				break
+			}
 		}
-		s.pagesMu.Unlock()
+		s.mu.Unlock()
 		if !found {
 			http.NotFound(w, r)
 			return
@@ -1263,11 +1478,11 @@ func (s *DocService) servePages(next http.Handler) http.Handler {
 
 // ExportPDF asks where to save a PDF of the document and writes it; returns
 // the path, or "" if the user canceled.
-func (s *DocService) ExportPDF(content string) (string, error) {
+func (s *DocService) ExportPDF(ctx context.Context, content string) (string, error) {
 	if s.typstErr != nil {
 		return "", s.typstErr
 	}
-	d, tpl, p, err := s.exportTarget(content, ".pdf", "PDF", "*.pdf")
+	d, tpl, p, err := s.exportTarget(s.doc(ctx), content, ".pdf", "PDF", "*.pdf")
 	if err != nil || p == "" {
 		return "", err
 	}
@@ -1280,8 +1495,8 @@ func (s *DocService) ExportPDF(content string) (string, error) {
 
 // ExportDOCX asks where to save a Word document and writes it; returns the
 // path, or "" if the user canceled.
-func (s *DocService) ExportDOCX(content string) (string, error) {
-	d, tpl, p, err := s.exportTarget(content, ".docx", "Word Document", "*.docx")
+func (s *DocService) ExportDOCX(ctx context.Context, content string) (string, error) {
+	d, tpl, p, err := s.exportTarget(s.doc(ctx), content, ".docx", "Word Document", "*.docx")
 	if err != nil || p == "" {
 		return "", err
 	}
@@ -1295,10 +1510,9 @@ func (s *DocService) ExportDOCX(content string) (string, error) {
 // ExportHTML writes a web page of the document into the peanOUT folder beside
 // it, replacing an earlier one; an unsaved document, having no folder, asks
 // where. Returns the path, or "" if the user canceled.
-func (s *DocService) ExportHTML(content string) (string, error) {
-	s.mu.Lock()
-	dir, cur := s.dir, s.path
-	s.mu.Unlock()
+func (s *DocService) ExportHTML(ctx context.Context, content string) (string, error) {
+	sd := s.doc(ctx)
+	dir, cur := s.open(sd)
 	var (
 		d   *doc.Document
 		tpl templates.Template
@@ -1306,13 +1520,13 @@ func (s *DocService) ExportHTML(content string) (string, error) {
 		err error
 	)
 	if cur == "" {
-		d, tpl, p, err = s.exportTarget(content, ".html", "Web Page", "*.html")
+		d, tpl, p, err = s.exportTarget(sd, content, ".html", "Web Page", "*.html")
 		if err != nil || p == "" {
 			return "", err
 		}
 	} else {
 		d = parseDoc(content, dir, cur)
-		if tpl, err = s.templateFor(cur, d.Meta.Template); err != nil {
+		if tpl, err = s.templateFor(sd, cur, d.Meta.Template); err != nil {
 			return "", err
 		}
 		out := filepath.Join(filepath.Dir(shownPath(cur)), "peanOUT")
@@ -1338,18 +1552,17 @@ func (s *DocService) ExportHTML(content string) (string, error) {
 // folder beside it (its package, if it's in one), under the same name,
 // replacing earlier copies; returns their paths. Neither is written unless
 // both render.
-func (s *DocService) SyncFiles(content string) ([]string, error) {
+func (s *DocService) SyncFiles(ctx context.Context, content string) ([]string, error) {
 	if s.typstErr != nil {
 		return nil, s.typstErr
 	}
-	s.mu.Lock()
-	dir, cur := s.dir, s.path
-	s.mu.Unlock()
+	sd := s.doc(ctx)
+	dir, cur := s.open(sd)
 	if cur == "" {
 		return nil, errors.New("save the document first")
 	}
 	d := parseDoc(content, dir, cur)
-	tpl, err := s.templateFor(cur, d.Meta.Template)
+	tpl, err := s.templateFor(sd, cur, d.Meta.Template)
 	if err != nil {
 		return nil, err
 	}
@@ -1392,12 +1605,10 @@ func (s *DocService) docxBytes(d *doc.Document, tpl templates.Template) ([]byte,
 	return docx.Write(d, tpl.Docx, opt)
 }
 
-func (s *DocService) exportTarget(content, ext, kind, pattern string) (*doc.Document, templates.Template, string, error) {
-	s.mu.Lock()
-	dir, cur := s.dir, s.path
-	s.mu.Unlock()
+func (s *DocService) exportTarget(sd *session, content, ext, kind, pattern string) (*doc.Document, templates.Template, string, error) {
+	dir, cur := s.open(sd)
 	d := parseDoc(content, dir, cur)
-	tpl, err := s.templateFor(cur, d.Meta.Template)
+	tpl, err := s.templateFor(sd, cur, d.Meta.Template)
 	if err != nil {
 		return nil, tpl, "", err
 	}
@@ -1411,7 +1622,7 @@ func (s *DocService) exportTarget(content, ext, kind, pattern string) (*doc.Docu
 		SetFilename(name+ext).
 		AddFilter(kind, pattern).
 		CanCreateDirectories(true).
-		AttachToWindow(s.window)
+		AttachToWindow(sd.window)
 	if cur != "" {
 		dlg.SetDirectory(filepath.Dir(shownPath(cur)))
 	}
@@ -1423,7 +1634,7 @@ func (s *DocService) exportTarget(content, ext, kind, pattern string) (*doc.Docu
 		// The dialog (whose filter macOS doesn't apply) asked about replacing
 		// the name without the extension, if anything; this one's asked here.
 		p += ext
-		if _, err := os.Stat(p); err == nil && !s.confirmReplace(filepath.Base(p), "Replacing it overwrites its contents.") {
+		if _, err := os.Stat(p); err == nil && !s.confirmReplace(sd, filepath.Base(p), "Replacing it overwrites its contents.") {
 			return nil, tpl, "", nil
 		}
 	}
@@ -1464,11 +1675,12 @@ func docSidecars(p string) []string {
 // SaveVersion keeps the saved document, with its own template and settings,
 // as a version named name in its versions folder, with Word and PDF copies.
 // Nothing is kept unless both render.
-func (s *DocService) SaveVersion(name string) (versions.Version, error) {
+func (s *DocService) SaveVersion(ctx context.Context, name string) (versions.Version, error) {
 	if s.typstErr != nil {
 		return versions.Version{}, s.typstErr
 	}
-	p := s.openPath()
+	sd := s.doc(ctx)
+	p := s.openPath(sd)
 	if p == "" {
 		return versions.Version{}, errors.New("save the document first")
 	}
@@ -1480,7 +1692,7 @@ func (s *DocService) SaveVersion(name string) (versions.Version, error) {
 		return versions.Version{}, err
 	}
 	d := parseDoc(withoutBOM(string(b)), filepath.Dir(p), p)
-	tpl, err := s.templateFor(p, d.Meta.Template)
+	tpl, err := s.templateFor(sd, p, d.Meta.Template)
 	if err != nil {
 		return versions.Version{}, err
 	}
@@ -1497,8 +1709,8 @@ func (s *DocService) SaveVersion(name string) (versions.Version, error) {
 
 // Versions lists the open document's versions, newest first; none while
 // it's untitled.
-func (s *DocService) Versions() ([]versions.Version, error) {
-	p := s.openPath()
+func (s *DocService) Versions(ctx context.Context) ([]versions.Version, error) {
+	p := s.openPath(s.doc(ctx))
 	if p == "" {
 		return nil, nil
 	}
@@ -1507,8 +1719,8 @@ func (s *DocService) Versions() ([]versions.Version, error) {
 
 // Backups lists the open document's backups, newest first; none while it's
 // untitled.
-func (s *DocService) Backups() []backup.Backup {
-	p := s.openPath()
+func (s *DocService) Backups(ctx context.Context) []backup.Backup {
+	p := s.openPath(s.doc(ctx))
 	if p == "" {
 		return nil
 	}
@@ -1523,8 +1735,8 @@ type BackupText struct {
 
 // BackupTexts returns the text of each of the open document's backups,
 // newest first, skipping any that can't be read; none while it's untitled.
-func (s *DocService) BackupTexts() []BackupText {
-	p := s.openPath()
+func (s *DocService) BackupTexts(ctx context.Context) []BackupText {
+	p := s.openPath(s.doc(ctx))
 	if p == "" {
 		return nil
 	}
@@ -1539,12 +1751,13 @@ func (s *DocService) BackupTexts() []BackupText {
 
 // LoadVersion asks, then replaces the saved document, its own template and
 // its settings with the version named name, after backing the document up.
-func (s *DocService) LoadVersion(name string) (DocInfo, error) {
-	p := s.openPath()
+func (s *DocService) LoadVersion(ctx context.Context, name string) (DocInfo, error) {
+	d := s.doc(ctx)
+	p := s.openPath(d)
 	if p == "" {
 		return DocInfo{}, errors.New("save the document first")
 	}
-	if !s.confirmOpenVersion(fmt.Sprintf("“%s” replaces the document's text, template and settings. The current text is kept in backups.", name)) {
+	if !s.confirmOpenVersion(d, fmt.Sprintf("“%s” replaces the document's text, template and settings. The current text is kept in backups.", name)) {
 		return DocInfo{Canceled: true}, nil
 	}
 	if err := s.backupFirst(p); err != nil {
@@ -1554,15 +1767,16 @@ func (s *DocService) LoadVersion(name string) (DocInfo, error) {
 	if err != nil {
 		return DocInfo{}, err
 	}
-	s.SetDirty(false)
+	s.setDirty(d, false)
 	return DocInfo{Path: p, Name: docName(p), Content: withoutBOM(content)}, nil
 }
 
 // LoadBackup asks, then replaces the saved document's text and references
 // with those of its backup at path (a Backup's Path), after backing the
 // document up, and puts back the pictures it shows that are gone.
-func (s *DocService) LoadBackup(path string) (DocInfo, error) {
-	p := s.openPath()
+func (s *DocService) LoadBackup(ctx context.Context, path string) (DocInfo, error) {
+	d := s.doc(ctx)
+	p := s.openPath(d)
 	if p == "" {
 		return DocInfo{}, errors.New("save the document first")
 	}
@@ -1577,7 +1791,7 @@ func (s *DocService) LoadBackup(path string) (DocInfo, error) {
 		return DocInfo{}, errors.New("that backup no longer exists")
 	}
 	at := time.UnixMilli(found.Saved).Format("Jan 2, 2006 at 3:04 PM")
-	if !s.confirmOpenVersion(fmt.Sprintf("The backup from %s replaces the document's text and references, and puts back pictures it shows that are gone. The current text is kept in backups.", at)) {
+	if !s.confirmOpenVersion(d, fmt.Sprintf("The backup from %s replaces the document's text and references, and puts back pictures it shows that are gone. The current text is kept in backups.", at)) {
 		return DocInfo{Canceled: true}, nil
 	}
 	// Read before backing up: the new backup may prune this one.
@@ -1597,7 +1811,7 @@ func (s *DocService) LoadBackup(path string) (DocInfo, error) {
 			return DocInfo{}, err
 		}
 	}
-	s.SetDirty(false)
+	s.setDirty(d, false)
 	return DocInfo{Path: p, Name: docName(p), Content: withoutBOM(string(content))}, nil
 }
 
@@ -1613,12 +1827,12 @@ func (s *DocService) backupFirst(p string) error {
 
 // confirmOpenVersion asks whether to open an earlier version of the document,
 // described by message.
-func (s *DocService) confirmOpenVersion(message string) bool {
+func (s *DocService) confirmOpenVersion(w *session, message string) bool {
 	choice := make(chan bool, 1)
 	d := s.app.Dialog.Question().SetTitle("Open this version?").SetMessage(message)
 	d.AddButton("Open").OnClick(func() { choice <- true })
 	cancel := d.AddButton("Cancel").OnClick(func() { choice <- false })
-	d.SetDefaultButton(cancel).SetCancelButton(cancel).AttachToWindow(s.window).Show()
+	d.SetDefaultButton(cancel).SetCancelButton(cancel).AttachToWindow(w.window).Show()
 	return <-choice
 }
 
@@ -1678,14 +1892,12 @@ func (s *DocService) Templates() []templates.Template { return templates.List() 
 // template (the open document's own for templates.CustomID), as SVG. Each is
 // kept in the user's cache folder (see previewPath), so Typst draws it only
 // when the template, its sample, Typst or the app has changed.
-func (s *DocService) TemplatePreview(id string) (string, error) {
+func (s *DocService) TemplatePreview(ctx context.Context, id string) (string, error) {
 	if s.typstErr != nil {
 		return "", s.typstErr
 	}
-	s.mu.Lock()
-	cur := s.path
-	s.mu.Unlock()
-	tpl, err := s.templateFor(cur, id)
+	d := s.doc(ctx)
+	tpl, err := s.templateFor(d, s.openPath(d), id)
 	if err != nil {
 		return "", err
 	}
@@ -1768,24 +1980,24 @@ func customTemplatePath(p string) string {
 	return strings.TrimSuffix(p, filepath.Ext(p)) + ".template.json"
 }
 
-// readCustom reads the own template of the document at p (the untitled
+// readCustom reads the own template of the document at p (d's untitled
 // one's if ""); nil if it has none.
-func (s *DocService) readCustom(p string) (*templates.Custom, error) {
+func (s *DocService) readCustom(d *session, p string) (*templates.Custom, error) {
 	if p != "" {
 		return templates.ReadCustom(customTemplatePath(p))
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.untitledT == nil {
+	if d.untitledT == nil {
 		return nil, nil
 	}
-	c := *s.untitledT
+	c := *d.untitledT
 	return &c, nil
 }
 
-// writeCustom keeps c as the own template of the document at p (the
+// writeCustom keeps c as the own template of the document at p (d's
 // untitled one's if "").
-func (s *DocService) writeCustom(p string, c *templates.Custom) error {
+func (s *DocService) writeCustom(d *session, p string, c *templates.Custom) error {
 	if p != "" {
 		return templates.WriteCustom(customTemplatePath(p), c)
 	}
@@ -1794,18 +2006,18 @@ func (s *DocService) writeCustom(p string, c *templates.Custom) error {
 	}
 	cp := *c
 	s.mu.Lock()
-	s.untitledT = &cp
+	d.untitledT = &cp
 	s.mu.Unlock()
 	return nil
 }
 
-// templateFor is the template the document at p (the untitled one if "")
+// templateFor is the template the document at p (d's untitled one if "")
 // names by id: its own one for templates.CustomID, if it has one.
-func (s *DocService) templateFor(p, id string) (templates.Template, error) {
+func (s *DocService) templateFor(d *session, p, id string) (templates.Template, error) {
 	if id != templates.CustomID {
 		return templates.Get(id), nil
 	}
-	c, err := s.readCustom(p)
+	c, err := s.readCustom(d, p)
 	if err != nil || c == nil {
 		return templates.Get(id), err
 	}
@@ -1813,31 +2025,46 @@ func (s *DocService) templateFor(p, id string) (templates.Template, error) {
 }
 
 // carryTemplate gives the document saved as the own template of the one it
-// was saved from (from, or the untitled document's if ""), if it has one.
-func (s *DocService) carryTemplate(from, to string) error {
+// was saved from (from, or d's untitled document's if ""), if it has one.
+func (s *DocService) carryTemplate(d *session, from, to string) error {
 	if from == to {
 		return nil
 	}
 	if err := os.Remove(customTemplatePath(to)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err // a replaced document's
 	}
-	c, err := s.readCustom(from)
+	c, err := s.readCustom(d, from)
 	if err != nil || c == nil {
 		return err
 	}
 	return templates.WriteCustom(customTemplatePath(to), c)
 }
 
-// openPath is the open document's file; "" while it's untitled.
-func (s *DocService) openPath() string {
+// openPath is the file of the document open in d; "" while it's untitled.
+func (s *DocService) openPath(d *session) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.path
+	return d.path
+}
+
+// openDir is the folder of the pictures of the document open in d.
+func (s *DocService) openDir(d *session) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return d.dir
+}
+
+// open is openDir and openPath.
+func (s *DocService) open(d *session) (dir, path string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return d.dir, d.path
 }
 
 // CustomTemplate is the open document's own template; nil if it has none.
-func (s *DocService) CustomTemplate() (*templates.Template, error) {
-	c, err := s.readCustom(s.openPath())
+func (s *DocService) CustomTemplate(ctx context.Context) (*templates.Template, error) {
+	d := s.doc(ctx)
+	c, err := s.readCustom(d, s.openPath(d))
 	if err != nil || c == nil {
 		return nil, err
 	}
@@ -1850,16 +2077,17 @@ func (s *DocService) CustomTemplate() (*templates.Template, error) {
 // is kept when base is it (CustomID) or its base; otherwise it's replaced, as
 // the document has moved on to base. It's kept beside the document (an
 // untitled one's once it's saved).
-func (s *DocService) CustomizeTemplate(base string) (templates.Template, error) {
-	p := s.openPath()
-	c, err := s.readCustom(p)
+func (s *DocService) CustomizeTemplate(ctx context.Context, base string) (templates.Template, error) {
+	d := s.doc(ctx)
+	p := s.openPath(d)
+	c, err := s.readCustom(d, p)
 	if err != nil {
 		return templates.Template{}, err
 	}
 	if c == nil || (base != templates.CustomID && templates.Get(base).ID != c.Base) {
 		nc := templates.NewCustom(base)
 		c = &nc
-		if err := s.writeCustom(p, c); err != nil {
+		if err := s.writeCustom(d, p, c); err != nil {
 			return templates.Template{}, err
 		}
 	}
@@ -1870,9 +2098,10 @@ func (s *DocService) CustomizeTemplate(base string) (templates.Template, error) 
 // gives it its own template: a theme it has already is kept; otherwise it's
 // made from the template it has (with any changes made in Customize) or the
 // template base. Returns its template.
-func (s *DocService) ThemeStudio(base string) (templates.Template, error) {
-	p := s.openPath()
-	c, err := s.readCustom(p)
+func (s *DocService) ThemeStudio(ctx context.Context, base string) (templates.Template, error) {
+	d := s.doc(ctx)
+	p := s.openPath(d)
+	c, err := s.readCustom(d, p)
 	if err != nil {
 		return templates.Template{}, err
 	}
@@ -1884,7 +2113,7 @@ func (s *DocService) ThemeStudio(base string) (templates.Template, error) {
 		th := templates.ThemeOf(c.Template())
 		c.Theme, c.Style = &th, templates.Style{}
 	}
-	if err := s.writeCustom(p, c); err != nil {
+	if err := s.writeCustom(d, p, c); err != nil {
 		return templates.Template{}, err
 	}
 	return c.Template(), nil
@@ -1892,9 +2121,10 @@ func (s *DocService) ThemeStudio(base string) (templates.Template, error) {
 
 // SetTemplateTheme sets the theme of the open document's own template and
 // returns it.
-func (s *DocService) SetTemplateTheme(theme templates.Theme) (templates.Template, error) {
-	p := s.openPath()
-	c, err := s.readCustom(p)
+func (s *DocService) SetTemplateTheme(ctx context.Context, theme templates.Theme) (templates.Template, error) {
+	d := s.doc(ctx)
+	p := s.openPath(d)
+	c, err := s.readCustom(d, p)
 	if err != nil {
 		return templates.Template{}, err
 	}
@@ -1902,7 +2132,7 @@ func (s *DocService) SetTemplateTheme(theme templates.Theme) (templates.Template
 		return templates.Template{}, errors.New("this document has no template of its own: open Template Studio first")
 	}
 	c.Theme = &theme
-	if err := s.writeCustom(p, c); err != nil {
+	if err := s.writeCustom(d, p, c); err != nil {
 		return templates.Template{}, err
 	}
 	return c.Template(), nil
@@ -1916,8 +2146,9 @@ func (s *DocService) TemplateTheme(id string) templates.Theme {
 
 // UpdateTemplateTheme gives the user's template id, one made in Theme
 // Studio, the open document's own theme.
-func (s *DocService) UpdateTemplateTheme(id string) error {
-	c, err := s.readCustom(s.openPath())
+func (s *DocService) UpdateTemplateTheme(ctx context.Context, id string) error {
+	d := s.doc(ctx)
+	c, err := s.readCustom(d, s.openPath(d))
 	if err != nil {
 		return err
 	}
@@ -1929,9 +2160,10 @@ func (s *DocService) UpdateTemplateTheme(id string) error {
 
 // SetTemplateStyle sets the fonts and colors of the open document's own
 // template and returns it.
-func (s *DocService) SetTemplateStyle(style templates.Style) (templates.Template, error) {
-	p := s.openPath()
-	c, err := s.readCustom(p)
+func (s *DocService) SetTemplateStyle(ctx context.Context, style templates.Style) (templates.Template, error) {
+	d := s.doc(ctx)
+	p := s.openPath(d)
+	c, err := s.readCustom(d, p)
 	if err != nil {
 		return templates.Template{}, err
 	}
@@ -1939,7 +2171,7 @@ func (s *DocService) SetTemplateStyle(style templates.Style) (templates.Template
 		return templates.Template{}, errors.New("this document has no template of its own: use Customize first")
 	}
 	c.Style = style
-	if err := s.writeCustom(p, c); err != nil {
+	if err := s.writeCustom(d, p, c); err != nil {
 		return templates.Template{}, err
 	}
 	return c.Template(), nil
@@ -1947,9 +2179,10 @@ func (s *DocService) SetTemplateStyle(style templates.Style) (templates.Template
 
 // SetTemplateBase bases the open document's own template on the template
 // base, keeping its changes, and returns it.
-func (s *DocService) SetTemplateBase(base string) (templates.Template, error) {
-	p := s.openPath()
-	c, err := s.readCustom(p)
+func (s *DocService) SetTemplateBase(ctx context.Context, base string) (templates.Template, error) {
+	d := s.doc(ctx)
+	p := s.openPath(d)
+	c, err := s.readCustom(d, p)
 	if err != nil {
 		return templates.Template{}, err
 	}
@@ -1957,7 +2190,7 @@ func (s *DocService) SetTemplateBase(base string) (templates.Template, error) {
 		return templates.Template{}, errors.New("this document has no template of its own: use Customize first")
 	}
 	c.Base = templates.Get(base).ID
-	if err := s.writeCustom(p, c); err != nil {
+	if err := s.writeCustom(d, p, c); err != nil {
 		return templates.Template{}, err
 	}
 	return c.Template(), nil
@@ -1966,8 +2199,9 @@ func (s *DocService) SetTemplateBase(base string) (templates.Template, error) {
 // SaveCustomTemplate adds the open document's own template to the user's
 // templates as a new one named name, for any document to use, and returns
 // its id.
-func (s *DocService) SaveCustomTemplate(name, description string) (string, error) {
-	c, err := s.readCustom(s.openPath())
+func (s *DocService) SaveCustomTemplate(ctx context.Context, name, description string) (string, error) {
+	d := s.doc(ctx)
+	c, err := s.readCustom(d, s.openPath(d))
 	if err != nil {
 		return "", err
 	}
@@ -1979,15 +2213,16 @@ func (s *DocService) SaveCustomTemplate(name, description string) (string, error
 
 // RemoveCustomTemplate deletes the open document's own template and returns
 // the id of the template it was based on.
-func (s *DocService) RemoveCustomTemplate() (string, error) {
-	p := s.openPath()
-	c, err := s.readCustom(p)
+func (s *DocService) RemoveCustomTemplate(ctx context.Context) (string, error) {
+	d := s.doc(ctx)
+	p := s.openPath(d)
+	c, err := s.readCustom(d, p)
 	if err != nil || c == nil {
 		return templates.Default, err
 	}
 	if p == "" {
 		s.mu.Lock()
-		s.untitledT = nil
+		d.untitledT = nil
 		s.mu.Unlock()
 	} else if err := os.Remove(customTemplatePath(p)); err != nil {
 		return "", err
@@ -2046,7 +2281,7 @@ func (s *DocService) EditTemplate(id string) error {
 
 // DeleteTemplate asks, then deletes one of the user's templates. It reports
 // whether it did.
-func (s *DocService) DeleteTemplate(id string) (bool, error) {
+func (s *DocService) DeleteTemplate(ctx context.Context, id string) (bool, error) {
 	t, err := templates.User(id)
 	if err != nil {
 		return false, err
@@ -2057,7 +2292,7 @@ func (s *DocService) DeleteTemplate(id string) (bool, error) {
 		SetMessage("Its folder is deleted from your templates folder; this can't be undone. Documents that use it look Classic.")
 	d.AddButton("Delete").OnClick(func() { choice <- true })
 	cancel := d.AddButton("Cancel").OnClick(func() { choice <- false })
-	d.SetDefaultButton(cancel).SetCancelButton(cancel).AttachToWindow(s.window).Show()
+	d.SetDefaultButton(cancel).SetCancelButton(cancel).AttachToWindow(s.doc(ctx).window).Show()
 	if !<-choice {
 		return false, nil
 	}
@@ -2067,7 +2302,7 @@ func (s *DocService) DeleteTemplate(id string) (bool, error) {
 // ShareTemplate asks where to save one of the user's templates as a .zip
 // (for ImportTemplate on another computer), writes it and shows it in
 // Finder. It returns the file's path, or "" if canceled.
-func (s *DocService) ShareTemplate(id string) (string, error) {
+func (s *DocService) ShareTemplate(ctx context.Context, id string) (string, error) {
 	t, err := templates.User(id)
 	if err != nil {
 		return "", err
@@ -2076,7 +2311,7 @@ func (s *DocService) ShareTemplate(id string) (string, error) {
 		SetFilename(safeFileName(t.Name)+".zip").
 		AddFilter("Template", "*.zip").
 		CanCreateDirectories(true).
-		AttachToWindow(s.window).
+		AttachToWindow(s.doc(ctx).window).
 		PromptForSingleSelection()
 	if err != nil || p == "" {
 		return "", err
@@ -2095,17 +2330,18 @@ func (s *DocService) ShareTemplate(id string) (string, error) {
 // SavePNG asks where to save a PNG picture (base64 data) made in the app,
 // offering name.png beside the document, and writes it. It returns the
 // file's path, or "" if canceled.
-func (s *DocService) SavePNG(name, data string) (string, error) {
+func (s *DocService) SavePNG(ctx context.Context, name, data string) (string, error) {
 	b, err := base64.StdEncoding.DecodeString(data)
 	if err != nil {
 		return "", err
 	}
+	d := s.doc(ctx)
 	dlg := s.app.Dialog.SaveFile().
 		SetFilename(safeFileName(name)+".png").
 		AddFilter("PNG picture", "*.png").
 		CanCreateDirectories(true).
-		AttachToWindow(s.window)
-	if p := s.openPath(); p != "" {
+		AttachToWindow(d.window)
+	if p := s.openPath(d); p != "" {
 		dlg.SetDirectory(filepath.Dir(shownPath(p)))
 	}
 	p, err := dlg.PromptForSingleSelection()
@@ -2115,7 +2351,7 @@ func (s *DocService) SavePNG(name, data string) (string, error) {
 	if !strings.EqualFold(filepath.Ext(p), ".png") {
 		// As for exports: the dialog only asked about the name without it.
 		p += ".png"
-		if _, err := os.Stat(p); err == nil && !s.confirmReplace(filepath.Base(p), "Replacing it overwrites its contents.") {
+		if _, err := os.Stat(p); err == nil && !s.confirmReplace(d, filepath.Base(p), "Replacing it overwrites its contents.") {
 			return "", nil
 		}
 	}
@@ -2124,12 +2360,12 @@ func (s *DocService) SavePNG(name, data string) (string, error) {
 
 // ImportTemplate asks for a shared template .zip and adds it to the user's
 // templates. It returns the new template's id, or "" if canceled.
-func (s *DocService) ImportTemplate() (string, error) {
+func (s *DocService) ImportTemplate(ctx context.Context) (string, error) {
 	p, err := s.app.Dialog.OpenFile().
 		SetTitle("Import Template").
 		AddFilter("Template", "*.zip").
 		CanChooseFiles(true).
-		AttachToWindow(s.window).
+		AttachToWindow(s.doc(ctx).window).
 		PromptForSingleSelection()
 	if err != nil || p == "" {
 		return "", err
@@ -2200,8 +2436,8 @@ func (s *DocService) recentChanged() {
 }
 
 // fillRecentMenu lists the recent documents in File → Open Recent and
-// refreshes the menu bar; choosing one sends the editor an "openRecent"
-// event with its path. Names that appear twice get their folder too.
+// refreshes the menu bar; choosing one sends the focused window's editor an
+// "openRecent" event with its path. Names that appear twice get their folder too.
 func (s *DocService) fillRecentMenu() {
 	s.menuMu.Lock()
 	defer s.menuMu.Unlock()
@@ -2222,7 +2458,7 @@ func (s *DocService) fillRecentMenu() {
 			label += " — " + f.Folder
 		}
 		p := f.Path
-		m.Add(label).OnClick(func(*application.Context) { s.app.Event.Emit("openRecent", p) })
+		m.Add(label).OnClick(func(*application.Context) { s.toCurrent("openRecent", p) })
 	}
 	if len(files) > 0 {
 		m.AddSeparator()
@@ -2252,7 +2488,7 @@ func documentSettingsPath(p string) string {
 
 // Settings reads the user's settings and the open document's. Both files
 // are read afresh, so edits made to them by hand count.
-func (s *DocService) Settings() (SettingsInfo, error) {
+func (s *DocService) Settings(ctx context.Context) (SettingsInfo, error) {
 	userFile, err := configPath("settings.json")
 	if err != nil {
 		return SettingsInfo{}, err
@@ -2269,9 +2505,10 @@ func (s *DocService) Settings() (SettingsInfo, error) {
 		on := true
 		info.User.Peanut = &on
 	}
+	d := s.doc(ctx)
 	s.mu.Lock()
-	p := s.path
-	info.Document = s.untitled
+	p := d.path
+	info.Document = d.untitled
 	s.mu.Unlock()
 	if p != "" {
 		info.DocumentFile = documentSettingsPath(p)
@@ -2294,9 +2531,10 @@ func (s *DocService) SetUserSettings(set Settings, keys []string) error {
 // SetDocumentSettings sets the open document's settings named by keys, as
 // SetUserSettings does; an untitled document's are written beside it when
 // it's first saved.
-func (s *DocService) SetDocumentSettings(set Settings, keys []string) error {
+func (s *DocService) SetDocumentSettings(ctx context.Context, set Settings, keys []string) error {
+	d := s.doc(ctx)
 	s.mu.Lock()
-	p := s.path
+	p := d.path
 	if p == "" {
 		defer s.mu.Unlock()
 		for _, k := range keys {
@@ -2304,7 +2542,7 @@ func (s *DocService) SetDocumentSettings(set Settings, keys []string) error {
 			if err != nil {
 				return err
 			}
-			reflect.ValueOf(&s.untitled).Elem().Field(i).Set(reflect.ValueOf(set).Field(i))
+			reflect.ValueOf(&d.untitled).Elem().Field(i).Set(reflect.ValueOf(set).Field(i))
 		}
 		return nil
 	}
@@ -2313,8 +2551,8 @@ func (s *DocService) SetDocumentSettings(set Settings, keys []string) error {
 }
 
 // carrySettings gives the document saved as to the settings of the one it
-// was saved from (from, or the untitled document's if "").
-func (s *DocService) carrySettings(from, to string) error {
+// was saved from (from, or d's untitled document's if "").
+func (s *DocService) carrySettings(d *session, from, to string) error {
 	if from == to {
 		return nil
 	}
@@ -2324,7 +2562,7 @@ func (s *DocService) carrySettings(from, to string) error {
 	}
 	if from == "" {
 		s.mu.Lock()
-		set := s.untitled
+		set := d.untitled
 		s.mu.Unlock()
 		return writeSettings(dst, set, settingKeys)
 	}

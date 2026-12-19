@@ -133,14 +133,13 @@ func TestRenameImages(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := &DocService{dir: dir}
-	if _, err := s.RenameImages(map[string]string{"images/c.jpg": "x", "images/a.png": "b"}); err == nil {
+	if _, err := renameImages(dir, map[string]string{"images/c.jpg": "x", "images/a.png": "b"}); err == nil {
 		t.Fatal("renamed a.png over b.png")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "images", "c.jpg")); err != nil {
 		t.Fatal("c.jpg renamed though another rename failed")
 	}
-	got, err := s.RenameImages(map[string]string{"images/a.png": "cat", "images/c.jpg": "dog.jpg"})
+	got, err := renameImages(dir, map[string]string{"images/a.png": "cat", "images/c.jpg": "dog.jpg"})
 	if err != nil {
 		t.Fatal(err)
 	}

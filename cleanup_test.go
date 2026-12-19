@@ -29,8 +29,7 @@ func TestUnusedImages(t *testing.T) {
 	write("versions/Sent/Doc.md", "![](images/version.png)\n")
 	write("backups/2026-01-01/Doc.md", "![](images/backup.png)\n")
 
-	s := &DocService{dir: dir, path: filepath.Join(dir, "Doc.md")}
-	got, err := s.UnusedImages("![](images/shown.png)\n\n![](images/CASE.png)\n")
+	got, err := unusedImages(dir, filepath.Join(dir, "Doc.md"), "![](images/shown.png)\n\n![](images/CASE.png)\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +38,7 @@ func TestUnusedImages(t *testing.T) {
 		t.Errorf("unused = %v, want %v", got, want)
 	}
 
-	if err := s.TrashImages([]string{"Doc.md"}); err == nil {
+	if err := trashImages(dir, []string{"Doc.md"}); err == nil {
 		t.Error("TrashImages took a file outside the images folder")
 	}
 }

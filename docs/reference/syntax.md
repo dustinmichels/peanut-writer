@@ -34,6 +34,8 @@ braces gives it a reference name, a size and a position:
 - `#fig:chart` is the name you refer to it by.
 - `width` is a percentage of the text width.
 - `align` is `left` or `right`; leave it out to center the figure.
+- `border` frames the picture: `line`, `rounded` or `shadow`, or one the template adds (Classic has `matted`). In a
+  grid, each picture gets it. Word and web pages draw a template's own border as `line`.
 
 A picture's path is relative to the document, and the picture must be in the document's folder (its `.peanut`
 package, or the folder holding its Markdown file). Pictures elsewhere on your computer or on the web aren't shown; the

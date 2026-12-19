@@ -56,6 +56,24 @@ Importing `style.typ` and wrapping your fonts, colors and size in `custom-font`,
 optional, but it's what lets **Customize** change them. A template that doesn't import `style.typ` can only be
 customized in Word.
 
+### Figure borders
+
+Besides the built-in `line`, `rounded` and `shadow`, a template can add figure borders: export `figure-borders`, a
+dictionary of functions taking the picture and returning it framed, and list them in `template.json` so the figure
+dialog offers them. A template can also redraw a built-in border by defining one with its name.
+
+```typst
+#let figure-borders = (
+  matted: img => box(inset: 7pt, stroke: 0.5pt + rgb("#2E5E4E"), img),
+)
+```
+
+```json
+"borders": [{ "id": "matted", "name": "Matted" }]
+```
+
+Word, web pages and the editor draw a template's own border as a thin line.
+
 A template is typeset apart from the rest of your computer: it can read only the files Peanut Writer gives Typst
 (`style.typ` and the document's pictures), not other files, such as images or fonts of its own beside
 `template.typ`. Fonts come from those installed on the computer.

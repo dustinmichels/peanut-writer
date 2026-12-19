@@ -3,7 +3,8 @@
 
 /**
  * DocService is the editor's link to the file system and to Typst: it holds
- * the open document's location and renders, saves and exports it.
+ * each window's open document (a session) and renders, saves and exports it.
+ * Bound methods find the calling window's session through their context.
  * @module
  */
 
@@ -239,6 +240,13 @@ export function NewDocument(): $CancellablePromise<$models.DocInfo> {
 }
 
 /**
+ * NewWindow opens another window, with the start dialog.
+ */
+export function NewWindow(): $CancellablePromise<void> {
+    return $Call.ByID(1276462939);
+}
+
+/**
  * OpenDocument asks for a document (a package, or a Markdown file) and opens
  * it.
  */
@@ -255,7 +263,8 @@ export function OpenInBrowser(p: string): $CancellablePromise<void> {
 
 /**
  * OpenPath opens the document at p: a package, or a Markdown file. A file
- * that's gone is dropped from the recent list.
+ * that's gone is dropped from the recent list. One open in another window is
+ * shown there instead (Canceled).
  */
 export function OpenPath(p: string): $CancellablePromise<$models.DocInfo> {
     return $Call.ByID(362042680, p);
@@ -276,7 +285,9 @@ export function OpenWelcome(): $CancellablePromise<$models.DocInfo> {
 }
 
 /**
- * Quit quits without asking about unsaved changes (the editor already did).
+ * Quit closes the window without asking about unsaved changes (the editor
+ * already did); while the app is quitting, the next window with unsaved
+ * changes is asked about them, or the app quits once none is left.
  */
 export function Quit(): $CancellablePromise<void> {
     return $Call.ByID(1740113628);
@@ -466,7 +477,7 @@ export function ShiftHeadings(content: string, by: number): $CancellablePromise<
 }
 
 /**
- * Startup opens the document Finder launched the app with, if any; else a
+ * Startup opens the document the window was opened for, if any; else a
  * blank document, with the recent ones for the editor to offer beside it.
  */
 export function Startup(): $CancellablePromise<$models.StartupInfo> {

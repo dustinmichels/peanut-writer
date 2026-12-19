@@ -3,6 +3,7 @@
 
 import { EditorView, WidgetType } from "@codemirror/view";
 import {
+  borderClass,
   figureMarkdown,
   type FigureSpec,
   figureSpec,
@@ -119,7 +120,8 @@ export class FigureWidget extends WidgetType {
       JSON.stringify(this.caption) === JSON.stringify(o.caption) &&
       a.width === b.width &&
       a.label === b.label &&
-      a.position === b.position
+      a.position === b.position &&
+      a.border === b.border
     );
   }
   get key() {
@@ -161,6 +163,7 @@ export class FigureWidget extends WidgetType {
 
     const frame = document.createElement("div");
     frame.className = "pw-figure-frame";
+    if (this.item.border) frame.classList.add(borderClass(this.item.border));
     const w = this.item.width || 0;
     frame.style.width = w > 0 ? `${w}%` : grid ? "100%" : "auto";
     let body: HTMLElement = frame;

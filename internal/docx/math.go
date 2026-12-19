@@ -62,7 +62,7 @@ func (w *writer) math(x doc.Inline, rp runProps) string {
 			if x.Display {
 				rp.lower -= w.st.FontSize / 4
 			}
-			return w.drawingRun(p, wPt, hPt, x.Text, rp)
+			return w.drawingRun(p, wPt, hPt, x.Text, rp, "")
 		}
 	}
 	rp.code = true
@@ -77,7 +77,7 @@ func (w *writer) equation(b *doc.Block) {
 	var runs string
 	if p := w.equationPic(b.Text, true); b.Error == "" && p != nil {
 		wPt, hPt := w.picSize(p)
-		runs = w.drawingRun(p, wPt, hPt, b.Text, runProps{})
+		runs = w.drawingRun(p, wPt, hPt, b.Text, runProps{}, "")
 	} else {
 		runs = w.run(b.Text, runProps{code: true})
 	}

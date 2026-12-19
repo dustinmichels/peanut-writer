@@ -372,7 +372,7 @@ func (w *writer) flatPicture(src, missing string, widthPt float64, alt string, p
 		p.i = true
 		return w.run("[missing image: "+missing+"]", p)
 	}
-	return w.picture(src, widthPt, alt)
+	return w.picture(src, widthPt, alt, "")
 }
 
 // clean drops characters XML can't hold (and carriage returns).

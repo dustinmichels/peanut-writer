@@ -50,22 +50,21 @@ func main() {
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		// Documents opened from the file manager or the command line.
 		FileAssociations: []string{packageExt},
-		ShouldQuit:       docs.shouldClose,
+		ShouldQuit:       docs.shouldQuit,
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: appID,
 			// A second launch (from the command line: Finder sends files to
-			// this one) shows this window, opening the document it was given.
+			// this one) shows a window, opening the document it was given.
 			OnSecondInstanceLaunch: func(d application.SecondInstanceData) {
-				if docs.window != nil {
-					docs.window.UnMinimise()
-					docs.window.Focus()
-				}
 				if len(d.Args) > 1 && strings.EqualFold(filepath.Ext(strings.TrimRight(d.Args[1], `/\`)), packageExt) {
 					p := d.Args[1]
 					if !filepath.IsAbs(p) {
 						p = filepath.Join(d.WorkingDir, p)
 					}
 					docs.openedWithFile(p)
+				} else if w := docs.current(); w != nil {
+					w.window.UnMinimise()
+					w.window.Focus()
 				}
 			},
 		},
@@ -76,52 +75,20 @@ func main() {
 	})
 	docs.updates = startUpdates(app, docs)
 	app.Menu.Set(menu(app, docs, docs.updates))
-
-	docs.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:     "Peanut Writer",
-		Width:     1440,
-		Height:    900,
-		MinWidth:  600, // half a laptop screen; App.vue hides the outline below 960px
-		MinHeight: 600,
-		// The title bar's drag area comes from --wails-draggable in the page
-		// (TitleBar.vue). A native InvisibleTitleBarHeight drag area on top of
-		// it would start a window drag on every click there, swallowing the
-		// mouse-up the page needs to finish clicks.
-		Mac: application.MacWindow{TitleBar: application.MacTitleBarHiddenInset},
-		// Files dropped on a data-file-drop-target element arrive as
-		// WindowFilesDropped (the webview's own drop events never see them).
-		EnableFileDrop:   true,
-		BackgroundColour: application.NewRGB(251, 247, 241),
-		URL:              "/",
-	})
-	// Closing the window quits; with unsaved changes the editor asks first.
-	docs.window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		if !docs.shouldClose() {
-			e.Cancel()
-		}
-	})
-	// Pictures dropped on the editor become figures where they land; ones
-	// dropped on the figure dialog's picture join that figure ("target").
-	docs.window.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
-		drop := map[string]any{"paths": e.Context().DroppedFiles()}
-		if t := e.Context().DropTargetDetails(); t != nil {
-			drop["x"], drop["y"], drop["target"] = t.X, t.Y, t.ElementID
-		}
-		app.Event.Emit("filesDropped", drop)
-	})
-	enableSpellcheck(docs.window)
+	docs.newWindow("")
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
 }
 
-// menu builds the menu bar. File and Edit commands go to the editor as
-// "menu" events, so they act on its state (and its undo history). With
-// updates (builds of a release), the app menu has Check for Updates….
+// menu builds the menu bar. File and Edit commands go to the focused
+// window's editor as "menu" events, so they act on its state (and its undo
+// history). With updates (builds of a release), the app menu has Check for
+// Updates….
 func menu(app *application.App, docs *DocService, updates *updates) *application.Menu {
 	send := func(action string) func(*application.Context) {
-		return func(*application.Context) { app.Event.Emit("menu", action) }
+		return func(*application.Context) { docs.toCurrent("menu", action) }
 	}
 	m := app.Menu.New()
 	if updates != nil {
@@ -143,6 +110,7 @@ func menu(app *application.App, docs *DocService, updates *updates) *application
 
 	file := m.AddSubmenu("File")
 	file.Add("New").SetAccelerator("CmdOrCtrl+N").OnClick(send("new"))
+	file.Add("New Window").SetAccelerator("CmdOrCtrl+Shift+N").OnClick(func(*application.Context) { docs.NewWindow() })
 	file.Add("Open…").SetAccelerator("CmdOrCtrl+O").OnClick(send("open"))
 	file.Add("Open Recent…").SetAccelerator("CmdOrCtrl+Shift+O").OnClick(send("recent"))
 	docs.menu, docs.recentMenu = m, file.AddSubmenu("Open Recent")
@@ -158,6 +126,8 @@ func menu(app *application.App, docs *DocService, updates *updates) *application
 	file.Add("Sync Files").SetAccelerator("CmdOrCtrl+Shift+Y").OnClick(send("syncFiles"))
 	file.AddSeparator()
 	file.Add("Settings…").SetAccelerator("CmdOrCtrl+,").OnClick(send("settings"))
+	file.AddSeparator()
+	file.Add("Close Window").SetAccelerator("CmdOrCtrl+W").OnClick(func(*application.Context) { docs.closeWindow() })
 
 	edit := m.AddSubmenu("Edit")
 	edit.Add("Undo").SetAccelerator("CmdOrCtrl+Z").OnClick(send("undo"))

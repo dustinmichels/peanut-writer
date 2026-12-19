@@ -71,9 +71,19 @@ type Template struct {
 	// look's values: Template Studio keeps its Typst (which reads its theme
 	// through style.typ) and offers only these. Nil for others.
 	Studio map[string]any `json:"studio,omitempty"`
+	// The figure borders its template.typ adds to doc.Borders, drawn by its
+	// `figure-borders` (name: picture => content).
+	Borders []Border `json:"borders,omitempty"`
 
 	dir       string // the user template's folder; "" for a built-in one
 	baseStyle Style  // a custom template's base's Style
+}
+
+// Border is a figure border a template adds: its ID, as `border=` names it,
+// and its name in the figure dialog.
+type Border struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // TypstStyle is the style.json Typst gets: a custom template's changes over
@@ -197,7 +207,7 @@ func (c Custom) Template() Template {
 			Description: "This document's own template, started from " + t.Name + ".",
 		}
 		if t.Studio != nil { // drawn by the base's own Typst
-			ct.Studio, ct.Builtin, ct.dir = t.Studio, t.Builtin, t.dir
+			ct.Studio, ct.Builtin, ct.dir, ct.Borders = t.Studio, t.Builtin, t.dir, t.Borders
 		}
 		return ct
 	}

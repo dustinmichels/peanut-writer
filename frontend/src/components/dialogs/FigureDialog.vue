@@ -31,13 +31,15 @@ import {
 } from "@/lib/actions";
 import { crossRefs, goTo } from "@/lib/editor";
 import {
+  borderClass,
+  figureBorders,
   type Item,
   type Picture,
   type Position,
   sentenceAround,
   uniqueLabel,
 } from "@/lib/markdown";
-import { editor, state } from "@/lib/store";
+import { docTemplates, editor, state } from "@/lib/store";
 
 const props = defineProps<{ item: Item }>();
 const emit = defineEmits<{ close: [] }>();
@@ -51,6 +53,16 @@ const label = ref(props.item.label);
 const autoWidth = ref(!props.item.width);
 const width = ref(props.item.width || 70);
 const position = ref<Position>(props.item.position ?? "");
+const border = ref(props.item.border ?? "");
+// The built-in borders, then the template's own, then one the figure names
+// that neither has (from another template), kept as it is.
+const borders = computed(() => {
+  const own = docTemplates.value.find((t) => t.id === state.template)?.borders ?? [];
+  const all = [...figureBorders, ...own.filter((b) => !figureBorders.some((x) => x.id === b.id))];
+  const b = props.item.border;
+  if (b && !all.some((x) => x.id === b)) all.push({ id: b, name: `${b} (not in this template)` });
+  return all;
+});
 const previews = reactive(new Map<string, string>());
 // Each picture file's name, split at its extension, and a new name typed for it.
 const files = computed(() =>
@@ -167,6 +179,7 @@ async function apply(caret?: number): Promise<boolean> {
       width: autoWidth.value ? 0 : width.value,
       position: position.value,
       columns: columns.value,
+      border: border.value,
     },
     caret,
     renamed,
@@ -199,6 +212,7 @@ function remove() {
           <div
             v-else
             class="frame"
+            :class="borderClass(border)"
             :style="{ width: autoWidth ? (grid ? '100%' : 'auto') : `${width}%` }"
           >
             <div
@@ -342,6 +356,14 @@ function remove() {
               </button>
             </span>
           </div>
+          <label class="field">
+            Border
+            <select v-model="border">
+              <option value="">None</option>
+              <option v-for="b in borders" :key="b.id" :value="b.id">{{ b.name }}</option>
+            </select>
+            <span class="hint">Around each picture. Some templates add their own.</span>
+          </label>
           <label v-if="grid" class="field">
             Columns
             <input v-model.number="columns" type="number" min="1" :max="pictures.length" />

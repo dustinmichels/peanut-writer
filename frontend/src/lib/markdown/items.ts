@@ -44,6 +44,7 @@ export interface Item {
   columns?: number; // grid: pictures to a row
   width?: number; // percent; 0 = natural (a grid: the full width)
   position?: Position;
+  border?: string; // "" for none; see figureBorders
   // table
   tableFrom?: number;
   tableTo?: number; // end of the last row
@@ -206,6 +207,7 @@ function figureOf(p: Paragraph): Omit<Item, "number"> | null {
       pictures: [{ src: imageSrc(fig, text), alt: "" }],
       width: a.width,
       position: a.position,
+      border: a.border,
     };
   }
   const pictures: Picture[] = [];
@@ -231,6 +233,7 @@ function figureOf(p: Paragraph): Omit<Item, "number"> | null {
     columns: Math.min(a.columns || 3, pictures.length),
     width: a.width,
     position: a.position,
+    border: a.border,
   };
 }
 
@@ -484,6 +487,22 @@ export interface FigureSpec {
   width: number; // percent; 0 = natural (a grid: the full width)
   position: Position;
   columns: number; // grid: pictures to a row
+  border: string; // "" for none
+}
+
+// figureBorders are the borders every template draws, as internal/doc's
+// Borders; a template can add more (Template.borders).
+export const figureBorders = [
+  { id: "line", name: "Line" },
+  { id: "rounded", name: "Rounded" },
+  { id: "shadow", name: "Shadow" },
+];
+
+// borderClass is the class the app's previews draw border with: one a
+// template adds is drawn as a line, as Word draws it.
+export function borderClass(border?: string): string {
+  if (!border) return "";
+  return `pw-border-${figureBorders.some((b) => b.id === border) ? border : "line"}`;
 }
 
 // figureMarkdown writes one picture as `![caption](src){attrs}`, and a grid
@@ -495,6 +514,7 @@ export function figureMarkdown(f: FigureSpec): string {
     grid ? `columns=${Math.min(Math.max(1, Math.round(f.columns)), f.pictures.length)}` : "",
     f.width > 0 ? `width=${Math.round(f.width)}%` : "",
     f.position ? `align=${f.position}` : "",
+    /^[\w-]+$/.test(f.border) ? `border=${f.border}` : "",
   ].filter(Boolean);
   const block = attrs.length ? `{${attrs.join(" ")}}` : "";
   if (!grid)
@@ -516,6 +536,7 @@ export function figureSpec(item: Item): FigureSpec {
     width: item.width ?? 0,
     position: item.position ?? "",
     columns: item.columns ?? Math.min(pictures.length, 3),
+    border: item.border ?? "",
   };
 }
 

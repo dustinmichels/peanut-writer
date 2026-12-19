@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"peanut-writer/internal/doc"
 )
 
 // pic is an image Word shows (PNG, JPEG or GIF) and its pixel size. It goes
@@ -71,8 +73,8 @@ func decodePic(data []byte) *pic {
 
 // picture is a figure's image as a run: widthPt wide (0 for its natural
 // size at 96 dpi), shrunk to fit the width there is (see availW) and most of
-// the page height.
-func (w *writer) picture(path string, widthPt float64, alt string) string {
+// the page height, with the figure's border (see doc.WordBorder).
+func (w *writer) picture(path string, widthPt float64, alt, border string) string {
 	maxW, maxH := float64(w.availW())/20, w.textHeightPt()*0.85
 	p := w.native(path)
 	if p != nil {
@@ -96,7 +98,28 @@ func (w *writer) picture(path string, widthPt float64, alt string) string {
 	if heightPt > maxH {
 		widthPt, heightPt = widthPt*maxH/heightPt, maxH
 	}
-	return w.drawingRun(p, widthPt, heightPt, alt, runProps{})
+	return w.drawingRun(p, widthPt, heightPt, alt, runProps{}, border)
+}
+
+// The picture's outline in Word, as peanut.typ's _bordered draws it.
+const (
+	frameLine = `<a:ln w="9525"><a:solidFill><a:srgbClr val="969696"/></a:solidFill></a:ln>`
+	frameRect = `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>`
+)
+
+// spPr is the shape properties after a picture's size: its geometry,
+// outline and shadow for the border (see doc.WordBorder).
+func spPr(border string) string {
+	switch doc.WordBorder(border) {
+	case "line":
+		return frameRect + frameLine
+	case "rounded":
+		return `<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 4000"/></a:avLst></a:prstGeom>` + frameLine
+	case "shadow":
+		return frameRect + `<a:effectLst><a:outerShdw blurRad="63500" dist="31750" dir="3600000" algn="tl" rotWithShape="0">` +
+			`<a:srgbClr val="000000"><a:alpha val="35000"/></a:srgbClr></a:outerShdw></a:effectLst>`
+	}
+	return frameRect
 }
 
 // inlineImage is an image in a line of text, about as tall as the text.
@@ -122,7 +145,7 @@ func (w *writer) inlineImage(path string, rp runProps) string {
 			}
 		}
 	}
-	return w.drawingRun(p, h*float64(p.px)/float64(p.py), h, filepath.Base(path), rp)
+	return w.drawingRun(p, h*float64(p.px)/float64(p.py), h, filepath.Base(path), rp, "")
 }
 
 func (w *writer) imagePlaceholder(path string, rp runProps) string {
@@ -131,7 +154,7 @@ func (w *writer) imagePlaceholder(path string, rp runProps) string {
 }
 
 // drawingRun is a run holding an inline picture.
-func (w *writer) drawingRun(p *pic, widthPt, heightPt float64, alt string, rp runProps) string {
+func (w *writer) drawingRun(p *pic, widthPt, heightPt float64, alt string, rp runProps, border string) string {
 	if p.name == "" {
 		w.media = append(w.media, p)
 		p.name = fmt.Sprintf("image%d.%s", len(w.media), p.format)
@@ -148,9 +171,9 @@ func (w *writer) drawingRun(p *pic, widthPt, heightPt float64, alt string, rp ru
 		`<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>`+
 		`<pic:nvPicPr><pic:cNvPr id="%[4]d" name="%[6]s"/><pic:cNvPicPr/></pic:nvPicPr>`+
 		`<pic:blipFill><a:blip r:embed="%[7]s"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`+
-		`<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%[2]d" cy="%[3]d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>`+
+		`<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%[2]d" cy="%[3]d"/></a:xfrm>%[8]s</pic:spPr>`+
 		`</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`,
-		w.rPr(rp), cx, cy, id, esc(alt), esc(p.name), rid)
+		w.rPr(rp), cx, cy, id, esc(alt), esc(p.name), rid, spPr(border))
 }
 
 // svgSize reads an SVG file's natural size in points from its root

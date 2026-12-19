@@ -312,7 +312,7 @@ func (w *writer) figure(b *doc.Block) {
 		if b.Width > 0 {
 			want = b.Width / 100 * float64(w.availW()) / 20
 		}
-		runs = w.picture(b.Src, want, doc.PlainText(b.Caption))
+		runs = w.picture(b.Src, want, doc.PlainText(b.Caption), b.Border)
 	}
 	ppr := place
 	if captioned {
@@ -378,7 +378,7 @@ func (w *writer) pictureGrid(b *doc.Block) {
 					if alt == "" {
 						alt = doc.PlainText(b.Caption)
 					}
-					runs = w.picture(pic.Src, picW, alt)
+					runs = w.picture(pic.Src, picW, alt, b.Border)
 				}
 			}
 			w.para("Figure", `<w:keepNext/><w:jc w:val="center"/>`, runs)

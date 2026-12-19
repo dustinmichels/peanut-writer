@@ -196,8 +196,8 @@ func (u *updates) offer(rel *updater.Release, current string) {
 func (u *updates) ask(d *application.MessageDialog, title, msg string, buttons ...string) string {
 	clicked := make(chan string, 1)
 	d.SetTitle(title).SetMessage(msg)
-	if u.docs.window != nil {
-		d.AttachToWindow(u.docs.window)
+	if w := u.docs.current(); w != nil {
+		d.AttachToWindow(w.window)
 	}
 	// Added left to right, so the default ends up rightmost.
 	for i := len(buttons) - 1; i >= 0; i-- {

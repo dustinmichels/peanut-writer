@@ -40,14 +40,16 @@ $$
 \begin{aligned} a &= b \\ c &= d \end{aligned}
 $$
 
-![Caption *here*](images/p.svg){#fig:a width=30% align=right}
+![Caption *here*](images/p.svg){#fig:a width=30% align=right border=shadow}
+
+![Framed](images/p.svg){border=rounded}
 
 ![Missing](images/gone.png)
 
 ![Left](images/p.svg)
 ![Right](images/p.svg)
 ![](images/gone.png)
-Figure: A grid of *three* {#fig:grid columns=2 width=70% align=left}
+Figure: A grid of *three* {#fig:grid columns=2 width=70% align=left border=matted}
 
 | A | B |
 |:--|--:|
@@ -72,7 +74,7 @@ Table: Numbers {#tbl:b}
 
 [^n]: The *note*, with a figure.
 
-    ![In a note](images/p.svg){#fig:noted}
+    ![In a note](images/p.svg){#fig:noted border=line}
 
 [^h]: A heading's note.
 [^e]:

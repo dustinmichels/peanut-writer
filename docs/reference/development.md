@@ -103,12 +103,14 @@ previews:clear` empties it to force a redraw (after installing a font a template
 
 ## Layout
 
-- `main.go`: the window and the menu bar (menu commands reach the editor as `menu` events).
+- `main.go`: the app and the menu bar (menu commands reach the focused window's editor as `menu` events).
 - `bibliography.go`: the document's `Name.bib` path, carried along on Save As and read for rendering.
 - `internal/citations`: the citation manager's own Wails service, beside `DocService`.
 - `internal/refs`: references as the citation manager edits them: field mapping, keys, BibTeX/RIS import, DOI/ISBN
   lookup.
-- `service.go`: `DocService`, bound to the editor: open, save, backups, render, export, pictures, templates.
+- `service.go`: `DocService`, bound to the editor: windows, open, save, backups, render, export, pictures, templates.
+  Each window has its own session (open document, preview pages); a bound method takes a `context.Context` first to
+  find the calling window's.
 - `internal/doc`: Markdown → document model (figures, captions, numbering, references).
 - `internal/render`: the model → Typst → SVG pages and PDF. Finds `typst` beside the executable, on `PATH`, or where
   Homebrew and mise install it. Preview pages come with their blocks' positions (for scroll sync) taken out of the SVG,

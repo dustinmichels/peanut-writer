@@ -190,6 +190,20 @@
   object-fit: contain;
   border-radius: 6px;
 }
+/* Figure borders (border=…), in the editor and the figure dialog, as
+   peanut.typ's _bordered draws them. */
+.pw-border-line img,
+.pw-border-rounded img {
+  border: 1px solid #969696;
+  border-radius: 0;
+}
+.pw-border-rounded img {
+  border-radius: 6px;
+}
+.pw-border-shadow img {
+  border-radius: 0;
+  box-shadow: 2px 3px 8px rgba(0, 0, 0, 0.3);
+}
 .pw-figure-tools {
   position: absolute;
   top: 6px;

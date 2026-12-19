@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -24,11 +25,11 @@ func bibPath(p, dir string) string {
 	return strings.TrimSuffix(p, filepath.Ext(p)) + ".bib"
 }
 
-// bibFile is the open document's BibLaTeX file.
-func (s *DocService) bibFile() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return bibPath(s.path, s.dir)
+// bibFile is the BibLaTeX file of the document open in the window of ctx (a
+// bound call's).
+func (s *DocService) bibFile(ctx context.Context) string {
+	dir, p := s.open(s.doc(ctx))
+	return bibPath(p, dir)
 }
 
 // parseDoc reads content, the document at cur (whose pictures are in dir),

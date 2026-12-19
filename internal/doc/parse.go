@@ -616,7 +616,8 @@ func (p *parser) grid(n ast.Node) (Block, bool) {
 	return b, true
 }
 
-// figureLayout reads a figure's width and position from its attributes.
+// figureLayout reads a figure's width, position and border from its
+// attributes.
 func figureLayout(b *Block, kv map[string]string) {
 	if w, ok := kv["width"]; ok {
 		b.Width = parseWidth(w)
@@ -624,6 +625,22 @@ func figureLayout(b *Block, kv map[string]string) {
 	if a := strings.ToLower(kv["align"]); a == "left" || a == "right" {
 		b.Position = a
 	}
+	if br := strings.ToLower(strings.TrimSpace(kv["border"])); br != "none" {
+		b.Border = br
+	}
+}
+
+// Borders are the figure borders every template has; a template can add
+// more. Word and the web page draw one they don't know as "line".
+var Borders = []string{"line", "rounded", "shadow"}
+
+// WordBorder is border as Word and the web page draw it: one of Borders, or
+// "" for none.
+func WordBorder(border string) string {
+	if border == "" || slices.Contains(Borders, border) {
+		return border
+	}
+	return "line"
 }
 
 // parseAttrs reads `#id key=value key="quoted value" .class`.

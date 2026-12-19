@@ -294,6 +294,9 @@ func (w *writer) figure(b *doc.Block) {
 	if b.Position == "left" || b.Position == "right" {
 		class += " " + b.Position
 	}
+	if br := doc.WordBorder(b.Border); br != "" {
+		class += " border-" + br
+	}
 	w.printf("<figure class=\"%s\"%s>\n", class, w.idAttr(b.Label))
 	width := ""
 	if b.Width > 0 {
@@ -971,6 +974,9 @@ func (w *writer) css() string {
 	p("figure.left { text-align: left; }")
 	p("figure.right { text-align: right; }")
 	p("figure img { max-width: 100%%; height: auto; }")
+	p("figure.border-line img, figure.border-rounded img { border: 1px solid #969696; }")
+	p("figure.border-rounded img { border-radius: 6px; }")
+	p("figure.border-shadow img { box-shadow: 2px 3px 8px rgba(0,0,0,0.3); }")
 	p("figcaption { font-size: %spt; color: #%s; font-style: %s; margin-top: 0.5em; }", num(captionSize), colorOr(st.CaptionColor, text), italic)
 	p("figure.table figcaption { margin: 0 0 0.5em; }")
 	p(".grid { display: grid; gap: 0.5em; align-items: center; margin: 0 auto; }")

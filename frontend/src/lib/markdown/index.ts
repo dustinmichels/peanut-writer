@@ -17,10 +17,12 @@ export {
 } from "./footnotes";
 export { type Meta, readFrontMatter, writeFrontMatter } from "./frontMatter";
 export {
+  borderClass,
   captionMarkdown,
   type DisplayEquation,
   equationMarkdown,
   type FigureSpec,
+  figureBorders,
   figureCaret,
   figureMarkdown,
   figureSpec,
