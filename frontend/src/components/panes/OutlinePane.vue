@@ -4,6 +4,7 @@ import { Focus, PanelLeftClose } from "lucide-vue-next";
 import {
   outlineDepth,
   outlineLevels,
+  sectionOf,
   setOutlineDepth,
   toggleFocusSection,
   toggleOutline,
@@ -105,6 +106,17 @@ function key(e: KeyboardEvent) {
   if (l && !e.ctrlKey && !e.altKey && !e.shiftKey) {
     e.preventDefault();
     return outlineDepth(l);
+  }
+  // ⇧⌘] and ⇧⌘[ step to the next or previous top-level section (e.code: Shift makes e.key a brace).
+  const step = { BracketRight: 1, BracketLeft: -1 }[e.code];
+  if (step && e.metaKey && e.shiftKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    const tops = state.outline.filter((h) => h.level === top.value);
+    const at = sectionOf(current.value ?? 0) ?? 0;
+    const to =
+      step > 0 ? tops.find((h) => h.line > (current.value ?? 0)) : tops.findLast((h) => h.line < at);
+    if (to) show(to.line);
+    return;
   }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   // The header's and focus toggle's buttons keep Enter.
@@ -217,7 +229,8 @@ function key(e: KeyboardEvent) {
     </ul>
     <p v-else class="empty">Headings show up here. Start a line with <code>#</code> to add one.</p>
     <footer class="keys" aria-hidden="true">
-      <kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>⌘←</kbd> <kbd>⌘→</kbd> levels · <kbd>⏎</kbd> edit
+      <kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>⇧⌘[</kbd> <kbd>⇧⌘]</kbd> section · <kbd>⌘←</kbd>
+      <kbd>⌘→</kbd> levels · <kbd>⏎</kbd> edit
     </footer>
   </nav>
 </template>

@@ -53,4 +53,5 @@
 | ⌥⌘[ / ⌥⌘]    | Outline: show fewer / more heading levels                                          |
 
 Click a heading in the outline, or press ⌥⌘O (or **Esc** in the editor), to give the outline focus: then **j** and **k** move to the next and
-previous heading, **←** and **→** show fewer or more heading levels, and **Return** goes back to the editor.
+previous heading, **⇧⌘]** and **⇧⌘[** move to the next and previous top-level section, **←** and **→** show fewer or more heading
+levels, and **Return** goes back to the editor.

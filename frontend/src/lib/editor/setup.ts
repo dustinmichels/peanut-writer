@@ -5,7 +5,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import { markdown, markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
-import { EditorState, type Extension } from "@codemirror/state";
+import { EditorSelection, EditorState, type Extension } from "@codemirror/state";
 import {
   drawSelection,
   dropCursor,
@@ -92,6 +92,27 @@ function deleteBlockAt(view: EditorView, handlers: Handlers) {
   return false;
 }
 
+// A pixel of jitter can cross a wrap or, while scrolling, many paragraphs.
+const clickOrDrag = EditorView.mouseSelectionStyle.of((view, down) => {
+  if (down.button || down.detail !== 1) return null;
+  if (down.shiftKey || down.metaKey || down.ctrlKey || down.altKey) return null;
+
+  const start = view.posAndSideAtCoords(down, false);
+  let dragging = false;
+  return {
+    update(u) {
+      if (u.docChanged) start.pos = u.changes.mapPos(start.pos);
+    },
+    get(e) {
+      if (!dragging && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 4)
+        return EditorSelection.create([EditorSelection.cursor(start.pos, start.assoc)]);
+      dragging = true;
+      const head = view.posAndSideAtCoords(e, false);
+      return EditorSelection.create([EditorSelection.range(start.pos, head.pos, head.assoc)]);
+    },
+  };
+});
+
 export function createEditor(
   parent: HTMLElement,
   doc: string,
@@ -161,6 +182,7 @@ export function createEditor(
     frontMatterEnd,
     history(),
     drawSelection(),
+    clickOrDrag,
     dropCursor(),
     highlightActiveLine(),
     highlightSelectionMatches(),

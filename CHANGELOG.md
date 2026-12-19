@@ -2,6 +2,8 @@
 
 ## 2026-12-19
 
+- **Editor clicks** place the caret without selecting text when the pointer shifts slightly across a line break or
+  the document scrolls under it.
 - **Several documents at once**: File → New Window (⇧⌘N) opens another window, and a document double-clicked in
   Finder opens in a window of its own. ⌘W closes a window; quitting asks about each window's unsaved changes.
 - **Figure borders**: the figure dialog's **Border** puts a line, rounded frame or drop shadow around each picture
@@ -16,6 +18,8 @@
 - **Columns in any template**: Template Studio's Page section offers one, two or three columns for every template,
   including illustrated ones that don't lay out columns themselves. The columns start below the title block.
 - **Templates search** looks through every tag, not just the one picked.
+- **Step through sections**: with the outline focused, ⇧⌘] and ⇧⌘[ move to the next and previous top-level section
+  (switching the focused section when Focus on Section is on).
 
 ## 2026-12-18
 
