@@ -35,7 +35,8 @@ braces gives it a reference name, a size and a position:
 - `width` is a percentage of the text width.
 - `align` is `left` or `right`; leave it out to center the figure.
 - `wrap=true` (with `align`) sets the paragraphs after the figure beside it, running on below it. A figure without a
-  `width` takes at most half the text width.
+  `width` takes at most half the text width. In the preview and PDF, a figure with little text after it can move
+  up alongside the end of the preceding paragraph. If the text column would be too narrow, the figure stands alone.
 - `border` frames the picture: `line`, `rounded` or `shadow`, or one the template adds (Classic has `matted`). In a
   grid, each picture gets it. Word and web pages draw a template's own border as `line`.
 

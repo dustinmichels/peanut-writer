@@ -184,7 +184,7 @@ const chart = computed(() => {
       </div>
     </div>
 
-    <div class="bar">
+    <div class="stats-controls">
       <div class="tabs" role="tablist">
         <button
           v-for="[id, label] in tabs"
@@ -391,7 +391,7 @@ const chart = computed(() => {
   font-weight: 600;
   box-shadow: 0 1px 3px rgba(80, 40, 10, 0.15);
 }
-.bar {
+.stats-controls {
   display: flex;
   align-items: center;
   justify-content: space-between;

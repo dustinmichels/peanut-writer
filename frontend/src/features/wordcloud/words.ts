@@ -1,7 +1,7 @@
 // Which words and phrases a word cloud shows: how often each word that isn't
 // a stop word occurs in Markdown, with two-word phrases that recur.
 
-import { directiveLines, readFrontMatter } from "@/lib/markdown";
+import { directiveLines, statsBody } from "@/lib/markdown";
 import { stopWords } from "./stopWords";
 
 export interface WordFrequency {
@@ -13,15 +13,14 @@ export interface WordFrequency {
 // links' targets, citations, footnote marks, labels and HTML; line breaks
 // and punctuation stay, as where phrases end.
 function prose(markdown: string): string {
-  return markdown
-    .slice(readFrontMatter(markdown).to)
+  return statsBody(markdown)
     .replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?^ {0,3}\1/gm, "\n")
     .replace(directiveLines, "\n")
     .replace(/\$\$[\s\S]*?\$\$|\$[^$\n]+\$/g, "\n")
     .replace(/`[^`\n]*`/g, " ")
     .replace(/!\[[^\]]*\]\([^)]*\)(\{[^}]*\})?/g, "\n")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\[[^\]]*@[^\]]*\]|\[\^[^\]\s]+\]|\{[#.][^}]*\}|<[^>]+>/g, " ")
+    .replace(/\[[^\]]*@[^\]]*\]|\{[#.][^}]*\}|<[^>]+>/g, " ")
     .replace(/\b(?:https?:\/\/|www\.)\S+|@[\p{L}\p{N}_:.-]+/giu, " ")
     .replace(/’/g, "'");
 }

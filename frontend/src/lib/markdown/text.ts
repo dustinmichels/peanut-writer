@@ -1,8 +1,10 @@
 // Words and excerpts: counting words, and text as it reads, for lists and
 // the sentence around a mention.
 
+import { type Block, footnoteLabel, paragraphs, readBlocks } from "./blocks";
 import { blockStart } from "./footnotes";
 import { readFrontMatter } from "./frontMatter";
+import { figureOf } from "./items";
 
 // Word's count: each Chinese or Japanese character is a word, and a
 // hyphenated word (`self-driving`) is one.
@@ -13,9 +15,36 @@ const cjk = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}ー]/gu;
 export const directiveLines =
   /^[ \t]*(?:\\pagebreak|\\newpage|\[TOC\](?:\{[^}\n]*\})?|\[[Rr]eferences\])[ \t]*$/gm;
 
+const noteMark = new RegExp(String.raw`(?<!\\)\[\^${footnoteLabel}\]`, "g");
+
+// Use block boundaries so a detached "Figure:" paragraph stays in the prose
+// and indented continuations disappear with their footnote.
+export function statsBody(text: string): string {
+  let from = readFrontMatter(text).to;
+  if (!text.includes("![", from) && !text.includes("[^", from)) return text.slice(from);
+
+  let body = "";
+  function visit(blocks: Block[]) {
+    for (const b of paragraphs(blocks)) {
+      if (b.type === "quote" || b.type === "item") visit(b.children);
+      else {
+        const skip =
+          b.type === "note"
+            ? b.note
+            : b.type === "paragraph" && b.lines[0].text.startsWith("![") && figureOf(b);
+        if (!skip) continue;
+        body += text.slice(from, skip.from) + "\n";
+        from = skip.to;
+      }
+    }
+  }
+  visit(readBlocks(text, from).children);
+  return (body + text.slice(from)).replace(noteMark, " ");
+}
+
 // quotes false leaves out block quotes' words (their `>` lines).
 export function wordCount(text: string, quotes = true): number {
-  let body = text.slice(readFrontMatter(text).to).replace(/```[\s\S]*?```/g, " ");
+  let body = statsBody(text).replace(/```[\s\S]*?```/g, " ");
   if (!quotes) body = body.replace(/^ {0,3}>.*$/gm, " ");
   body = body
     .replace(directiveLines, " ")

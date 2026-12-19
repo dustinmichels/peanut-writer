@@ -7,11 +7,12 @@
 - **Figure borders**: the figure dialog's **Border** puts a line, rounded frame or drop shadow around each picture
   (`border=shadow`), in the PDF, Word file and web page. Templates can add their own (Classic has **Matted**).
 - **Text wrapping around figures**: **Wrap text around it** in the figure dialog (`wrap=true`, for a left or right
-  figure) flows the paragraphs after it beside it, then on below, in the PDF, Word file and web page.
+  figure) flows text beside it in PDF, Word and web pages. The preview and PDF can move a figure up into the
+  preceding paragraph to fill empty space and keep short paragraph endings beside the picture.
 - **Straight quotes in the Markdown**: the system's smart quotes no longer turn typed `"` and `'` into curly ones in
   the editor; the PDF, Word file and web page still curl them.
-- **Word counts**: Word Stats can leave out block quotes (and callouts), and clicking a heading in the outline shows
-  its section's words in the status bar ("240 of 3,400 words in section").
+- **Word counts**: Counts and the word cloud exclude figure captions and footnotes. Word Stats can also leave out
+  block quotes and callouts. Click an outline heading to see its section's word count in the status bar.
 - **Columns in any template**: Template Studio's Page section offers one, two or three columns for every template,
   including illustrated ones that don't lay out columns themselves. The columns start below the title block.
 - **Templates search** looks through every tag, not just the one picked.

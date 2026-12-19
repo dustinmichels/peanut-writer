@@ -9,9 +9,32 @@ import {
   readFrontMatter,
   scan,
   scanFootnotes,
+  sectionWords,
   sentenceAround,
+  wordCount,
   writeFrontMatter,
 } from ".";
+
+test("counts detached prose but not attached captions or multiline footnotes", () => {
+  const md = `# Orchard
+Apple[^source] trees.
+
+![A single tree](tree.png) {width=50%}
+
+![](a.png) ![](b.png)
+Figure: Two trees
+in spring {#fig:trees}
+
+Figure: ordinary prose.
+
+[^source]: A book.
+
+    Another paragraph.
+
+More apples.`;
+  expect(wordCount(md)).toBe(8);
+  expect(sectionWords(md).map((s) => s.words)).toEqual([8]);
+});
 
 // scan must number figures, tables and equations as internal/doc does: each
 // sample's .want is what doc.Parse numbers (internal/doc/numbering_test.go).

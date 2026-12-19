@@ -169,6 +169,40 @@ func TestEveryTemplateRendersEverything(t *testing.T) {
 	}
 }
 
+func TestWrapBorrowsOnlyWhenNeeded(t *testing.T) {
+	ty, err := Find()
+	if err != nil {
+		t.Skip(err)
+	}
+	dir := t.TempDir()
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="140"><circle cx="80" cy="70" r="68" fill="teal"/></svg>`
+	if err := os.WriteFile(filepath.Join(dir, "p.svg"), []byte(svg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const prose = "At low tide, the path across the bay appears again. By noon the waves will cover every trace of our footprints."
+	const figure = "\n\n![The bay](p.svg){width=40% align=left wrap=true}\n\n"
+	for _, tc := range []struct {
+		before, after string
+		borrow        bool
+	}{
+		{prose, "We set off.", true},
+		{prose, strings.Repeat(prose+" ", 8), false},
+		{strings.Repeat(prose+" ", 9), "We set off.", false}, // Only the end moves beside the figure.
+	} {
+		pages, _, err := ty.Preview(context.Background(), doc.Parse(tc.before+figure+tc.after, dir), templates.List()[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		marks := map[int]Mark{}
+		for _, m := range pages[0].Marks {
+			marks[m.Line] = m
+		}
+		if len(marks) != 3 || (marks[1].X > marks[3].X) != tc.borrow || marks[5].X <= marks[3].X {
+			t.Errorf("unexpected paragraph positions: %v (borrow start: %v)", marks, tc.borrow)
+		}
+	}
+}
+
 // Front matter can switch every template's paragraphs to the other way
 // (indented or spaced apart), and the switch shows.
 func TestParagraphsSwitch(t *testing.T) {

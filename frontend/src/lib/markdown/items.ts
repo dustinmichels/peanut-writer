@@ -187,7 +187,7 @@ const unescapeAlt = (s: string) => outsideLiteral(s, (p) => p.replace(/\\([\]\\[
 // block, or a grid: two or more images apart only by white space, then a
 // `Figure:` caption (on the last picture's line too, as formatters that
 // join lines leave it).
-function figureOf(p: Paragraph): Omit<Item, "number"> | null {
+export function figureOf(p: Paragraph): Omit<Item, "number"> | null {
   const text = p.lines.map((l) => l.text).join("\n");
   const first = p.lines[0];
   const at = {

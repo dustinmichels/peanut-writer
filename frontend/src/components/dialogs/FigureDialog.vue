@@ -344,7 +344,10 @@ function remove() {
                 type="button"
                 :class="{ on: position === '' }"
                 title="Position: centered"
-                @click="position = ''"
+                @click="
+                  position = '';
+                  wrap = false;
+                "
               >
                 <AlignCenter :size="15" />
               </button>
@@ -358,13 +361,18 @@ function remove() {
               </button>
             </span>
             <label class="check wrap"
-              ><input v-model="wrap" type="checkbox" :disabled="position === ''" /> Wrap text around
+              ><input
+                v-model="wrap"
+                type="checkbox"
+                @change="wrap && !position && (position = 'left')"
+              />
+              Wrap text around
               it</label
             >
             <span class="hint">{{
               position
                 ? "The paragraphs after it flow beside it, then on below."
-                : "Place it left or right to wrap text around it."
+                : "Turning on wrap moves it to the left."
             }}</span>
           </div>
           <label class="field">

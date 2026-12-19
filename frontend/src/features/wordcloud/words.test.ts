@@ -18,12 +18,18 @@ test("counts prose words, not markup, stop words or code", () => {
     "```",
     "",
     "![Gardens](images/g.png){#fig:g}",
+    "",
+    "![](a.png) ![](b.png) Figure: Community gardens",
+    "",
+    "Gardens[^note]",
+    "",
+    "[^note]: Hidden gardens",
   ].join("\n");
   const f = Object.fromEntries(wordFrequencies(md, true).map((w) => [w.text, w.value]));
   expect(f).toEqual({
     "community gardens": 2,
     community: 2,
-    gardens: 2,
+    gardens: 3,
     feed: 1,
     ada: 1,
     street: 1,

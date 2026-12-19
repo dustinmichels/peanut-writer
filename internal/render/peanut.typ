@@ -385,12 +385,19 @@
 // _joined is words ws (from _words) as text again.
 #let _joined(ws) = ws.enumerate().map(((i, w)) => if i == 0 or w.gap == none { w.word } else { w.gap + w.word }).join()
 
-// _wrapped is a figure set beside the text (`wrap=true`, left or right) and
-// the paragraphs after it, paras: they fill the column beside it word by
-// word, down to its foot, then run on below across the width. The last line
-// beside it is justified when the text is. A natural size is at most half
-// the width; a figure leaving too narrow a column is placed above the text.
-#let _wrapped(fig, paras) = layout(size => {
+// Largest prefix satisfying a monotone layout constraint.
+#let _fit(count, fits) = {
+  let (lo, hi) = (0, count + 1)
+  while hi - lo > 1 {
+    let mid = calc.div-euclid(lo + hi, 2)
+    if fits(mid) { lo = mid } else { hi = mid }
+  }
+  lo
+}
+
+// Let a figure rise into the preceding paragraph when the following prose
+// would leave a hole. Never pull text across a non-paragraph block.
+#let _wrapped(fig, paras, prev, before) = layout(size => {
   let whole(p) = { _placed(p); node(p) }
   let w = fig.at("width", default: 0)
   let fw = if w > 0 { w * 1% * size.width }
@@ -398,32 +405,64 @@
     else { size.width / 2 }
   let gap = 1.2em.to-absolute()
   let tw = size.width - fw - gap
-  if paras.len() == 0 or tw < 10em.to-absolute() {
-    return ((node(fig),) + paras.map(whole)).join(parbreak())
-  }
+  let normal() = (before + (whole(fig),) + paras.map(whole)).join(parbreak())
+  if tw < 12em.to-absolute() or (prev == none and paras.len() == 0) { return normal() }
   // Drawn 100% of fw wide: the caption wraps to the picture's width, aligned
   // as the template aligns captions.
   let f = block(width: fw, node(fig + (width: 100, position: "")))
   let fh = measure(f).height
-  let fits(xs) = measure(block(width: tw, xs.join(parbreak()))).height <= fh
+  let height(xs) = measure(block(width: tw, xs.join(parbreak()))).height
+  let two = height(([Ag\ Ag],))
+  let line = two - height(([Ag],))
+  if fh < two - line / 2 or fh > size.height { return normal() }
   let para(p, body) = if _inspect { region("text", body, line: p.at("line", default: 0)) } else { body }
+  let prefix(p, ws, n) = {
+    _placed(p)
+    para(p, _joined(ws.slice(0, n)))
+    if par.justify { linebreak(justify: true) }
+  }
+  let lead = before
   let side = ()
   let rest = ()
-  for p in paras {
-    if rest.len() > 0 { rest.push(whole(p)); continue }
-    if fits(side + (node(p),)) { side.push(whole(p)); continue }
-    // The most words that fit beside it, by bisection.
-    let ws = _words(p.at("inlines", default: ()))
-    let (lo, hi) = (0, ws.len())
-    while hi - lo > 1 {
-      let mid = calc.div-euclid(lo + hi, 2)
-      if fits(side + (_joined(ws.slice(0, mid)),)) { lo = mid } else { hi = mid }
+  if prev != none {
+    let following = ()
+    for p in paras {
+      following.push(node(p))
+      if height(following) >= 0.7 * fh { break }
     }
-    if lo == 0 { rest.push(whole(p)) } else {
-      side.push({ _placed(p); para(p, _joined(ws.slice(0, lo))); if par.justify { linebreak(justify: true) } })
-      rest.push(para(p, _joined(ws.slice(lo))))
+    if height(following) < 0.7 * fh {
+      if height(before + following) <= fh + line {
+        side = before
+        lead = ()
+      } else {
+        // Take a suffix, finishing the last full-width line above the figure.
+        let ws = _words(prev.at("inlines", default: ()))
+        let n = _fit(ws.len(), k => height((_joined(ws.slice(-k)),) + following) <= fh)
+        if n > 0 and n < ws.len() {
+          let full(k) = measure(block(width: size.width, _joined(ws.slice(0, k)))).height
+          let h = full(ws.len() - n)
+          let cut = _fit(ws.len(), k => full(k) <= h)
+          if cut < ws.len() {
+            lead = (prefix(prev, ws, cut),)
+            side.push(para(prev, _joined(ws.slice(cut))))
+          }
+        }
+      }
     }
   }
+  for p in paras {
+    if rest.len() > 0 { rest.push(whole(p)); continue }
+    // One extra line is cheaper than a stranded ending below the picture.
+    if height(side + (node(p),)) <= fh + line { side.push(whole(p)); continue }
+    if fh - height(side) < two - line / 2 { rest.push(whole(p)); continue }
+    let ws = _words(p.at("inlines", default: ()))
+    let n = _fit(ws.len(), k => height(side + (_joined(ws.slice(0, k)),)) <= fh)
+    if n == 0 { rest.push(whole(p)) } else {
+      side.push(prefix(p, ws, n))
+      rest.push(para(p, _joined(ws.slice(n))))
+    }
+  }
+  if height(side) < two { return normal() }
   let beside = side.join(parbreak())
   let left = fig.at("position", default: "") == "left"
   let g = block(breakable: false, grid(
@@ -431,7 +470,7 @@
     column-gutter: gap,
     ..if left { (f, beside) } else { (beside, f) },
   ))
-  ((g,) + rest).join(parbreak())
+  (lead + ({ _placed(fig); g },) + rest).join(parbreak())
 })
 
 // render renders the whole document body. borders are the template's figure
@@ -482,20 +521,23 @@
   }
   // A template can style a block according to its neighbors without losing
   // the normal inline rendering or the source marks used by the preview.
-  // A wrapped figure takes the paragraphs after it (see _wrapped).
+  // Only an independently rendered paragraph can be borrowed by a figure.
+  let prev = none
   let bs = doc.blocks
   let out = ()
   let i = 0
   while i < bs.len() {
     let b = bs.at(i)
     let at = i
-    let c = if b.type == "figure" and b.at("wrap", default: false) {
+    let wrap = b.type == "figure" and b.at("wrap", default: false)
+    let c = if wrap {
       let j = i + 1
       while j < bs.len() and bs.at(j).type == "paragraph" { j += 1 }
       i = j - 1
-      _wrapped(b, bs.slice(at + 1, j))
+      _wrapped(b, bs.slice(at + 1, j), prev, if prev == none { () } else { (out.pop(),) })
     } else { node(b) }
-    out.push({ _placed(b); if format-block == none { c } else { format-block(doc, at, c) } })
+    out.push({ if not wrap { _placed(b) }; if format-block == none { c } else { format-block(doc, at, c) } })
+    prev = if b.type == "paragraph" and format-block == none { b }
     i += 1
   }
   out.join(parbreak())
