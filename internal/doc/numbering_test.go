@@ -34,6 +34,9 @@ func numbered(d *Document) string {
 			if x.Position != "" {
 				f = append(f, "align="+x.Position)
 			}
+			if x.Wrap {
+				f = append(f, "wrap")
+			}
 		}
 		b.WriteString(strings.Join(f, " ") + "\n")
 	}, func(*Inline) {})

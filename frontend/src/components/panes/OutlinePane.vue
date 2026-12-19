@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from "vue";
+import { computed, useTemplateRef, watch } from "vue";
 import { Focus, PanelLeftClose } from "lucide-vue-next";
 import {
   outlineDepth,
@@ -50,15 +50,15 @@ const boxEnds = computed(() => {
   return { first: s[0], last: s[s.length - 1] };
 });
 
-// The heading last picked in the outline while it has focus; the editor may
-// not scroll to it (a short document, the end of one), so it isn't tracked.
-const picked = ref<number | null>(null);
+// state.pickedHeading is the heading last picked in the outline while it has
+// focus (the status bar counts its section); the editor may not scroll to it
+// (a short document, the end of one), so it isn't tracked.
 
 // The highlighted heading is the picked one, else the one the editor is
 // scrolled to; focused on a section, the section's own heading until the
 // editor reaches one inside it.
 const current = computed(() => {
-  if (picked.value !== null) return picked.value;
+  if (state.pickedHeading !== null) return state.pickedHeading;
   const s = section.value;
   if (!s) return state.currentHeading;
   const i = state.outline.findIndex((h) => h.line === state.currentHeading);
@@ -89,7 +89,7 @@ const nav = useTemplateRef("nav");
 function show(line: number) {
   emit("jump", line);
   // After the jump: its focusing the editor clears picked.
-  picked.value = line;
+  state.pickedHeading = line;
   nav.value?.focus({ preventScroll: true });
 }
 // Right-clicking a heading pops out the levels it can take.
@@ -133,7 +133,7 @@ function key(e: KeyboardEvent) {
     aria-label="Outline"
     tabindex="-1"
     @keydown="key"
-    @focusout="(e) => nav?.contains(e.relatedTarget as Node) || (picked = null)"
+    @focusout="(e) => nav?.contains(e.relatedTarget as Node) || (state.pickedHeading = null)"
   >
     <header>
       <span>Outline</span>

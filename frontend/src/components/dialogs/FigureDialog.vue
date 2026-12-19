@@ -53,6 +53,7 @@ const label = ref(props.item.label);
 const autoWidth = ref(!props.item.width);
 const width = ref(props.item.width || 70);
 const position = ref<Position>(props.item.position ?? "");
+const wrap = ref(props.item.wrap ?? false);
 const border = ref(props.item.border ?? "");
 // The built-in borders, then the template's own, then one the figure names
 // that neither has (from another template), kept as it is.
@@ -178,6 +179,7 @@ async function apply(caret?: number): Promise<boolean> {
       label: label.value.trim(),
       width: autoWidth.value ? 0 : width.value,
       position: position.value,
+      wrap: wrap.value,
       columns: columns.value,
       border: border.value,
     },
@@ -355,6 +357,15 @@ function remove() {
                 <AlignRight :size="15" />
               </button>
             </span>
+            <label class="check wrap"
+              ><input v-model="wrap" type="checkbox" :disabled="position === ''" /> Wrap text around
+              it</label
+            >
+            <span class="hint">{{
+              position
+                ? "The paragraphs after it flow beside it, then on below."
+                : "Place it left or right to wrap text around it."
+            }}</span>
           </div>
           <label class="field">
             Border
@@ -601,6 +612,12 @@ function remove() {
   white-space: nowrap;
   font-weight: 400;
   color: var(--ink);
+}
+.check.wrap {
+  margin-top: 6px;
+}
+.check:has(input:disabled) {
+  color: var(--muted);
 }
 .pct {
   width: 36px;

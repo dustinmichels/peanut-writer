@@ -495,10 +495,14 @@ func inputs(d *doc.Document, tpl templates.Template, bad unreadable) (map[string
 	if err != nil {
 		return nil, nil, fmt.Errorf("template %s: %w", tpl.Name, err)
 	}
+	_, reads := tpl.Studio["columns"]
 	style, err := json.Marshal(struct {
 		templates.Style
 		Inspector bool `json:"inspector"`
-	}{tpl.TypstStyle(), tpl.Theme != nil})
+		// A template that draws itself but not columns gets the theme's
+		// columns from custom-look, around the body.
+		Columns bool `json:"columns"`
+	}{tpl.TypstStyle(), tpl.Theme != nil, tpl.Studio != nil && !reads})
 	if err != nil {
 		return nil, nil, err
 	}

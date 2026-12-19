@@ -81,7 +81,7 @@ func main() {
 
 ![A plot of things](dot.png){#fig:plot width=50%}
 
-![A vector drawing](drawing.svg){#fig:vector}
+![A vector drawing](drawing.svg){#fig:vector align=left wrap=true}
 
 ![Not there](nope.png){#fig:gone}
 
@@ -89,7 +89,7 @@ func main() {
 
 ![Dots](dot.png) ![](drawing.svg)
 ![](nope.png)
-Figure: A grid of pictures {#fig:grid columns=2 width=80% align=right}
+Figure: A grid of pictures {#fig:grid columns=2 width=80% align=right wrap=true}
 
 ![](dot.png)
 ![](dot.png)

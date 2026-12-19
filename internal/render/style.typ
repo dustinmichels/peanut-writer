@@ -77,6 +77,14 @@
 // custom template changes them, over the template's own (main.typ applies it
 // after the template).
 #let custom-look(body) = {
+  // Below the template's title block, which draws before the body. Typst
+  // allows no page break in a container, so a break moves to the next column.
+  if style.at("columns", default: false) and theme.columns > 1 {
+    body = columns(theme.columns, gutter: theme.columnGap * 1in, {
+      show pagebreak: colbreak(weak: true)
+      body
+    })
+  }
   set list(marker: [#style.at("bullet", default: "")]) if "bullet" in style
   set heading(numbering: if style.headingNumbers != "none" { style.headingNumbers }) if "headingNumbers" in style
   if "lineSpacing" in style {

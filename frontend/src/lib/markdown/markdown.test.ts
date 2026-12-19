@@ -27,6 +27,7 @@ for (const name of readdirSync(dir).filter((f) => f.endsWith(".md"))) {
         if (pictures.length > 1) f.push(`pictures=${pictures.length} columns=${x.columns}`);
         if (x.width) f.push(`width=${x.width}`);
         if (x.position) f.push(`align=${x.position}`);
+        if (x.wrap) f.push("wrap");
       }
       return f.join(" ") + "\n";
     });

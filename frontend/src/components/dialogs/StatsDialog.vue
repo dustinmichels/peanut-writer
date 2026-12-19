@@ -18,6 +18,8 @@ const tabs = [
   ["cloud", "Word Cloud"],
 ] as const;
 const tab = ref<(typeof tabs)[number][0]>("sections");
+// Whether block quotes' words count, in every count here.
+const quotes = ref(true);
 
 // ⌃Tab / ⌃⇧Tab cycle the tabs; plain Tab stays for moving between controls.
 function switchTab(e: KeyboardEvent) {
@@ -63,7 +65,7 @@ const table = computed(() => {
   // Now first, so rows follow the document as it is.
   for (let col = copies.length - 1; col >= 0; col--) {
     const seen = new Map<string, number>();
-    const secs = sectionWords(copies[col]);
+    const secs = sectionWords(copies[col], quotes.value);
     for (const [i, s] of secs.entries()) {
       let sum = s.words;
       for (let j = i + 1; s.level && j < secs.length && secs[j].level > s.level; j++)
@@ -182,18 +184,24 @@ const chart = computed(() => {
       </div>
     </div>
 
-    <div class="tabs" role="tablist">
-      <button
-        v-for="[id, label] in tabs"
-        :key="id"
-        type="button"
-        role="tab"
-        :aria-selected="tab === id"
-        :class="{ on: tab === id }"
-        @click="tab = id"
-      >
-        {{ label }}
-      </button>
+    <div class="bar">
+      <div class="tabs" role="tablist">
+        <button
+          v-for="[id, label] in tabs"
+          :key="id"
+          type="button"
+          role="tab"
+          :aria-selected="tab === id"
+          :class="{ on: tab === id }"
+          @click="tab = id"
+        >
+          {{ label }}
+        </button>
+      </div>
+      <label v-if="tab !== 'cloud'" class="quotes">
+        <input v-model="quotes" type="checkbox" :true-value="false" :false-value="true" />
+        Exclude block quotes
+      </label>
     </div>
 
     <div class="panel">
@@ -382,6 +390,17 @@ const chart = computed(() => {
   color: var(--roast);
   font-weight: 600;
   box-shadow: 0 1px 3px rgba(80, 40, 10, 0.15);
+}
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.quotes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
 }
 .panel {
   flex: 1;

@@ -348,6 +348,92 @@
   }
 }
 
+// _pieces is inlines xs as words and the spaces between them (each a
+// dictionary, `(gap: space)`), each styled by f as its inline is: a paragraph
+// that can be split between any two words. Code, math, notes, citations and
+// the like are a word each.
+#let _pieces(xs, f) = {
+  let out = ()
+  for x in xs {
+    let t = x.type
+    if t == "text" {
+      for (i, s) in x.at("text", default: "").split(regex("[ \t\n]+")).enumerate() {
+        if i > 0 { out.push((gap: f(" "))) }
+        if s != "" { out.push(f(s)) }
+      }
+    } else if t in ("strong", "emph", "strike", "highlight", "link") {
+      let url = x.at("url", default: "")
+      let g = if t == "strong" { strong } else if t == "emph" { emph } else if t == "strike" { strike } else if t == "highlight" { highlight } else if url == "" { c => c } else { c => link(url, c) }
+      out += _pieces(x.at("children", default: ()), c => f(g(c)))
+    } else { out.push(f(node(x))) }
+  }
+  out
+}
+
+// _words is inlines xs as words, each `(gap: space before, word: content)`.
+#let _words(xs) = {
+  let ws = ()
+  let gap = none
+  for p in _pieces(xs, c => c) {
+    if type(p) == dictionary { gap = p.gap }
+    else if gap != none or ws.len() == 0 { ws.push((gap: gap, word: p)); gap = none }
+    else { ws.at(-1).word = ws.at(-1).word + p }
+  }
+  ws
+}
+
+// _joined is words ws (from _words) as text again.
+#let _joined(ws) = ws.enumerate().map(((i, w)) => if i == 0 or w.gap == none { w.word } else { w.gap + w.word }).join()
+
+// _wrapped is a figure set beside the text (`wrap=true`, left or right) and
+// the paragraphs after it, paras: they fill the column beside it word by
+// word, down to its foot, then run on below across the width. The last line
+// beside it is justified when the text is. A natural size is at most half
+// the width; a figure leaving too narrow a column is placed above the text.
+#let _wrapped(fig, paras) = layout(size => {
+  let whole(p) = { _placed(p); node(p) }
+  let w = fig.at("width", default: 0)
+  let fw = if w > 0 { w * 1% * size.width }
+    else if fig.at("pictures", default: ()).len() == 0 and fig.at("src", default: "") != "" { calc.min(measure(image(fig.src)).width, size.width / 2) }
+    else { size.width / 2 }
+  let gap = 1.2em.to-absolute()
+  let tw = size.width - fw - gap
+  if paras.len() == 0 or tw < 10em.to-absolute() {
+    return ((node(fig),) + paras.map(whole)).join(parbreak())
+  }
+  // Drawn 100% of fw wide: the caption wraps to the picture's width, aligned
+  // as the template aligns captions.
+  let f = block(width: fw, node(fig + (width: 100, position: "")))
+  let fh = measure(f).height
+  let fits(xs) = measure(block(width: tw, xs.join(parbreak()))).height <= fh
+  let para(p, body) = if _inspect { region("text", body, line: p.at("line", default: 0)) } else { body }
+  let side = ()
+  let rest = ()
+  for p in paras {
+    if rest.len() > 0 { rest.push(whole(p)); continue }
+    if fits(side + (node(p),)) { side.push(whole(p)); continue }
+    // The most words that fit beside it, by bisection.
+    let ws = _words(p.at("inlines", default: ()))
+    let (lo, hi) = (0, ws.len())
+    while hi - lo > 1 {
+      let mid = calc.div-euclid(lo + hi, 2)
+      if fits(side + (_joined(ws.slice(0, mid)),)) { lo = mid } else { hi = mid }
+    }
+    if lo == 0 { rest.push(whole(p)) } else {
+      side.push({ _placed(p); para(p, _joined(ws.slice(0, lo))); if par.justify { linebreak(justify: true) } })
+      rest.push(para(p, _joined(ws.slice(lo))))
+    }
+  }
+  let beside = side.join(parbreak())
+  let left = fig.at("position", default: "") == "left"
+  let g = block(breakable: false, grid(
+    columns: if left { (fw, 1fr) } else { (1fr, fw) },
+    column-gutter: gap,
+    ..if left { (f, beside) } else { (beside, f) },
+  ))
+  ((g,) + rest).join(parbreak())
+})
+
 // render renders the whole document body. borders are the template's figure
 // borders (see _bordered).
 #let render(doc, format-block: none, borders: (:)) = {
@@ -396,9 +482,21 @@
   }
   // A template can style a block according to its neighbors without losing
   // the normal inline rendering or the source marks used by the preview.
-  if format-block == none {
-    doc.blocks.map(b => { _placed(b); node(b) }).join(parbreak())
-  } else {
-    doc.blocks.enumerate().map(((i, b)) => { _placed(b); format-block(doc, i, node(b)) }).join(parbreak())
+  // A wrapped figure takes the paragraphs after it (see _wrapped).
+  let bs = doc.blocks
+  let out = ()
+  let i = 0
+  while i < bs.len() {
+    let b = bs.at(i)
+    let at = i
+    let c = if b.type == "figure" and b.at("wrap", default: false) {
+      let j = i + 1
+      while j < bs.len() and bs.at(j).type == "paragraph" { j += 1 }
+      i = j - 1
+      _wrapped(b, bs.slice(at + 1, j))
+    } else { node(b) }
+    out.push({ _placed(b); if format-block == none { c } else { format-block(doc, at, c) } })
+    i += 1
   }
+  out.join(parbreak())
 }

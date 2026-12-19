@@ -42,6 +42,12 @@ $$
 
 ![Caption *here*](images/p.svg){#fig:a width=30% align=right border=shadow}
 
+![Wrapped](images/p.svg){#fig:w width=40% align=left wrap=true}
+
+Beside it: **bold words**, ==highlight==, a [link](https://example.com), $x^2$, a note[^n], @fig:a and ` + "`code`" + `. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
+
+And on below.
+
 ![Framed](images/p.svg){border=rounded}
 
 ![Missing](images/gone.png)
@@ -49,7 +55,7 @@ $$
 ![Left](images/p.svg)
 ![Right](images/p.svg)
 ![](images/gone.png)
-Figure: A grid of *three* {#fig:grid columns=2 width=70% align=left border=matted}
+Figure: A grid of *three* {#fig:grid columns=2 width=70% align=left wrap=true border=matted}
 
 | A | B |
 |:--|--:|
@@ -224,6 +230,35 @@ func TestCustomLook(t *testing.T) {
 			if before[0].SVG == after[0].SVG {
 				t.Errorf("%s %+v: looks the same as the template", tpl.ID, st)
 			}
+		}
+	}
+}
+
+// Template Studio's columns work in every template that draws itself, read
+// by its Typst or laid out around its body.
+func TestStudioColumns(t *testing.T) {
+	ty, err := Find()
+	if err != nil {
+		t.Skip(err)
+	}
+	d := doc.Parse("---\ntitle: Title\n---\n"+strings.Repeat("A paragraph long enough to wrap across a line or two of the page. ", 40), t.TempDir())
+	ctx := context.Background()
+	for _, tpl := range templates.List() {
+		if !tpl.Builtin || tpl.Studio == nil {
+			continue
+		}
+		var svgs []string
+		for _, n := range []int{1, 2} {
+			th := templates.ThemeOf(tpl)
+			th.Columns = n
+			pages, _, err := ty.Preview(ctx, d, templates.Custom{Base: tpl.ID, Theme: &th}.Template())
+			if err != nil {
+				t.Fatalf("%s, %d columns: %v", tpl.ID, n, err)
+			}
+			svgs = append(svgs, pages[0].SVG)
+		}
+		if svgs[0] == svgs[1] {
+			t.Errorf("%s: two columns look the same as one", tpl.ID)
 		}
 	}
 }

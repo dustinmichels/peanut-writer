@@ -284,6 +284,10 @@ func listIndent(level int) int { return 720 * (level + 1) }
 // figure writes the picture (or a grid's pictures), centered unless placed
 // left or right, then its caption, aligned with it.
 func (w *writer) figure(b *doc.Block) {
+	if b.Wrap && b.Position != "" && w.indent == 0 && w.right == 0 {
+		w.wrappedFigure(b)
+		return
+	}
 	captioned := len(b.Caption) > 0 || b.Label != ""
 	place := w.ind("", 0) // indented in a list item or a quote, then aligned
 	if b.Position != "" {
@@ -325,6 +329,34 @@ func (w *writer) figure(b *doc.Block) {
 	if captioned {
 		w.para("Caption", place, w.captionRuns("Figure", b))
 	}
+}
+
+// wrappedFigure writes a figure the text wraps around (as peanut.typ's
+// _wrapped) as a floating one-cell table at the left or right margin, the
+// figure in it as wide as the table. A natural size is at most half the
+// width.
+func (w *writer) wrappedFigure(b *doc.Block) {
+	avail := w.availW()
+	boxW := avail / 2
+	if b.Width > 0 {
+		boxW = int(float64(avail) * b.Width / 100)
+	} else if len(b.Pictures) == 0 && b.Src != "" {
+		if p := w.native(b.Src); p != nil {
+			boxW = min(boxW, int(float64(p.px)*0.75*20))
+		} else if sw, _, ok := svgSize(b.Src); ok {
+			boxW = min(boxW, int(sw*20))
+		}
+	}
+	fmt.Fprintf(w.out, `<w:tbl><w:tblPr><w:tblpPr w:leftFromText="284" w:rightFromText="284" w:bottomFromText="142" w:vertAnchor="text" w:horzAnchor="margin" w:tblpXSpec="%s"/><w:tblOverlap w:val="never"/>`+
+		`<w:tblW w:w="%d" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>`+
+		`<w:tblGrid><w:gridCol w:w="%d"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/></w:tcPr>`, b.Position, boxW, boxW, boxW)
+	inner := *b
+	inner.Wrap, inner.Position, inner.Width = false, "", 100
+	textW := w.textW
+	w.textW = boxW // the figure fills the cell
+	w.figure(&inner)
+	w.textW = textW
+	w.out.WriteString(`</w:tc></w:tr></w:tbl>`)
 }
 
 // gridCellPad is Normal Table's cell margin on each side, in twips.

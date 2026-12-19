@@ -28,7 +28,8 @@ export const straightQuotes = EditorState.transactionFilter.of((tr) => {
   tr.changes.iterChanges((_fromA, _toA, fromB, _toB, inserted) => {
     const text = inserted.toString();
     for (let i = 0; i < text.length; i++)
-      if (curly[text[i]]) changes.push({ from: fromB + i, to: fromB + i + 1, insert: curly[text[i]] });
+      if (curly[text[i]])
+        changes.push({ from: fromB + i, to: fromB + i + 1, insert: curly[text[i]] });
   });
   return changes.length ? [tr, { changes, sequential: true }] : tr;
 });

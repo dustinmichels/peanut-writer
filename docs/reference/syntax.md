@@ -34,6 +34,8 @@ braces gives it a reference name, a size and a position:
 - `#fig:chart` is the name you refer to it by.
 - `width` is a percentage of the text width.
 - `align` is `left` or `right`; leave it out to center the figure.
+- `wrap=true` (with `align`) sets the paragraphs after the figure beside it, running on below it. A figure without a
+  `width` takes at most half the text width.
 - `border` frames the picture: `line`, `rounded` or `shadow`, or one the template adds (Classic has `matted`). In a
   grid, each picture gets it. Word and web pages draw a template's own border as `line`.
 

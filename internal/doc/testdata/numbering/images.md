@@ -36,3 +36,7 @@ Width that isn't a number: ![](a.png)
 Figure: Brackets in the pictures' alt text {#fig:literal-grid}
 
 ![A bracket in a double-backtick span ``a`]b``](a.png){#fig:code2}
+
+![Text wraps around it](a.png){#fig:wrap align=right wrap=true}
+
+![Centered, so nothing wraps](a.png){wrap=true}

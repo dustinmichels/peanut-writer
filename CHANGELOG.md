@@ -6,8 +6,15 @@
   Finder opens in a window of its own. ⌘W closes a window; quitting asks about each window's unsaved changes.
 - **Figure borders**: the figure dialog's **Border** puts a line, rounded frame or drop shadow around each picture
   (`border=shadow`), in the PDF, Word file and web page. Templates can add their own (Classic has **Matted**).
+- **Text wrapping around figures**: **Wrap text around it** in the figure dialog (`wrap=true`, for a left or right
+  figure) flows the paragraphs after it beside it, then on below, in the PDF, Word file and web page.
 - **Straight quotes in the Markdown**: the system's smart quotes no longer turn typed `"` and `'` into curly ones in
   the editor; the PDF, Word file and web page still curl them.
+- **Word counts**: Word Stats can leave out block quotes (and callouts), and clicking a heading in the outline shows
+  its section's words in the status bar ("240 of 3,400 words in section").
+- **Columns in any template**: Template Studio's Page section offers one, two or three columns for every template,
+  including illustrated ones that don't lay out columns themselves. The columns start below the title block.
+- **Templates search** looks through every tag, not just the one picked.
 
 ## 2026-12-18
 
@@ -50,8 +57,8 @@
   shows the theme on lorem ipsum with one of everything.
 - The table of contents' heading can be renamed or removed from its editor bar (`[TOC]{title="Outline"}`,
   `{title=""}` for none).
-- Typing right under a page break or table of contents starts a new paragraph instead of merging into it and undoing
-  the block.
+- Typing or pasting right next to a figure, table, equation, page break or table of contents starts a new paragraph
+  instead of merging into it and undoing the block.
 - **Focus on section** (⇧⌘F, now a pill in the outline) also limits the preview to the section, and fades the outline's
   other headings.
 - Right-clicking a heading in the outline changes its level (Heading 1–4 or Text).

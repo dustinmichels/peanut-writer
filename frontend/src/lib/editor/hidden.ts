@@ -131,7 +131,11 @@ function deadLine(state: EditorState, line: Line): "block" | "fence" | null {
     n = n.parent
   ) {
     if (n.name === "HorizontalRule") return "block";
-    if (n.name === "Blockquote" && state.doc.lineAt(n.from).number === line.number && calloutAt(state, n))
+    if (
+      n.name === "Blockquote" &&
+      state.doc.lineAt(n.from).number === line.number &&
+      calloutAt(state, n)
+    )
       return "fence";
     if (n.name === "Paragraph") {
       const text = state.sliceDoc(n.from, n.to).trim();
@@ -515,15 +519,40 @@ export const typedFence = EditorView.inputHandler.of((view, from, to, text) => {
   return true;
 });
 
-// typedBesideBlock keeps text typed on an empty line right next to a block
-// shown as a widget (a figure, table, equation, page break, table of
-// contents) out of that block's paragraph, which would undo it, by putting a
-// blank line between.
-export const typedBesideBlock = EditorView.inputHandler.of((view, from, to, text) => {
-  const state = view.state;
-  if (state.facet(showMarkdown) || from !== to) return false;
+// typedBesideBlock keeps text typed, pasted or dropped on an empty line right
+// next to a block shown as a widget (a figure, table, equation, page break,
+// table of contents) out of that block's paragraph, which would undo it, by
+// putting a blank line between.
+export const typedBesideBlock = [
+  EditorView.inputHandler.of((view, from, to, text) => {
+    if (from !== to) return false;
+    const spec = besideBlock(view.state, from, text, "input.type");
+    if (spec) view.dispatch(spec);
+    return !!spec;
+  }),
+  EditorState.transactionFilter.of((tr) => {
+    const event = tr.isUserEvent("input.paste")
+      ? "input.paste"
+      : tr.isUserEvent("input.drop")
+        ? "input.drop"
+        : null;
+    if (!event) return tr;
+    let insert: { from: number; text: string } | null = null;
+    let count = 0;
+    tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+      count++;
+      if (fromA === toA) insert = { from: fromA, text: inserted.toString() };
+    });
+    if (count !== 1 || !insert) return tr;
+    const { from, text } = insert;
+    return besideBlock(tr.startState, from, text, event) ?? tr;
+  }),
+];
+
+function besideBlock(state: EditorState, from: number, text: string, userEvent: string) {
+  if (state.facet(showMarkdown)) return null;
   const line = state.doc.lineAt(from);
-  if (line.text.trim() !== "") return false;
+  if (line.text.trim() !== "") return null;
   const covered = coverage(state);
   const isBlock = (n: number) => {
     if (n < 1 || n > state.doc.lines) return false;
@@ -532,15 +561,15 @@ export const typedBesideBlock = EditorView.inputHandler.of((view, from, to, text
   };
   const above = isBlock(line.number - 1);
   const below = isBlock(line.number + 1);
-  if (!above && !below) return false;
+  if (!above && !below) return null;
   const before = above ? "\n" : "";
-  view.dispatch({
+  return {
     changes: { from: line.from, to: line.to, insert: `${before}${text}${below ? "\n" : ""}` },
     selection: { anchor: line.from + before.length + text.length },
-    userEvent: "input.type",
-  });
-  return true;
-});
+    scrollIntoView: true,
+    userEvent,
+  };
+}
 
 // moveChar moves the cursor one character, stepping over hidden marks as if
 // they weren't there. Marks at the end (or start) of a line are a step of

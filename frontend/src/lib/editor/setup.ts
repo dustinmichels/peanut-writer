@@ -81,7 +81,11 @@ function deleteBlockAt(view: EditorView, handlers: Handlers) {
     }
     if (n.name === "Blockquote") {
       const callout = calloutOf(state, n.from)?.block.from === n.from;
-      handlers.deleteBlock({ name: callout ? "this callout" : "this quote", from: n.from, to: n.to });
+      handlers.deleteBlock({
+        name: callout ? "this callout" : "this quote",
+        from: n.from,
+        to: n.to,
+      });
       return true;
     }
   }

@@ -75,6 +75,7 @@ export const state = reactive({
   currentHeading: 0, // source line of the outline heading the editor is scrolled to; 0 for none
   focusSection: localStorage.getItem("focusSection") === "1", // the editor shows one section alone (the outline's toggle)
   focusedHeading: 0, // source line of the heading of the section the editor shows alone; 0 for none
+  pickedHeading: null as number | null, // source line of the heading picked in the outline while it has focus
   scrollLinked: true, // the editor and preview scroll together; only the link button unlinks them
   versionsOpen: localStorage.getItem("versions") === "1", // the named versions beside the editor
   versions: [] as Version[], // the document's named versions, newest first

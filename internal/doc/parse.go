@@ -616,7 +616,7 @@ func (p *parser) grid(n ast.Node) (Block, bool) {
 	return b, true
 }
 
-// figureLayout reads a figure's width, position and border from its
+// figureLayout reads a figure's width, position, wrap and border from its
 // attributes.
 func figureLayout(b *Block, kv map[string]string) {
 	if w, ok := kv["width"]; ok {
@@ -624,6 +624,7 @@ func figureLayout(b *Block, kv map[string]string) {
 	}
 	if a := strings.ToLower(kv["align"]); a == "left" || a == "right" {
 		b.Position = a
+		b.Wrap = strings.ToLower(strings.TrimSpace(kv["wrap"])) == "true"
 	}
 	if br := strings.ToLower(strings.TrimSpace(kv["border"])); br != "none" {
 		b.Border = br

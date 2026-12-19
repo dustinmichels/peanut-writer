@@ -35,7 +35,8 @@ const filters = computed(() => {
 const activeTag = computed(() =>
   filters.value.some(([name]) => name === tag.value) ? tag.value : "",
 );
-// Every word typed must appear in the name, description or tags.
+// Every word typed must appear in the name, description or tags. Typing
+// searches All: a tag picked earlier would hide matches.
 const query = shallowRef("");
 const matches = (t: (typeof docTemplates.value)[number]) => {
   const text = [t.name, t.description, ...(t.tags ?? [])].join(" ").toLowerCase();
@@ -163,6 +164,7 @@ const pages = computed(() =>
           type="search"
           placeholder="Search"
           aria-label="Search templates"
+          @input="tag = ''"
         />
         <h4>Tags</h4>
         <button

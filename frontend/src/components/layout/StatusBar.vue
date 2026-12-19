@@ -10,6 +10,7 @@ import {
   TableOfContents,
 } from "lucide-vue-next";
 import { menu, toggleOutline, togglePreview } from "@/lib/actions";
+import { wordCount } from "@/lib/markdown";
 import { docTemplates, state } from "@/lib/store";
 
 const showWarnings = ref(false);
@@ -19,6 +20,16 @@ const templateName = computed(
 );
 const zoomPct = computed(() => Math.round((state.zoom || state.fitZoom) * 100));
 const pages = computed(() => state.pages.length);
+// Words in the section of the heading picked in the outline, its subsections'
+// included: from its line to the next heading of its level or above.
+const picked = computed(() => {
+  const i = state.outline.findIndex((h) => h.line === state.pickedHeading);
+  if (i < 0) return null;
+  const h = state.outline[i];
+  const end = state.outline.find((o, j) => j > i && o.level <= h.level)?.line;
+  const lines = state.content.split("\n").slice(h.line - 1, end && end - 1);
+  return { title: h.text, words: wordCount(lines.join("\n")) };
+});
 // What auto format does to headings, e.g. "Title Case, ## top level".
 const headings = computed(() =>
   [
@@ -37,6 +48,9 @@ const headings = computed(() =>
     <span>{{ pages }} {{ pages === 1 ? "page" : "pages" }}</span>
     <span v-if="state.selectedWords !== null">
       {{ state.selectedWords.toLocaleString() }} of {{ state.words.toLocaleString() }} words
+    </span>
+    <span v-else-if="picked" :title="`Words in “${picked.title}” and its subsections`">
+      {{ picked.words.toLocaleString() }} of {{ state.words.toLocaleString() }} words in section
     </span>
     <span v-else
       >{{ state.words.toLocaleString() }} {{ state.words === 1 ? "word" : "words" }}</span

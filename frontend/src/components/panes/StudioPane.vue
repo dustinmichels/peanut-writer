@@ -312,7 +312,8 @@ const sections = [
   },
 ] as const;
 type Section = (typeof sections)[number]["id"];
-const shown = computed(() => sections.filter((s) => has(...s.keys)));
+// Page always: columns work in any template (see custom-look).
+const shown = computed(() => sections.filter((s) => s.id === "page" || has(...s.keys)));
 const section = ref<Section>("page");
 // A section the template doesn't read (picked on the page) shows the first.
 watch(
@@ -651,17 +652,12 @@ function addBullet() {
               />
             </template>
           </div>
-          <div v-if="has('columns', 'columnGap')" class="group">
+          <div class="group">
             <h4>Columns</h4>
             <p class="note">Below the title block.</p>
-            <Segmented
-              v-if="has('columns')"
-              v-model="theme.columns"
-              label="Columns"
-              :options="columnCounts"
-            />
+            <Segmented v-model="theme.columns" label="Columns" :options="columnCounts" />
             <Slider
-              v-if="has('columnGap')"
+              v-if="has('columnGap') || !has('columns')"
               v-model="theme.columnGap"
               label="Gap"
               :min="0"

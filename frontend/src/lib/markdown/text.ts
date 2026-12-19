@@ -13,10 +13,11 @@ const cjk = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}ー]/gu;
 export const directiveLines =
   /^[ \t]*(?:\\pagebreak|\\newpage|\[TOC\](?:\{[^}\n]*\})?|\[[Rr]eferences\])[ \t]*$/gm;
 
-export function wordCount(text: string): number {
-  const body = text
-    .slice(readFrontMatter(text).to)
-    .replace(/```[\s\S]*?```/g, " ")
+// quotes false leaves out block quotes' words (their `>` lines).
+export function wordCount(text: string, quotes = true): number {
+  let body = text.slice(readFrontMatter(text).to).replace(/```[\s\S]*?```/g, " ");
+  if (!quotes) body = body.replace(/^ {0,3}>.*$/gm, " ");
+  body = body
     .replace(directiveLines, " ")
     .replace(/!\[[^\]]*\]\([^)]*\)(\{[^}]*\})?/g, " ")
     .replace(/\{#[^}]*\}/g, " ")
@@ -30,10 +31,11 @@ export function wordCount(text: string): number {
 
 // sectionWords splits text at its ATX headings (not those in code fences)
 // and counts each section's words, its heading's included, so they add up
-// to wordCount(text). Words before the first heading are a section titled "".
-// from–to is where the section is in text.
+// to wordCount(text, quotes). Words before the first heading are a section
+// titled "". from–to is where the section is in text.
 export function sectionWords(
   text: string,
+  quotes = true,
 ): { level: number; title: string; words: number; from: number; to: number }[] {
   const start = readFrontMatter(text).to;
   const cuts: { at: number; level: number; title: string }[] = [{ at: start, level: 0, title: "" }];
@@ -57,7 +59,7 @@ export function sectionWords(
       return {
         level: c.level,
         title: c.title,
-        words: wordCount(text.slice(c.at, to)),
+        words: wordCount(text.slice(c.at, to), quotes),
         from: c.at,
         to,
       };

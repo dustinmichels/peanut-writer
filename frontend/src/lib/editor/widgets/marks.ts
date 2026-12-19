@@ -293,7 +293,9 @@ export class CalloutWidget extends WidgetType {
     const select = document.createElement("select");
     select.className = "pw-callout-kind";
     select.title = "Callout kind";
-    for (const k of calloutKinds.includes(this.kind) ? calloutKinds : [...calloutKinds, this.kind]) {
+    for (const k of calloutKinds.includes(this.kind)
+      ? calloutKinds
+      : [...calloutKinds, this.kind]) {
       const o = document.createElement("option");
       o.value = k;
       o.textContent = k[0].toUpperCase() + k.slice(1);

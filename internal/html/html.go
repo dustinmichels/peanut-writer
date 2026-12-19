@@ -297,11 +297,22 @@ func (w *writer) figure(b *doc.Block) {
 	if br := doc.WordBorder(b.Border); br != "" {
 		class += " border-" + br
 	}
-	w.printf("<figure class=\"%s\"%s>\n", class, w.idAttr(b.Label))
 	width := ""
 	if b.Width > 0 {
 		width = "width:" + num(b.Width) + "%"
 	}
+	style := ""
+	if b.Wrap && b.Position != "" {
+		// Floated, the figure takes the width; the pictures fill it.
+		class += " wrap"
+		style = ` style="max-width:50%"`
+		if width != "" {
+			style, width = ` style="`+width+`"`, "width:100%"
+		} else if len(b.Pictures) > 0 {
+			style = ` style="width:50%"`
+		}
+	}
+	w.printf("<figure class=\"%s\"%s%s>\n", class, style, w.idAttr(b.Label))
 	caption := doc.PlainText(b.Caption)
 	if len(b.Pictures) > 0 {
 		style := fmt.Sprintf("grid-template-columns:repeat(%d,1fr)", max(b.Columns, 1))
@@ -983,6 +994,11 @@ func (w *writer) css() string {
 	p(".grid img { width: 100%%; }")
 	p("figure.left .grid { margin-left: 0; }")
 	p("figure.right .grid { margin-right: 0; }")
+	// Only the paragraphs after a wrapped figure go beside it, as in the PDF.
+	p("figure.wrap { margin: 0.3em 0 1em; }")
+	p("figure.wrap.left { float: left; margin-right: 1.5em; }")
+	p("figure.wrap.right { float: right; margin-left: 1.5em; }")
+	p("figure.wrap ~ :not(p) { clear: both; }")
 
 	p("table { border-collapse: collapse; width: 100%%; font-size: 0.95em; text-align: left; }")
 	p("th, td { border-top: 1px solid #%s; border-bottom: 1px solid #%s; padding: 0.35em 0.6em; vertical-align: top; }", accent, accent)

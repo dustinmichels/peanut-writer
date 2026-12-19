@@ -11,3 +11,5 @@ figure 10 fig:math
 figure 11 fig:code
 figure 12 fig:literal-grid pictures=2 columns=2
 figure 13 fig:code2
+figure 14 fig:wrap align=right wrap
+figure 15

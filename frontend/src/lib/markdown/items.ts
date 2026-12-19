@@ -44,6 +44,7 @@ export interface Item {
   columns?: number; // grid: pictures to a row
   width?: number; // percent; 0 = natural (a grid: the full width)
   position?: Position;
+  wrap?: boolean; // the text that follows sits beside it (left or right only)
   border?: string; // "" for none; see figureBorders
   // table
   tableFrom?: number;
@@ -207,6 +208,7 @@ function figureOf(p: Paragraph): Omit<Item, "number"> | null {
       pictures: [{ src: imageSrc(fig, text), alt: "" }],
       width: a.width,
       position: a.position,
+      wrap: a.wrap,
       border: a.border,
     };
   }
@@ -233,6 +235,7 @@ function figureOf(p: Paragraph): Omit<Item, "number"> | null {
     columns: Math.min(a.columns || 3, pictures.length),
     width: a.width,
     position: a.position,
+    wrap: a.wrap,
     border: a.border,
   };
 }
@@ -486,6 +489,7 @@ export interface FigureSpec {
   label: string;
   width: number; // percent; 0 = natural (a grid: the full width)
   position: Position;
+  wrap?: boolean; // only with a position
   columns: number; // grid: pictures to a row
   border: string; // "" for none
 }
@@ -514,6 +518,7 @@ export function figureMarkdown(f: FigureSpec): string {
     grid ? `columns=${Math.min(Math.max(1, Math.round(f.columns)), f.pictures.length)}` : "",
     f.width > 0 ? `width=${Math.round(f.width)}%` : "",
     f.position ? `align=${f.position}` : "",
+    f.position && f.wrap ? "wrap=true" : "",
     /^[\w-]+$/.test(f.border) ? `border=${f.border}` : "",
   ].filter(Boolean);
   const block = attrs.length ? `{${attrs.join(" ")}}` : "";
@@ -535,6 +540,7 @@ export function figureSpec(item: Item): FigureSpec {
     label: item.label,
     width: item.width ?? 0,
     position: item.position ?? "",
+    wrap: item.wrap ?? false,
     columns: item.columns ?? Math.min(pictures.length, 3),
     border: item.border ?? "",
   };
