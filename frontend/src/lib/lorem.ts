@@ -1,5 +1,5 @@
 // Sample content for trying out a template: headings, text, footnotes, math,
-// figures and tables, from the command palette's "Lorem Ipsum".
+// figures, tables, code and callouts, from the command palette's "Lorem Ipsum".
 
 // The sample pictures, drawn without text so they look the same everywhere.
 export const loremPictures: { name: string; svg: string }[] = [
@@ -118,6 +118,16 @@ Donec velit neque, auctor sit amet aliquam vel, with $\\alpha \\in [0, 1]$ and $
 $$
 \\bar{x}_\\alpha = \\frac{1}{n} \\sum_{i=1}^{n} x_i^{\\alpha}, \\qquad \\sigma^2 = \\int_{-\\infty}^{\\infty} (x - \\mu)^2 \\, f(x) \\, dx
 $$ {#${l("eq:lorem-mean")}}
+
+Curabitur aliquet quam id dui posuere blandit, computed as below:
+
+\`\`\`python
+def mean(xs, alpha=1.0):
+    return sum(x ** alpha for x in xs) / len(xs)
+\`\`\`
+
+> [!TIP] Nota bene
+> Praesent sapien massa, convallis a pellentesque nec, egestas non nisi. Vivamus magna justo, lacinia eget consectetur sed.
 
 ## Materials
 

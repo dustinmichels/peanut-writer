@@ -139,7 +139,11 @@ type Block struct {
 	// heading: 1–6. toc: the deepest heading level it lists, 1–6.
 	Level int `json:"level,omitempty"`
 	// toc: its heading, "" for none; nil for the template's ("Contents").
+	// callout quote: its title.
 	Title *string `json:"title,omitempty"`
+	// quote: the callout's kind in lowercase (`> [!NOTE]` is "note"); ""
+	// for a plain quote.
+	Callout string `json:"callout,omitempty"`
 	// The 1-based source line the block starts on (0 when unknown). The
 	// preview marks blocks with it to map pages back to the source.
 	Line int `json:"line,omitempty"`

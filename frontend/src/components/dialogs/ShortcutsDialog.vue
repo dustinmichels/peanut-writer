@@ -25,6 +25,8 @@ const sectionOf: Record<string, string> = {
   outlineFewer: "Outline",
   outlineMore: "Outline",
   goto: "Outline",
+  headingPrevious: "Outline",
+  headingNext: "Outline",
 };
 const rename: Record<string, string> = { Format: "Text" };
 
@@ -40,6 +42,7 @@ sections
     ["⌃⇥  ⌃⇧⇥", "Next / Previous Ribbon Tab"],
     ["Esc", "Close a Dialog"],
   );
+sections.get("Edit")!.push(["⌘⌫", "Delete Code Block, Quote or Callout"]);
 for (const c of commands()) {
   if (!c.shortcut) continue;
   const s = sectionOf[c.id] ?? rename[c.group] ?? c.group;

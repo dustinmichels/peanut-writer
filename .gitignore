@@ -1,5 +1,6 @@
 peanut-writer
 .codegraph/
+.DS_Store
 
 .task
 .wails

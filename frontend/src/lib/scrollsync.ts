@@ -146,15 +146,24 @@ export function syncScroll(
     if (performance.now() < editorUntil) state.currentHeading = currentHeading();
     else follow();
   };
+  // A mouse button held in the editor: moving the editor under it (the
+  // preview's momentum after a flick) would select from the press to
+  // wherever the text under the pointer ends up on release.
+  let pressed = false;
+  const onDown = () => (pressed = true);
+  const onUp = () => (pressed = false);
   // While linked, scrolling the preview brings the editor along.
   const onPreview = () => {
-    if (!state.previewOpen || !state.scrollLinked || performance.now() < previewUntil) return;
+    if (!state.previewOpen || !state.scrollLinked || pressed) return;
+    if (performance.now() < previewUntil) return;
     pin = undefined;
     editorUntil = performance.now() + echoMs;
     ed.scrollTop = along(anchors(), preview.scrollTop, 1);
   };
   ed.addEventListener("scroll", onEditor, { passive: true });
   preview.addEventListener("scroll", onPreview, { passive: true });
+  view.dom.addEventListener("mousedown", onDown);
+  window.addEventListener("mouseup", onUp);
 
   // A new render or zoom moves the blocks in the preview, and focusing on
   // a section (or no longer) changes what the editor shows, maybe without
@@ -170,6 +179,8 @@ export function syncScroll(
       stop();
       ed.removeEventListener("scroll", onEditor);
       preview.removeEventListener("scroll", onPreview);
+      view.dom.removeEventListener("mousedown", onDown);
+      window.removeEventListener("mouseup", onUp);
     },
     link() {
       state.scrollLinked = true;

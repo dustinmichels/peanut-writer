@@ -227,7 +227,11 @@ func (w *writer) block(b *doc.Block) {
 	case doc.BlockList:
 		w.list(b)
 	case doc.BlockQuote:
-		w.out.WriteString("<blockquote>\n")
+		if b.Callout != "" {
+			w.printf("<blockquote class=\"callout callout-%s\">\n<p class=\"callout-title\">%s</p>\n", esc(b.Callout), esc(*b.Title))
+		} else {
+			w.out.WriteString("<blockquote>\n")
+		}
 		w.blocks(b.Children)
 		w.out.WriteString("</blockquote>\n")
 	case doc.BlockCode:
@@ -943,6 +947,10 @@ func (w *writer) css() string {
 	p("pre { font-family: %s; font-size: 0.9em; line-height: 1.4; background: #f5f5f4; padding: 0.8em 1em; border-radius: 4px; overflow-x: auto; margin: 0 0 1em; }", monoFont)
 	p("pre code { font-size: 1em; }")
 	p("blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid #%s; }", accent)
+	p(".callout { --c: #0969da; padding: 0.7em 1em; border-left-color: var(--c); background: color-mix(in srgb, var(--c) 7%%, transparent); border-radius: 0 3px 3px 0; }")
+	p(".callout-tip { --c: #1a7f37; } .callout-important { --c: #8250df; } .callout-warning { --c: #9a6700; } .callout-caution { --c: #cf222e; }")
+	p(".callout-title { font-weight: bold; color: var(--c); margin-top: 0; }")
+	p(".callout > :last-child { margin-bottom: 0; }")
 	p("hr { border: 0; border-top: 1px solid #%s; margin: 1.5em 0; }", accent)
 	p("ul, ol { margin: 0 0 %spt; padding-left: 1.6em; }", num(max(st.SpaceAfter, 6)))
 	p("li > p { margin-bottom: 0.4em; }")

@@ -70,9 +70,13 @@ export function outlineLevels() {
 // outline, like Zed's fold and unfold; never fewer than the top level. Showing
 // every level is stored as 6, so deeper headings added later show too.
 export function outlineDepth(d: 1 | -1) {
+  setOutlineDepth(Math.min(state.outlineDepth, outlineLevels()) + d);
+}
+
+// setOutlineDepth shows the top `depth` levels of headings in the outline.
+export function setOutlineDepth(depth: number) {
   const n = outlineLevels();
-  const depth = Math.max(1, Math.min(state.outlineDepth, n) + d);
-  state.outlineDepth = depth >= n ? 6 : depth;
+  state.outlineDepth = Math.max(1, depth) >= n ? 6 : Math.max(1, depth);
   localStorage.setItem("outlineDepth", String(state.outlineDepth));
 }
 

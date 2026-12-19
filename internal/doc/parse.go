@@ -379,7 +379,12 @@ func (p *parser) blocks(parent ast.Node) []Block {
 			}
 			out = append(out, b)
 		case *ast.Blockquote:
-			out = append(out, Block{Type: BlockQuote, Children: p.blocks(n)})
+			b := Block{Type: BlockQuote}
+			if kind, title, ok := p.callout(n); ok {
+				b.Callout, b.Title = kind, &title
+			}
+			b.Children = p.blocks(n)
+			out = append(out, b)
 		case *ast.FencedCodeBlock:
 			out = append(out, Block{Type: BlockCode, Lang: string(n.Language(p.src)), Text: p.lines(n)})
 		case *ast.CodeBlock:
@@ -457,6 +462,51 @@ var (
 )
 
 func isTableCaption(raw string) bool { return tableCaptionRe.MatchString(raw) }
+
+// calloutRe matches a callout's first line, `[!NOTE]` or `[!tip]- Title`
+// (Obsidian's fold mark is read and ignored).
+var calloutRe = regexp.MustCompile(`^\[!([A-Za-z][\w-]*)\][+-]?(?:[ \t]+(.*))?$`)
+
+// callout reads a quote that opens with a callout line: its kind in
+// lowercase and its title (the kind, capitalized, when none is given). The
+// line is taken out of the quote's first paragraph, which goes when that was
+// all of it.
+func (p *parser) callout(q *ast.Blockquote) (kind, title string, ok bool) {
+	para, isPara := q.FirstChild().(*ast.Paragraph)
+	if !isPara {
+		return "", "", false
+	}
+	first, _, _ := strings.Cut(p.raw(para), "\n")
+	m := calloutRe.FindStringSubmatch(strings.TrimSpace(first))
+	if m == nil {
+		return "", "", false
+	}
+	kind, title = strings.ToLower(m[1]), strings.TrimSpace(m[2])
+	if title == "" {
+		title = strings.ToUpper(kind[:1]) + kind[1:]
+	}
+	// Drop the inlines up to and including the one ending the first line.
+	for c := para.FirstChild(); c != nil; {
+		next := c.NextSibling()
+		ends := false
+		_ = ast.Walk(c, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+			if t, isText := n.(*ast.Text); entering && isText && (t.SoftLineBreak() || t.HardLineBreak()) {
+				ends = true
+				return ast.WalkStop, nil
+			}
+			return ast.WalkContinue, nil
+		})
+		para.RemoveChild(para, c)
+		if ends {
+			break
+		}
+		c = next
+	}
+	if !para.HasChildren() {
+		q.RemoveChild(q, para)
+	}
+	return kind, title, true
+}
 
 func (p *parser) paragraph(n ast.Node) Block {
 	raw := p.raw(n)

@@ -30,6 +30,7 @@ import { commandCompletions, refCompletions } from "./completion";
 import { decorations, lineStyles } from "./decorations";
 import {
   bodyHint,
+  calloutOf,
   equationsField,
   footnotesField,
   frontMatterEnd,
@@ -41,7 +42,15 @@ import {
 } from "./fields";
 import { followFootnotes, followLabels, guardProperties } from "./filters";
 import { focusField, focusGuard, focusKeymap } from "./focus";
-import { hiddenKeymap, hiddenMarks, settleCursor, typedBelowBlock, typedFence } from "./hidden";
+import {
+  cursorBlock,
+  cursorHeading,
+  hiddenKeymap,
+  hiddenMarks,
+  settleCursor,
+  typedBelowBlock,
+  typedFence,
+} from "./hidden";
 import { highlight } from "./highlight";
 import { flashField } from "./reveal";
 import { math } from "./math";
@@ -55,6 +64,28 @@ import { codeHover } from "./widgets/marks";
 export interface EditorAddon {
   completions: CompletionSource[];
   extensions: Extension[];
+}
+
+// deleteBlockAt asks to delete the code block, quote or callout holding the
+// cursor (innermost), as its × does; false when there's none.
+function deleteBlockAt(view: EditorView, handlers: Handlers) {
+  const { state } = view;
+  const sel = state.selection.main;
+  if (!sel.empty) return false;
+  const line = state.doc.lineAt(sel.head);
+  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(line.to, -1); n; n = n.parent) {
+    if (n.name === "FencedCode") {
+      const from = state.doc.lineAt(n.from).from;
+      handlers.deleteBlock({ name: "this code block", from, to: n.to });
+      return true;
+    }
+    if (n.name === "Blockquote") {
+      const callout = calloutOf(state, n.from)?.block.from === n.from;
+      handlers.deleteBlock({ name: callout ? "this callout" : "this quote", from: n.from, to: n.to });
+      return true;
+    }
+  }
+  return false;
 }
 
 export function createEditor(
@@ -83,6 +114,8 @@ export function createEditor(
       run: (v) => (setBlockStyle(v, blockStyleAt(v.state) === "quote" ? "p" : "quote"), true),
     },
     { key: "Mod-\\", run: (v) => (clearFormatting(v), true) },
+    // Over defaultKeymap's delete to line start, only with the cursor in a code block, quote or callout.
+    { mac: "Cmd-Backspace", run: (v) => deleteBlockAt(v, handlers) },
     { key: "Mod-Alt-f", run: () => (handlers.newNote(), true) },
     // Before defaultKeymap's Mod-Enter (insertBlankLine).
     { key: "Mod-Enter", run: (v) => (insertBlock(v, "\\pagebreak"), true) },
@@ -92,6 +125,28 @@ export function createEditor(
     { key: "Mod-]", run: indentListMore },
     { key: "Mod-[", run: indentListLess },
     { key: "Mod-l", run: selectLine },
+    // Over defaultKeymap's line start and end. Mac only: Ctrl-←/→ elsewhere go word by word.
+    {
+      mac: "Cmd-ArrowLeft",
+      run: (v) => cursorBlock(v, false),
+      shift: (v) => cursorBlock(v, false, true),
+    },
+    {
+      mac: "Cmd-ArrowRight",
+      run: (v) => cursorBlock(v, true),
+      shift: (v) => cursorBlock(v, true, true),
+    },
+    // Over defaultKeymap's document start and end.
+    {
+      mac: "Cmd-ArrowUp",
+      run: (v) => cursorHeading(v, false),
+      shift: (v) => cursorHeading(v, false, true),
+    },
+    {
+      mac: "Cmd-ArrowDown",
+      run: (v) => cursorHeading(v, true),
+      shift: (v) => cursorHeading(v, true, true),
+    },
   ]);
 
   const extensions: Extension[] = [

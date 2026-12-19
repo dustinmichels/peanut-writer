@@ -144,6 +144,9 @@ func (w *writer) block(b *doc.Block, afterEntry bool) {
 			w.paraStyle = "FootnoteQuote"
 		}
 		w.indent, w.right = w.indent+quoteIndent, w.right+quoteIndent
+		if b.Callout != "" {
+			w.para(w.paraStyle, w.ind(w.paraStyle, 0), w.run(*b.Title, runProps{b: true}))
+		}
 		w.blocks(b.Children)
 		w.paraStyle, w.indent, w.right = style, left, right
 	case doc.BlockCode:

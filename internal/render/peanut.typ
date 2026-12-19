@@ -90,6 +90,30 @@
 // Whether content is being laid out inside the outline.
 #let _in_outline = state("peanut-in-outline", false)
 
+// A callout (`> [!NOTE] Title`): a tinted panel with a colored rule and
+// title. GitHub's five kinds have their colors; any other kind is a note's.
+#let _callout-colors = (
+  note: rgb("#0969da"),
+  tip: rgb("#1a7f37"),
+  important: rgb("#8250df"),
+  warning: rgb("#9a6700"),
+  caution: rgb("#cf222e"),
+)
+#let _callout(kind, title, body) = {
+  let c = _callout-colors.at(kind, default: _callout-colors.note)
+  block(
+    width: 100%,
+    fill: c.lighten(93%),
+    stroke: (left: 3pt + c),
+    radius: (right: 3pt),
+    inset: (x: 12pt, y: 10pt),
+    {
+      block(above: 0pt, below: 0.7em, text(fill: c, weight: "bold", title))
+      body
+    },
+  )
+}
+
 #let _missing(what) = block(
   width: 60%,
   height: 3cm,
@@ -228,7 +252,9 @@
       list(tight: n.at("tight", default: false), ..items)
     }
   }
-  else if t == "quote" { quote(block: true, blocks(kids)) }
+  else if t == "quote" {
+    if "callout" in n { _callout(n.callout, n.title, blocks(kids)) } else { quote(block: true, blocks(kids)) }
+  }
   else if t == "codeblock" { raw(n.at("text", default: ""), block: true, lang: n.at("lang", default: none)) }
   else if t == "rule" { block(above: 1.2em, below: 1.2em, line(length: 100%, stroke: 0.6pt + luma(160))) }
   else if t == "pagebreak" { pagebreak(weak: true) }

@@ -23,6 +23,7 @@
 | ⌥↑ / ⌥↓      | Move the line up / down                        |
 | ⇧⌥↑ / ⇧⌥↓    | Copy the line up / down                        |
 | ⇧⌘K          | Delete the line                                |
+| ⌘⌫           | In a code block, quote or callout: delete it (asks first) |
 | ⌘/           | Show or hide the Markdown                      |
 | ⌘= / ⌘- / ⌘0 | Zoom in / out / actual size                    |
 | ⌘B           | Bold                                           |
@@ -30,7 +31,7 @@
 | ⇧⌘X          | Strikethrough                                  |
 | ⇧⌘H          | Highlight                                      |
 | ⌘\`          | Code                                           |
-| ⌘\\          | Clear formatting                               |
+| ⌘\\          | Clear formatting; in a quote or callout with nothing to clear, make it normal text |
 | ⌥⌘0          | Normal text                                    |
 | ⌥⌘1 – ⌥⌘4    | Heading 1 – 4                                  |
 | ⇧⌘7          | Numbered list                                  |

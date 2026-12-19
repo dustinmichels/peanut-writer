@@ -52,9 +52,14 @@ function filesDropped(e: { data: { paths: string[]; x?: number; y?: number; targ
 }
 let offDrop: (() => void) | undefined;
 
-// The `/` menu: the palette's Insert commands, and a citation.
+// The `/` menu: the palette's Insert commands, Quote (on or off), the
+// callouts, and a citation.
 const slashItems = (): SlashItem[] => [
-  ...commands().filter((c) => c.group === "Insert" && (c.enabled?.() ?? true)),
+  ...commands().filter(
+    (c) =>
+      (c.group === "Insert" || c.id === "quote" || c.id.startsWith("callout-")) &&
+      (c.enabled?.() ?? true),
+  ),
   { label: "Citation…", run: () => openCitations() },
 ];
 

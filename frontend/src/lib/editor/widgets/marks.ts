@@ -4,11 +4,11 @@
 import { syntaxTree } from "@codemirror/language";
 import { type EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
-import { type BlockStyle, setBlockStyle } from "@/lib/editor/commands";
-import { editorHandlers } from "@/lib/editor/fields";
+import { type BlockStyle, setBlockStyle, unquote } from "@/lib/editor/commands";
+import { calloutAt, calloutOf, editorHandlers } from "@/lib/editor/fields";
 import { startMove } from "@/lib/editor/move";
 import { state } from "@/lib/store/state";
-import { deleteButton, gripIcon } from "./icons";
+import { clearButton, deleteButton, gripIcon } from "./icons";
 
 // One line plus top padding in editor.css.
 const headingHeights = [0, 51.8, 40.3, 37.74];
@@ -110,14 +110,40 @@ export function headingMenu(
 }
 
 // QuoteMarkWidget shows a quote's >, so a quote just begun shows it's one.
+// The one opening a quote (tools) also holds, shown while the quote is
+// hovered, buttons making it plain text and deleting it.
 export class QuoteMarkWidget extends WidgetType {
-  eq() {
-    return true;
+  constructor(readonly tools = false) {
+    super();
   }
-  toDOM() {
+  eq(o: QuoteMarkWidget) {
+    return o.tools === this.tools;
+  }
+  toDOM(view: EditorView) {
     const el = document.createElement("span");
     el.className = "pw-quote-mark";
     el.textContent = "> ";
+    if (!this.tools) return el;
+    const quote = () => {
+      const n = syntaxTree(view.state).resolveInner(view.posAtDOM(el), 1).parent;
+      return n?.name === "Blockquote" ? n : null;
+    };
+    const bar = document.createElement("span");
+    bar.className = "pw-quote-tools";
+    bar.append(
+      clearButton("Clear formatting: make the quote normal text (⌘\\)", () => {
+        const n = quote();
+        if (n) unquote(view, n);
+      }),
+      deleteButton("Delete quote: remove it from the document (⌘⌫)", () => {
+        const n = quote();
+        if (n)
+          view.state
+            .facet(editorHandlers)
+            ?.deleteBlock({ name: "this quote", from: n.from, to: n.to });
+      }),
+    );
+    el.append(bar);
     return el;
   }
 }
@@ -177,7 +203,7 @@ export class FenceWidget extends WidgetType {
         const { line, block } = fenceAt(view, el);
         return block ? { from: line.from, to: block.to } : undefined;
       });
-    const del = deleteButton("Delete code block: remove it from the document", () => {
+    const del = deleteButton("Delete code block: remove it from the document (⌘⌫)", () => {
       const { line, block } = fenceAt(view, el);
       if (block)
         view.state
@@ -231,8 +257,110 @@ export class FenceWidget extends WidgetType {
   }
 }
 
-// codeHover marks the opening fence of the code block under the pointer, to
-// show its delete button.
+const calloutKinds = ["note", "tip", "important", "warning", "caution"];
+
+// CalloutWidget stands in for a callout's `[!KIND] Title`, as FenceWidget
+// does for a fence: a grip, the kind to pick, the title to type and a delete
+// button. The quote's lines are tinted by lineStyles.
+export class CalloutWidget extends WidgetType {
+  constructor(
+    readonly kind: string,
+    readonly title: string,
+  ) {
+    super();
+  }
+  eq(o: CalloutWidget) {
+    return o.kind === this.kind && o.title === this.title;
+  }
+  // Typing in the title changes it: keep the field (and its focus).
+  updateDOM(dom: HTMLElement) {
+    const input = dom.querySelector("input");
+    const select = dom.querySelector("select");
+    if (!input || !select || select.value !== this.kind) return false;
+    if (input.value !== this.title) input.value = this.title;
+    input.placeholder = this.kind[0].toUpperCase() + this.kind.slice(1);
+    return true;
+  }
+  toDOM(view: EditorView) {
+    const el = document.createElement("span");
+    el.className = "pw-fence pw-fence-open pw-callout-bar";
+    const at = () => calloutOf(view.state, view.posAtDOM(el));
+    const grip = document.createElement("span");
+    grip.className = "pw-tablebar-grip";
+    grip.title = "Move: drag to put it elsewhere in the document";
+    grip.append(gripIcon());
+    grip.onpointerdown = (e) => startMove(view, el, grip, e, () => at()?.block);
+    const select = document.createElement("select");
+    select.className = "pw-callout-kind";
+    select.title = "Callout kind";
+    for (const k of calloutKinds.includes(this.kind) ? calloutKinds : [...calloutKinds, this.kind]) {
+      const o = document.createElement("option");
+      o.value = k;
+      o.textContent = k[0].toUpperCase() + k.slice(1);
+      select.append(o);
+    }
+    select.value = this.kind;
+    select.addEventListener("change", () => {
+      const c = at();
+      if (c)
+        view.dispatch({
+          changes: { from: c.kindFrom, to: c.kindTo, insert: select.value.toUpperCase() },
+          userEvent: "input",
+        });
+    });
+    const input = document.createElement("input");
+    input.className = "pw-callout-title";
+    input.placeholder = this.kind[0].toUpperCase() + this.kind.slice(1);
+    input.value = this.title;
+    input.addEventListener("input", () => {
+      const c = at();
+      if (!c) return;
+      // One line: a title can't break the quote.
+      const title = input.value.replace(/[\r\n]/g, " ");
+      view.dispatch({
+        changes: { from: c.titleFrom, to: c.head.to, insert: title ? " " + title : "" },
+        userEvent: "input.type",
+      });
+    });
+    input.addEventListener("keydown", (e) => {
+      const c = at();
+      if (!c || e.metaKey || e.ctrlKey || e.altKey) return;
+      const doc = view.state.doc;
+      const line = doc.lineAt(c.head.from);
+      let anchor: number;
+      if (
+        e.key === "Enter" ||
+        e.key === "Escape" ||
+        e.key === "ArrowDown" ||
+        (e.key === "Tab" && !e.shiftKey)
+      )
+        anchor = Math.min(line.to + 1, doc.length);
+      else if (e.key === "ArrowUp" && line.from > 0) anchor = line.from - 1;
+      else return;
+      e.preventDefault();
+      view.dispatch({ selection: { anchor }, scrollIntoView: true });
+      view.focus();
+    });
+    const clear = clearButton("Clear formatting: make the callout normal text (⌘\\)", () => {
+      const c = at();
+      const n = c && syntaxTree(view.state).resolveInner(c.block.from, 1).parent;
+      if (n?.name === "Blockquote") unquote(view, n);
+    });
+    const del = deleteButton("Delete callout: remove it from the document (⌘⌫)", () => {
+      const c = at();
+      if (c)
+        view.state
+          .facet(editorHandlers)
+          ?.deleteBlock({ name: "this callout", from: c.block.from, to: c.block.to });
+    });
+    el.append(grip, select, input, clear, del);
+    return el;
+  }
+}
+
+// codeHover marks the opening fence of the code block (or the title bar of
+// the callout, or the tools of the quote) under the pointer, to show its
+// buttons.
 export const codeHover = ViewPlugin.fromClass(
   class {
     el: Element | null = null;
@@ -251,13 +379,20 @@ export const codeHover = ViewPlugin.fromClass(
         if (lineEl) {
           const pos = view.posAtDOM(lineEl);
           let n: SyntaxNode | null = syntaxTree(view.state).resolveInner(pos, 1);
-          while (n && n.name !== "FencedCode") n = n.parent;
+          while (n && n.name !== "FencedCode" && n.name !== "Blockquote") n = n.parent;
           if (n) {
             const { node } = view.domAtPos(n.from);
-            open =
-              (node instanceof Element ? node : node.parentElement)
-                ?.closest(".cm-line")
-                ?.querySelector(".pw-fence-open") ?? null;
+            const line = (node instanceof Element ? node : node.parentElement)?.closest(".cm-line");
+            if (n.name !== "Blockquote" || calloutAt(view.state, n))
+              open = line?.querySelector(".pw-fence-open") ?? null;
+            else {
+              // Quotes opening on one line (`> > a`) each have tools there, outermost first.
+              const first = view.state.doc.lineAt(n.from).from;
+              let k = 0;
+              for (let p = n.parent; p; p = p.parent)
+                if (p.name === "Blockquote" && p.from >= first) k++;
+              open = line?.querySelectorAll(".pw-quote-tools")[k] ?? null;
+            }
           }
         }
         this.set(open);

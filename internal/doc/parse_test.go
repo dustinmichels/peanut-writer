@@ -209,6 +209,29 @@ func TestLineBreaks(t *testing.T) {
 	}
 }
 
+// A callout's first line is its kind and title, not text; a quote merely
+// starting with brackets stays a quote.
+func TestCallouts(t *testing.T) {
+	d := Parse("> [!TIP] Key *ideas*\n> First line\n> goes on.\n>\n> - item\n\n> [!warning]\n> Body\n\n> [!NOTE]\n\n> [not] a callout\n", "")
+	if len(d.Blocks) != 4 {
+		t.Fatalf("blocks %+v", d.Blocks)
+	}
+	tip, warn, empty, plain := d.Blocks[0], d.Blocks[1], d.Blocks[2], d.Blocks[3]
+	if tip.Callout != "tip" || *tip.Title != "Key *ideas*" || len(tip.Children) != 2 ||
+		PlainText(tip.Children[0].Inlines) != "First line goes on." {
+		t.Errorf("tip %+v", tip)
+	}
+	if warn.Callout != "warning" || *warn.Title != "Warning" || len(warn.Children) != 1 || PlainText(warn.Children[0].Inlines) != "Body" {
+		t.Errorf("warning %+v", warn)
+	}
+	if empty.Callout != "note" || len(empty.Children) != 0 {
+		t.Errorf("empty %+v", empty)
+	}
+	if plain.Callout != "" || PlainText(plain.Children[0].Inlines) != "[not] a callout" {
+		t.Errorf("plain %+v", plain)
+	}
+}
+
 // Front matter values read and write alike here, in the editor
 // (frontMatter.ts, markdown.test.ts reads the same cases) and in service.go:
 // YAML's double-quoted escapes, a value with a bad one taken as written. A

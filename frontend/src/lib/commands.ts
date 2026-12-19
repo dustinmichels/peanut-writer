@@ -42,7 +42,10 @@ import {
   insertBlock,
   insertDivider,
   selectLine,
+  cursorBlock,
+  cursorHeading,
   setBlockStyle,
+  setCallout,
   toggleCodeBlock,
   toggleList,
   toggleMark,
@@ -173,13 +176,41 @@ const fixed: Command[] = [
     run: inEditor(findPrevious),
   },
 
-  // Bound in the editor: selectLine in setup.ts, the rest by CodeMirror's defaultKeymap.
+  // Bound in the editor: selectLine, cursorBlock and cursorHeading in setup.ts, the rest by CodeMirror's defaultKeymap.
   {
     id: "selectLine",
     group: "Selection",
     label: "Select Line",
     shortcut: "⌘L",
     run: inEditor(selectLine),
+  },
+  {
+    id: "blockStart",
+    group: "Selection",
+    label: "Move to Start of Block",
+    shortcut: "⌘←",
+    run: inEditor((v) => cursorBlock(v, false)),
+  },
+  {
+    id: "blockEnd",
+    group: "Selection",
+    label: "Move to End of Block",
+    shortcut: "⌘→",
+    run: inEditor((v) => cursorBlock(v, true)),
+  },
+  {
+    id: "headingPrevious",
+    group: "Selection",
+    label: "Move to Previous Heading",
+    shortcut: "⌘↑",
+    run: inEditor((v) => cursorHeading(v, false)),
+  },
+  {
+    id: "headingNext",
+    group: "Selection",
+    label: "Move to Next Heading",
+    shortcut: "⌘↓",
+    run: inEditor((v) => cursorHeading(v, true)),
   },
   {
     id: "moveLineUp",
@@ -283,6 +314,12 @@ const fixed: Command[] = [
     shortcut: "⇧⌘9",
     run: () => style(state.block === "quote" ? "p" : "quote")(),
   },
+  ...["Note", "Tip", "Important", "Warning", "Caution"].map((kind) => ({
+    id: `callout-${kind.toLowerCase()}`,
+    group: "Format",
+    label: `${kind} Callout`,
+    run: inEditor((v) => setCallout(v, kind)),
+  })),
   {
     id: "bullets",
     group: "Format",

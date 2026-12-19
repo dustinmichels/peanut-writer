@@ -23,6 +23,7 @@ export {
   selectLine,
   type Mark,
   setBlockStyle,
+  setCallout,
   toggleCodeBlock,
   toggleList,
   toggleMark,
@@ -31,6 +32,7 @@ export {
 export { type SlashItem, slashCompletions } from "./completion";
 export { crossRefs, equationsField, itemsField, textOf } from "./fields";
 export { focusedLines, focusSection } from "./focus";
+export { cursorBlock, cursorHeading } from "./hidden";
 export { goTo, goToFlash, lineScrollTop, revealLine, revealMargin, revealSource } from "./reveal";
 export { createEditor, replaceDoc } from "./setup";
 export { setLineNumbers, setShowMarkdown } from "./theme";

@@ -127,6 +127,7 @@
 }
 /* Smaller, in a line of text. */
 .pw-pagebreak-wrap .pw-delete,
+.pw-quote-tools .pw-delete,
 .pw-fence-open .pw-delete {
   position: static;
   flex: none;
@@ -142,8 +143,24 @@
 .pw-equation:hover .pw-delete,
 .pw-toc:hover .pw-delete,
 .pw-pagebreak-wrap:hover .pw-delete,
-.pw-fence-open.pw-hover .pw-delete {
+.pw-fence-open.pw-hover .pw-delete,
+.pw-quote-tools.pw-hover .pw-delete {
   opacity: 1;
+}
+/* Clear formatting, beside the ×. */
+.pw-delete.pw-clear {
+  background: var(--accent-ink);
+}
+/* A quote's buttons, at the right of its first line. */
+.pw-quote-tools {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  font-style: normal;
+}
+/* Hidden, they'd still take clicks meant for the text under them. */
+.pw-quote-tools:not(.pw-hover) {
+  pointer-events: none;
 }
 .pw-delete:hover {
   filter: brightness(0.9);

@@ -21,14 +21,22 @@ export function useScrollSync(
     { flush: "post" },
   );
 
-  onMounted(() => {
-    // The panes mount first, so both scrollers exist.
+  // start (re)attaches to the panes from scratch: no echo windows, pin or
+  // listeners left over.
+  function start() {
+    sync?.stop();
     sync = syncScroll(editor.value!, preview.value!.scroller!, preview.value!.blocks);
-  });
+  }
+  // The panes mount first, so both scrollers exist.
+  onMounted(start);
   onUnmounted(() => sync?.stop());
 
   return {
-    link: () => sync?.link(),
+    // Linking again is a hard reset, the way out of any broken link.
+    link: () => {
+      start();
+      sync!.link();
+    },
     reveal: (line: number) => sync?.reveal(line),
     unlink: () => sync?.unlink(),
   };

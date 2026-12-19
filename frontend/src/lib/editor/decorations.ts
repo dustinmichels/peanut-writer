@@ -39,6 +39,7 @@ import {
   typedEquation,
   textOf,
   redraw,
+  calloutAt,
 } from "./fields";
 import { coverage } from "./hidden";
 import { blockHeights, wrapping } from "./wrapping";
@@ -388,14 +389,18 @@ export const lineStyles = ViewPlugin.fromClass(
           to,
           enter: (n) => {
             const h = /^ATXHeading(\d)$/.exec(n.name);
-            const cls = blockLineClass[n.name];
+            const callout = n.name === "Blockquote" ? calloutAt(view.state, n.node) : null;
+            const cls = callout
+              ? `pw-callout-line pw-callout-${callout.kind}`
+              : blockLineClass[n.name];
             if (h) {
               if (+h[1] > 3 || n.node.parent?.name !== "Document" || view.state.facet(showMarkdown))
                 add(n.from, `pw-h pw-h${h[1]}`);
             } else if (cls) {
               for (let p = Math.max(n.from, from); p <= Math.min(n.to, to);) {
                 const line = view.state.doc.lineAt(p);
-                if (line.from >= from && line.from <= to) add(line.from, cls);
+                const head = callout && line.from <= n.from ? " pw-callout-head" : "";
+                if (line.from >= from && line.from <= to) add(line.from, cls + head);
                 p = line.to + 1;
               }
               return false;

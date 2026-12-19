@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from "vue";
-import { ChevronsDownUp, ChevronsUpDown, Focus, PanelLeftClose } from "lucide-vue-next";
-import { outlineDepth, outlineLevels, toggleFocusSection, toggleOutline } from "@/lib/actions";
+import { Focus, PanelLeftClose } from "lucide-vue-next";
+import {
+  outlineDepth,
+  outlineLevels,
+  setOutlineDepth,
+  toggleFocusSection,
+  toggleOutline,
+} from "@/lib/actions";
 import { headingMenu } from "@/lib/editor/widgets/marks";
 import { editor, state } from "@/lib/store";
 
@@ -94,6 +100,12 @@ function levelMenu(e: MouseEvent, line: number, level: number) {
   headingMenu(v, e.clientX, e.clientY, level, () => v.state.doc.line(line));
 }
 function key(e: KeyboardEvent) {
+  // ← and → (or ⌘← and ⌘→, as in Zed) show a level fewer or more.
+  const l = { ArrowLeft: -1, ArrowRight: 1 }[e.key] as -1 | 1 | undefined;
+  if (l && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+    e.preventDefault();
+    return outlineDepth(l);
+  }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   // The header's and focus toggle's buttons keep Enter.
   if (e.key === "Enter" && !(e.target as Element).closest("header, .focus")) {
@@ -103,12 +115,6 @@ function key(e: KeyboardEvent) {
     if (v && l && l < v.state.doc.lines)
       v.dispatch({ selection: { anchor: v.state.doc.line(l + 1).from } });
     return v?.focus();
-  }
-  // ← and → show a level fewer or more, like Zed's outline panel.
-  const l = { ArrowLeft: -1, ArrowRight: 1 }[e.key] as -1 | 1 | undefined;
-  if (l) {
-    e.preventDefault();
-    return outlineDepth(l);
   }
   const d = { j: 1, ArrowDown: 1, k: -1, ArrowUp: -1 }[e.key] ?? 0;
   const s = shown.value;
@@ -132,22 +138,24 @@ function key(e: KeyboardEvent) {
     <header>
       <span>Outline</span>
       <div class="tools">
-        <button
+        <div
           v-if="levels > 1"
-          title="Show Fewer Heading Levels (⌥⌘[)"
-          :disabled="depth <= 1"
-          @click="outlineDepth(-1)"
+          class="levels"
+          role="group"
+          aria-label="Heading levels shown"
+          title="Heading levels shown: ⌘← fewer, ⌘→ more (⌥⌘[ / ⌥⌘])"
         >
-          <ChevronsDownUp :size="14" />
-        </button>
-        <button
-          v-if="levels > 1"
-          title="Show More Heading Levels (⌥⌘])"
-          :disabled="depth >= levels"
-          @click="outlineDepth(1)"
-        >
-          <ChevronsUpDown :size="14" />
-        </button>
+          <button
+            v-for="k in levels"
+            :key="k"
+            :class="{ on: k <= depth }"
+            :aria-pressed="k === depth"
+            :title="`Show headings down to H${top + k - 1}`"
+            @click="setOutlineDepth(k)"
+          >
+            H{{ top + k - 1 }}
+          </button>
+        </div>
         <button title="Hide Outline (⇧⌘B)" @click="toggleOutline">
           <PanelLeftClose :size="14" />
         </button>
@@ -209,7 +217,7 @@ function key(e: KeyboardEvent) {
     </ul>
     <p v-else class="empty">Headings show up here. Start a line with <code>#</code> to add one.</p>
     <footer class="keys" aria-hidden="true">
-      <kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>←</kbd> <kbd>→</kbd> levels · <kbd>⏎</kbd> edit
+      <kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>⌘←</kbd> <kbd>⌘→</kbd> levels · <kbd>⏎</kbd> edit
     </footer>
   </nav>
 </template>
@@ -283,6 +291,35 @@ header button:disabled {
 }
 .tools {
   display: flex;
+  align-items: center;
+  gap: 4px;
+}
+/* The levels shown, as a segmented bar filled up to the depth. */
+.levels {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+}
+header .levels button {
+  width: auto;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 0;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+header .levels button + button {
+  border-left: 1px solid var(--border);
+}
+header .levels button.on {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--roast);
+}
+header .levels button[aria-pressed="true"] {
+  font-weight: 700;
 }
 /* A soft pill that takes the section box's blue while on. */
 .focus {

@@ -112,7 +112,7 @@ const styles: { id: BlockStyle; label: string; cls: string; tip: string }[] = [
         <RibbonButton :icon="Link" title="Link: add or edit a link (⌘K)" @click="editLink" />
         <RibbonButton
           :icon="RemoveFormatting"
-          title="Clear Formatting: remove bold, italic and other marks (⌘\)"
+          title="Clear Formatting: remove bold, italic and other marks, or make a quote normal text (⌘\)"
           @click="withView(clearFormatting)"
         />
       </div>

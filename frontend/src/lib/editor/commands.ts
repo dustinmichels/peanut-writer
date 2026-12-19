@@ -15,7 +15,7 @@ import {
 import { EditorView } from "@codemirror/view";
 import type { SyntaxNode, Tree } from "@lezer/common";
 import { renumberFootnotes } from "@/lib/markdown";
-import { codeNodes, footnotesField, frontMatterEnd, itemsField } from "./fields";
+import { calloutAt, codeNodes, footnotesField, frontMatterEnd, itemsField } from "./fields";
 import { tocRe } from "./widgets/toc";
 
 export type Mark = "strong" | "emph" | "strike" | "highlight" | "code";
@@ -248,12 +248,23 @@ function textSpans(state: EditorState, tree: Tree, from: number, to: number) {
 }
 
 // clearFormatting removes bold, italic, strikethrough, highlight and code
-// marks from the selection: those it holds both of.
+// marks from the selection: those it holds both of. With none to remove, a
+// quote or callout around the cursor becomes normal text.
 export function clearFormatting(view: EditorView) {
   const state = view.state;
   const to = state.selection.main.to;
   const from = Math.max(state.selection.main.from, state.field(frontMatterEnd));
-  if (from >= to) return;
+  if (!clearMarks(view, from, to)) {
+    const line = state.doc.lineAt(state.selection.main.head);
+    let n: SyntaxNode | null = syntaxTree(state).resolveInner(line.to, -1);
+    while (n && n.name !== "Blockquote") n = n.parent;
+    if (n) unquote(view, n);
+  }
+}
+
+function clearMarks(view: EditorView, from: number, to: number) {
+  const state = view.state;
+  if (from >= to) return false;
   const styles = new Set(Object.values(markNode));
   const changes: ChangeSpec[] = [];
   (ensureSyntaxTree(state, to, 200) ?? syntaxTree(state)).iterate({
@@ -268,13 +279,14 @@ export function clearFormatting(view: EditorView) {
       }
     },
   });
-  if (!changes.length) return;
+  if (!changes.length) return false;
   const set = state.changes(changes);
   view.dispatch({
     changes: set,
     selection: { anchor: set.mapPos(from, 1), head: set.mapPos(to, -1) },
     userEvent: "input.format",
   });
+  return true;
 }
 
 export type BlockStyle = "p" | "h1" | "h2" | "h3" | "h4" | "quote";
@@ -386,6 +398,57 @@ export function setBlockStyle(view: EditorView, style: BlockStyle) {
     userEvent: "input.format",
   });
   view.focus();
+}
+
+// setCallout makes the quote the cursor is in (or, outside one, the selected
+// lines as a new quote) a callout of kind: its `[!KIND]` line added, or
+// changed if it has one.
+export function setCallout(view: EditorView, kind: string) {
+  if (blockStyleAt(view.state) !== "quote") {
+    if (!styledLines(view.state).length) return;
+    setBlockStyle(view, "quote");
+  }
+  const doc = view.state.doc;
+  let first = doc.lineAt(view.state.selection.main.from);
+  while (first.number > 1 && /^\s*>/.test(doc.line(first.number - 1).text))
+    first = doc.line(first.number - 1);
+  const marker = `[!${kind.toUpperCase()}]`;
+  const m = /^(\s*>\s?)\[![A-Za-z][\w-]*\]/.exec(first.text);
+  view.dispatch({
+    changes: m
+      ? { from: first.from + m[1].length, to: first.from + m[0].length, insert: marker }
+      : { from: first.from, insert: `> ${marker}\n` },
+    userEvent: "input.format",
+  });
+  view.focus();
+}
+
+// unquote makes the quote (Blockquote node) n plain text again: its own `>`
+// taken off each of its lines (those of quotes around it kept), and, for a
+// callout, its `[!KIND]` line gone, a title kept as a paragraph of its own.
+export function unquote(view: EditorView, n: SyntaxNode) {
+  const { state } = view;
+  const doc = state.doc;
+  let depth = 0;
+  for (let p = n.parent; p; p = p.parent) if (p.name === "Blockquote") depth++;
+  const outer = new RegExp(`^(?:[ \\t]*>[ \\t]?){0,${depth}}`);
+  const callout = calloutAt(state, n);
+  const changes: ChangeSpec[] = [];
+  for (let l = doc.lineAt(n.from); ; l = doc.line(l.number + 1)) {
+    const keep = outer.exec(l.text)![0];
+    const at = l.from + keep.length;
+    if (callout && l.from <= n.from) {
+      if (callout.title)
+        changes.push({ from: at, to: l.to, insert: `${callout.title}\n${keep.trimEnd()}` });
+      else changes.push({ from: l.from, to: Math.min(l.to + 1, doc.length) });
+    } else {
+      // A lazy line, with no `>` of its own, keeps its text as it is.
+      const m = /^[ \t]*>[ \t]?/.exec(l.text.slice(keep.length));
+      if (m) changes.push({ from: at, to: at + m[0].length });
+    }
+    if (l.to >= n.to || l.number === doc.lines) break;
+  }
+  view.dispatch({ changes, userEvent: "input.format" });
 }
 
 export function toggleList(view: EditorView, kind: "bullet" | "ordered") {

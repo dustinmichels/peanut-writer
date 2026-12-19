@@ -14,6 +14,14 @@ export function deleteButton(title: string, onDelete: () => void): HTMLButtonEle
   return b;
 }
 
+// clearButton, beside a delete button, makes the block plain text again.
+export function clearButton(title: string, onClear: () => void): HTMLButtonElement {
+  const b = deleteButton(title, onClear);
+  b.classList.add("pw-clear");
+  b.textContent = "¶";
+  return b;
+}
+
 // itemBlock is a numbered item as a block to delete.
 export function itemBlock(it: Item): BlockToDelete {
   return { name: `${kindName[it.kind]} ${it.number}`, from: it.from, to: it.to, label: it.label };

@@ -1,7 +1,7 @@
 // Hidden Markdown marks: replaced by nothing (or a heading's #s, a bullet, a
 // rule), with the cursor moving and deleting past them as the text reads.
 
-import { syntaxTree } from "@codemirror/language";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import {
   EditorSelection,
   EditorState,
@@ -19,9 +19,18 @@ import {
   WidgetType,
 } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
-import { fenceRe, frontMatterEnd, itemsField, showMarkdown, shownEquations } from "./fields";
+import {
+  calloutAt,
+  calloutOf,
+  fenceRe,
+  frontMatterEnd,
+  itemsField,
+  showMarkdown,
+  shownEquations,
+} from "./fields";
 import {
   BulletWidget,
+  CalloutWidget,
   FenceWidget,
   HeadingMarkWidget,
   QuoteMarkWidget,
@@ -74,6 +83,12 @@ function linePrefix(state: EditorState, line: Line): PrefixMark[] {
   return out;
 }
 
+// quoteOpensAt tells whether the `>` at pos is a quote's first.
+function quoteOpensAt(state: EditorState, pos: number): boolean {
+  const n = syntaxTree(state).resolveInner(pos, 1).parent;
+  return n?.name === "Blockquote" && n.from === pos;
+}
+
 function prefixEnd(state: EditorState, line: Line): number {
   const p = linePrefix(state, line);
   return p.length ? p[p.length - 1].to : line.from;
@@ -107,7 +122,7 @@ function leadingMarksEnd(state: EditorState, from: number): number {
 
 // deadLine tells whether line is shown whole as a widget, where the cursor
 // can't usefully be: a rule, table of contents or page break ("block",
-// deleted whole) or a code fence.
+// deleted whole), a code fence or a callout's title bar.
 function deadLine(state: EditorState, line: Line): "block" | "fence" | null {
   const indent = line.text.length - line.text.trimStart().length;
   for (
@@ -116,6 +131,8 @@ function deadLine(state: EditorState, line: Line): "block" | "fence" | null {
     n = n.parent
   ) {
     if (n.name === "HorizontalRule") return "block";
+    if (n.name === "Blockquote" && state.doc.lineAt(n.from).number === line.number && calloutAt(state, n))
+      return "fence";
     if (n.name === "Paragraph") {
       const text = state.sliceDoc(n.from, n.to).trim();
       return n.parent?.name === "Document" && (tocRe.test(text) || pageBreakRe.test(text))
@@ -180,9 +197,11 @@ function buildHidden(view: EditorView): Hidden {
   const deco: Range<Decoration>[] = [];
   const atomic: Range<Decoration>[] = [];
   const seen = new Set<string>();
+  // The callout title bar last hidden: marks inside it are already gone.
+  let head = { from: -1, to: -1 };
   const hide = (from: number, to: number, kind: HiddenKind, widget?: WidgetType) => {
     const key = `${from}:${to}`;
-    if (from >= to || seen.has(key)) return;
+    if (from >= to || seen.has(key) || (from >= head.from && to <= head.to)) return;
     seen.add(key);
     const d = Decoration.replace({ widget, kind }).range(from, to);
     deco.push(d);
@@ -218,8 +237,8 @@ function buildHidden(view: EditorView): Hidden {
               ? new HeadingMarkWidget(m.level, m.to - m.from > m.level)
               : m.bullet
                 ? new BulletWidget()
-                : m.quote
-                  ? new QuoteMarkWidget()
+                : m.quote && !calloutOf(state, m.from)
+                  ? new QuoteMarkWidget(quoteOpensAt(state, m.from))
                   : undefined,
           );
         }
@@ -282,6 +301,14 @@ function buildHidden(view: EditorView): Hidden {
                   attributes: { title: `${title}\nClick to edit the link.` },
                 }).range(marks[0].to, marks[1].from),
               );
+            }
+            break;
+          }
+          case "Blockquote": {
+            const c = calloutAt(state, n.node);
+            if (c) {
+              hide(c.head.from, c.head.to, "line", new CalloutWidget(c.kind, c.title));
+              head = c.head;
             }
             break;
           }
@@ -379,6 +406,75 @@ function settle(state: EditorState, pos: number, forward: boolean, moved: boolea
     return Math.max(pos, start);
   }
   return pos;
+}
+
+// cursorBlock moves the cursor to the end (forward) or start of the block it's
+// in (a paragraph, heading, quote or callout, list item, code block…) or,
+// already there, of the next or previous; with extend, the selection grows to
+// it. Ends and starts are where the cursor settles, past hidden marks.
+export function cursorBlock(view: EditorView, forward: boolean, extend = false) {
+  const { state } = view;
+  const { head, anchor } = state.selection.main;
+  const fmEnd = state.field(frontMatterEnd);
+  const at = (pos: number, fwd: boolean) =>
+    state.facet(showMarkdown) ? pos : settle(state, pos, fwd, true);
+  const tree = ensureSyntaxTree(state, state.doc.length, 200) ?? syntaxTree(state);
+  let to = forward ? state.doc.length : at(fmEnd, true);
+  find: for (let n = tree.topNode.firstChild; n; n = n.nextSibling) {
+    if (n.to <= fmEnd) continue;
+    // A list's blocks are its items.
+    const list = n.name === "BulletList" || n.name === "OrderedList";
+    for (let b: SyntaxNode | null = list ? n.firstChild : n; b; b = list ? b.nextSibling : null) {
+      if (list && b.name !== "ListItem") continue;
+      if (forward) {
+        const end = at(b.to, false);
+        if (end > head) {
+          to = end;
+          break find;
+        }
+      } else {
+        const start = at(b.from, true);
+        if (start >= head) break find;
+        to = start;
+      }
+    }
+  }
+  view.dispatch({
+    selection: EditorSelection.single(extend ? anchor : to, to),
+    scrollIntoView: true,
+    userEvent: "select",
+  });
+  return true;
+}
+
+// cursorHeading moves the cursor to the start of the next (forward) or
+// previous heading's text, or, with none, the document's end or start; with
+// extend, the selection grows to it.
+export function cursorHeading(view: EditorView, forward: boolean, extend = false) {
+  const { state } = view;
+  const { head, anchor } = state.selection.main;
+  const fmEnd = state.field(frontMatterEnd);
+  const at = (pos: number) => (state.facet(showMarkdown) ? pos : settle(state, pos, true, true));
+  const tree = ensureSyntaxTree(state, state.doc.length, 200) ?? syntaxTree(state);
+  let to = forward ? state.doc.length : at(fmEnd);
+  for (let n = tree.topNode.firstChild; n; n = n.nextSibling) {
+    if (n.to <= fmEnd || !/Heading/.test(n.name)) continue;
+    const start = at(n.from);
+    if (forward && start > head) {
+      to = start;
+      break;
+    }
+    if (!forward) {
+      if (start >= head) break;
+      to = start;
+    }
+  }
+  view.dispatch({
+    selection: EditorSelection.single(extend ? anchor : to, to),
+    scrollIntoView: true,
+    userEvent: "select",
+  });
+  return true;
 }
 
 export const settleCursor = EditorState.transactionFilter.of((tr) => {

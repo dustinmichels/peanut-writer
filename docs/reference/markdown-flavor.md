@@ -23,9 +23,12 @@ elsewhere, these are the differences.
   numbered in the order their marks appear whatever their labels, and a note nothing points to isn't printed.
 - **Pictures must be inside the document's folder**, and properties aren't full YAML. Both are in
   [Markdown syntax](./syntax).
+- **Callouts** work as on GitHub and Obsidian: a quote whose first line is `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`,
+  `[!WARNING]` or `[!CAUTION]`, optionally followed by a title (`> [!TIP] Key ideas`), is a colored panel. Any other
+  kind is drawn as a note; Obsidian's fold marks (`[!NOTE]-`) are ignored.
 
-These print as typed: task lists (`- [ ] task`), callouts (`> [!NOTE]`), wiki links (`[[Page]]`), emoji codes
-(`:smile:`), definition lists (`Term` then `: Definition`).
+These print as typed: task lists (`- [ ] task`), wiki links (`[[Page]]`), emoji codes (`:smile:`), definition lists
+(`Term` then `: Definition`).
 
 ## In other Markdown apps
 

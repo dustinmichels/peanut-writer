@@ -24,6 +24,9 @@ Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium dolor
 2. Qui dolorem ipsum quia dolor
 3. Sit amet consectetur
 
+> [!NOTE] Nota bene
+> Nam libero tempore, cum soluta nobis est eligendi optio cumque nihil impedit.
+
 > Quis autem vel eum iure reprehenderit qui in ea voluptate velit esse quam nihil molestiae consequatur, vel illum qui dolorem eum fugiat quo voluptas nulla pariatur.
 
 ### Tempor incididunt

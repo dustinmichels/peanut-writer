@@ -225,6 +225,53 @@ export const showMarkdown = Facet.define<boolean, boolean>({
 });
 export const fenceRe = /^\s{0,3}(```|~~~)/;
 
+// A callout's first line, as internal/doc/parse.go reads it: `[!NOTE]`, `[!tip]- Title`.
+const calloutRe = /^\[!([A-Za-z][\w-]*)\][+-]?(?:[ \t](.*))?$/;
+
+export interface Callout {
+  kind: string; // lowercase
+  kindFrom: number; // the kind as written, inside the brackets
+  kindTo: number;
+  titleFrom: number; // after the marker (and its fold mark) to the line's end
+  title: string; // as typed, less the one space after the marker
+  head: { from: number; to: number }; // the marker and title
+  block: { from: number; to: number }; // the whole quote
+}
+
+// calloutAt reads a Blockquote node that opens with a callout line; null for
+// a plain quote or another node.
+export function calloutAt(state: EditorState, n: SyntaxNode): Callout | null {
+  if (n.name !== "Blockquote") return null;
+  const line = state.doc.lineAt(n.from);
+  const mark = n.getChild("QuoteMark");
+  if (!mark || mark.from > line.to) return null;
+  let from = mark.to;
+  while (from < line.to && /[ \t]/.test(line.text[from - line.from])) from++;
+  const m = calloutRe.exec(state.sliceDoc(from, line.to));
+  if (!m) return null;
+  const kindFrom = from + 2;
+  const kindTo = kindFrom + m[1].length;
+  return {
+    kind: m[1].toLowerCase(),
+    kindFrom,
+    kindTo,
+    titleFrom: line.to - (m[2] === undefined ? 0 : m[2].length + 1),
+    title: m[2] ?? "",
+    head: { from, to: line.to },
+    block: { from: n.from, to: n.to },
+  };
+}
+
+// calloutOf is the callout whose quote holds pos, innermost first; null when
+// none does.
+export function calloutOf(state: EditorState, pos: number): Callout | null {
+  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1); n; n = n.parent) {
+    const c = calloutAt(state, n);
+    if (c) return c;
+  }
+  return null;
+}
+
 // How the citation manager shows a citation, and changes it on a click, for
 // captions (which it can't decorate inside a figure or table); without one,
 // a caption's citations read as written.

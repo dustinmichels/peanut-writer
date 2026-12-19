@@ -20,10 +20,70 @@
   padding-top: 0.3em !important;
 }
 .cm-editor .pw-quote-line {
+  position: relative;
   border-left: 3px solid var(--shell);
   padding-left: 14px !important;
   color: var(--quote);
   font-style: italic;
+}
+/* Callouts: a tinted band in the kind's color, as the PDF draws them
+   (internal/render/peanut.typ), headed by CalloutWidget's title bar. */
+.cm-editor .pw-callout-line {
+  --callout: #0969da;
+  border-left: 3px solid var(--callout);
+  padding-left: 14px !important;
+  background: color-mix(in srgb, var(--callout) 8%, transparent);
+}
+.cm-editor .pw-callout-tip {
+  --callout: #1a7f37;
+}
+.cm-editor .pw-callout-important {
+  --callout: #8250df;
+}
+.cm-editor .pw-callout-warning {
+  --callout: #9a6700;
+}
+.cm-editor .pw-callout-caution {
+  --callout: #cf222e;
+}
+.cm-editor .pw-callout-head {
+  padding-top: 4px !important;
+}
+.cm-editor .pw-fence.pw-callout-bar {
+  justify-content: flex-start;
+  color: var(--callout);
+}
+.cm-editor .pw-callout-bar .pw-tablebar-grip {
+  margin-right: 0;
+}
+.cm-editor .pw-callout-kind,
+.cm-editor .pw-callout-title {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  outline: none;
+}
+.cm-editor .pw-callout-kind {
+  field-sizing: content;
+  font-size: 0.78em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.cm-editor .pw-callout-title {
+  flex: 1;
+  min-width: 0;
+  padding: 0 2px;
+  border-bottom: 1px dashed transparent;
+}
+.cm-editor .pw-callout-title::placeholder {
+  color: inherit;
+  opacity: 0.55;
+}
+.cm-editor .pw-callout-title:focus {
+  border-bottom-color: var(--callout);
 }
 .cm-editor .pw-code-line {
   background: var(--code-bg);

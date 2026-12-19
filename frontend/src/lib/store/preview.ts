@@ -108,10 +108,12 @@ async function renderNow() {
       )
     )
       state.outline = markRaw(outline);
+    // Set on an error too: no render of that section is coming, and left at
+    // the last one, scroll sync would wait for it forever.
+    pagesFirst = f?.first ?? 0;
     if (res.error) state.renderError = res.error;
     else {
       state.pages = markRaw(res.pages ?? []);
-      pagesFirst = f?.first ?? 0;
       state.renderError = "";
     }
     state.warnings = res.warnings ?? [];

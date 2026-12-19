@@ -80,6 +80,7 @@ export {
   focusCurrentSection,
   outlineDepth,
   outlineLevels,
+  setOutlineDepth,
   restoreView,
   setAppearance,
   sectionOf,

@@ -77,7 +77,9 @@ hide: subtitle, date
 - Heading levels count from the shallowest used: with no `#`, `##` is the top level.
 - `{#…}` attributes work **only** on figures, `Table:` captions and `$$` equations. Headings can't be
   cross-referenced; `## Intro {#sec:intro}` prints the braces.
-- Task lists, callouts (`> [!NOTE]`), wiki links, definition lists and emoji codes print literally. Don't use them.
+- Callouts: a quote whose first line is `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]`, optionally
+  followed by a title (`> [!TIP] Key ideas`), is a colored panel. Every line of it starts with `>`.
+- Task lists, wiki links, definition lists and emoji codes print literally. Don't use them.
 
 ## Images
 
@@ -184,4 +186,4 @@ BibLaTeX, one entry per source, in the fields the app's citation form uses:
 2. Every image file exists under the document folder; figures alone in their paragraph.
 3. Every `@fig:`/`@tbl:`/`@eq:` reference matches an id defined exactly once.
 4. Every `[@key]` is bracketed and exists in `Name.bib`; entries are real and parse; ranges use `--`.
-5. No HTML, callouts, task lists, heading ids, or hand-typed figure/table/citation numbers.
+5. No HTML, task lists, heading ids, or hand-typed figure/table/citation numbers.

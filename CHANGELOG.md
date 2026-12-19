@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-18
+
+- **Callouts**: a quote starting `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` (with an optional
+  title after it) is a colored panel in the PDF, Word file and web page. In the editor it's a tinted band headed by a
+  title bar, like a code block's, to pick the kind, type the title, move or delete it.
+- **Quotes and callouts** show two buttons on hover: ¶ makes the block normal text again (a callout's title stays as
+  a paragraph), × deletes it after a confirm. ⌘⌫ with the cursor in a code block, quote or callout does the same as
+  its ×.
+- **`/` menu quotes and callouts**: `/quote` toggles a quote, and `/note`, `/tip`, `/important`, `/warning` or
+  `/caution` turns the line (or the quote it's in) into that callout, or switches an existing callout's kind (also in
+  the command palette).
+- **⌘← / ⌘→ jump block by block**: to the start or end of the paragraph, heading, quote, callout, list item or code
+  block the cursor is in, or the previous or next one when already there; ⌘↑ / ⌘↓ go to the previous or next
+  heading. With ⇧ they select.
+- **Scroll sync no longer gets stuck** after a failed render of a focused section, and clicking the link button off
+  and on again fully restarts it.
+
 ## 2026-12-17
 
 - **One word for a document's look: template.** Theme Studio is now **Template Studio**, the Designs dialog is

@@ -23,7 +23,7 @@
     }
   }
   image(bytes(
-    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='-770 -760 1720 1060' fill='none' stroke='" + c + "' stroke-linecap='round' stroke-linejoin='round'><g transform='scale(1,-1)' opacity='0.75'>"
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='-770 -760 1720 1060' fill='none' stroke='" + c + "' stroke-linecap='round' stroke-linejoin='round'><g transform='scale(1,-1)' opacity='0.45'>"
       // tires, rims, spokes, hubs
       + "<g stroke-width='26'><circle cx='-414' cy='70' r='327'/><circle cx='583' cy='70' r='327'/></g>"
       + "<g stroke-width='7'><circle cx='-414' cy='70' r='298'/><circle cx='583' cy='70' r='298'/></g>"
