@@ -1,0 +1,22 @@
+[tools]
+rust = "1.100.1"
+
+[tasks.dev]
+description = "Run the app (debug build)"
+run = "cargo run"
+
+[tasks.build]
+description = "Optimized build into target/release/peanut-writer"
+run = "cargo build --release"
+
+[tasks.test]
+description = "Unit tests (document model and Typst rendering)"
+run = "cargo test --workspace"
+
+[tasks.check]
+description = "Type-check and lint"
+run = "cargo clippy --workspace --all-targets -- -D warnings"
+
+[tasks.fmt]
+description = "Format with rustfmt"
+run = "cargo fmt"

@@ -1,0 +1,52 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.dependencies]
+gpui = "0.3.0"
+gpui_platform = { version = "0.3.0", features = ["runtime_shaders"] }
+unicode-segmentation = "1"
+typst = "0.15.1"
+typst-render = "0.15.1"
+typst-pdf = "0.15.1"
+typst-layout = "0.15.1"
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+typst-kit = { version = "0.15.1", features = ["embedded-fonts", "scan-fonts"] }
+pulldown-cmark = "0.13.6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+
+[package]
+name = "peanut-writer"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+gpui.workspace = true
+gpui_platform.workspace = true
+anyhow.workspace = true
+unicode-segmentation.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
+smallvec = "1"
+theme = { path = "crates/theme" }
+render = { path = "crates/render" }
+editor = { path = "crates/editor" }
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+
+[features]
+# Dev only: the off-screen screenshot example (examples/screenshot.rs).
+screenshot = ["gpui/test-support", "gpui_platform/bench-support"]
+
+[[example]]
+name = "screenshot"
+required-features = ["screenshot"]
