@@ -2,7 +2,7 @@
 
 import { acceptCompletion, autocompletion, type CompletionSource } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { syntaxTree } from "@codemirror/language";
+import { codeFolding, syntaxTree } from "@codemirror/language";
 import { markdown, markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { EditorSelection, EditorState, type Extension } from "@codemirror/state";
@@ -12,6 +12,9 @@ import {
   EditorView,
   highlightActiveLine,
   keymap,
+  BlockType,
+  ViewPlugin,
+  type ViewUpdate,
 } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import {
@@ -58,6 +61,38 @@ import { numbersExtension, numbersSlot, showExtension, showSlot, theme } from ".
 import type { Handlers } from "./types";
 import { figureHeights, imageCache, pictureSizes } from "./widgets/figure";
 import { codeHover } from "./widgets/marks";
+
+// selectedBlocks marks block widgets (figures, tables…) inside the selection
+// .pw-selected: drawSelection leaves them to the browser, whose highlight
+// lands on them in patches.
+const selectedBlocks = ViewPlugin.fromClass(
+  class {
+    constructor(view: EditorView) {
+      this.docViewUpdate(view);
+    }
+    update(u: ViewUpdate) {
+      // A changed document redraws first; docViewUpdate follows.
+      if (u.selectionSet && !u.docChanged) this.docViewUpdate(u.view);
+    }
+    docViewUpdate(view: EditorView) {
+      const { from, to } = view.state.selection.main;
+      for (const el of view.contentDOM.children) {
+        if (el.classList.contains("cm-line")) continue;
+        let on = false;
+        if (from < to) {
+          // A widget beside a line shares its line block: take its own part.
+          const at = view.posAtDOM(el);
+          const line = view.lineBlockAt(at);
+          const b = Array.isArray(line.type)
+            ? (line.type.find((c) => c.type !== BlockType.Text && c.from === at) ?? line)
+            : line;
+          on = from <= b.from && to >= b.to;
+        }
+        el.classList.toggle("pw-selected", on);
+      }
+    }
+  },
+);
 
 // An add-on to the editor (a feature such as the citation manager): its
 // completions, offered beside the cross-references', and its extensions.
@@ -182,6 +217,7 @@ export function createEditor(
     frontMatterEnd,
     history(),
     drawSelection(),
+    selectedBlocks,
     clickOrDrag,
     dropCursor(),
     highlightActiveLine(),
@@ -216,6 +252,7 @@ export function createEditor(
     typedFence,
     typedBesideBlock,
     codeHover,
+    codeFolding(),
     guardProperties,
     straightQuotes,
     focusField,

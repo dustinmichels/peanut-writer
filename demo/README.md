@@ -1,16 +1,46 @@
-# Demo video
+# Demo videos
 
-`mise run docs:demo` writes two files here, both gitignored. `mise run docs:demo -- <name>` names them `<name>` instead,
-so a new take doesn't replace an earlier one.
+Two tours of the app, each recorded by a script. They write here, gitignored; `-- <name>` names the files `<name>`
+instead, so a new take doesn't replace an earlier one.
 
-| File                                | What                                                           |
-| ----------------------------------- | -------------------------------------------------------------- |
-| `peanut-writer-demo.mp4`            | The demo: 1920×1080, 30 fps, H.264 + AAC, about 3 minutes      |
-| `peanut-writer-demo-soundtrack.wav` | Its music on its own: 48 kHz stereo, original and royalty-free |
+| Task                    | Script                          | Writes                                                        |
+| ----------------------- | ------------------------------- | ------------------------------------------------------------- |
+| `mise run docs:demo`    | `docs/scripts/demo-video-v2.ts` | `peanut-writer-demo-v2.mp4` (the overview, about 4 min)       |
+| `mise run docs:demo:v1` | `docs/scripts/demo-video-v1.ts` | `peanut-writer-demo.mp4` (the first video, the basics, 3 min) |
 
-Nothing in the video is edited by hand. Re-run the task whenever the UI changes; it takes about four minutes.
+Each video is 1920×1080, 30 fps, H.264 + AAC, with its music on its own beside it as `<name>-soundtrack.wav` (48 kHz
+stereo, original and royalty-free). Nothing in them is edited by hand. Re-run a task whenever the UI changes; it
+takes a few minutes.
 
-## The tour
+## The overview (v2)
+
+Before recording, the app's home folder gets `Peanut Field Guide`, already written: a title block, four sections, a
+picture of a peanut field (an SVG drawn by the script) and a table. Its backups go back three days, each a few
+paragraphs shorter, so Word Stats has a history to chart.
+
+A title card, then numbered captions, then the end card:
+
+1. **Type on the left, see the page on the right**: a new section typed at the end, then a zoom into the preview.
+2. **Already in a spreadsheet? Paste it**: Insert → Paste Table, a stand-in spreadsheet window whose cells are
+   selected, ⌘C, ⌘V into the dialog, and a caption.
+3. **Cross-references keep up**: type `@`, narrowed to the new table.
+4. **Write math in LaTeX**: Insert → Equation, with its live drawing and a reference name.
+5. **Type / to insert anything**: the `/` menu narrowed to `tip`, a callout typed out and given a title.
+6. **Frame a figure and wrap text around it**: Edit figure, right, Wrap text around it, a Shadow border; a zoom into
+   the preview.
+7. **Focus on one section**: the outline's Focus pill, ⇧⌘] twice, the section's word count in the status bar.
+8. **Pick a look**: Design → See More, Academic and Report, then the Illustrated tag: Field Guide, Wayfinder,
+   Bicycle and Pelagic.
+9. **Make it yours in Template Studio**: two columns, a click on the first heading to inspect it, a new color.
+10. **Versions and backups keep themselves**: New Version, named “Ready for review”, then the backup cards.
+11. **Watch your document grow**: Word Stats' sections, history and word cloud.
+12. **It's plain Markdown underneath**: View → Markdown on and off.
+13. **Export to PDF, Word or a web page**: the Export menu and Sync files.
+14. **Easy on the eyes after dark**: Appearance: Dark from the command palette.
+15. **Peanut, your writing buddy**: a click for “You can do it!”, then Peanut: Controller and Jump for joy, zoomed
+    in on him.
+
+## The basics (v1)
 
 Before recording, the app's home folder gets a saved, empty document, `Peanut Field Guide`, with three backups from
 earlier in the day and a place on the recent list, so versions and backups have something to show. It's opened behind
@@ -18,7 +48,7 @@ the title card, so the tour starts from a blank page. Saving fills in a title, a
 the header step, the tour hands the editor back what it saved (a Playwright route on `DocService.Save`), so no title
 shows before it's added.
 
-A title card, then numbered captions, then an end card:
+A title card, then numbered captions, then the end card:
 
 1. **Type on the left, see the page on the right**: a heading and a paragraph typed out, then a zoom into the preview.
 2. **Click Peanut for a pep talk**: Peanut is clicked once, zoomed in so “You can do it!” can be read.
@@ -35,7 +65,7 @@ A title card, then numbered captions, then an end card:
 12. **It's plain Markdown underneath**: View → Markdown on and off.
 13. **Export to PDF, Word or a web page**: the Export menu and Sync files.
 
-The end card has the Homebrew command and the docs URL.
+Both end cards have the Homebrew command and the docs URL.
 
 ## How it's made
 
@@ -46,10 +76,10 @@ flowchart LR
   D[demo-music.ts] -->|sized to the recording| E[soundtrack.wav]
   C --> F[ffmpeg]
   E --> F
-  F --> G[peanut-writer-demo.mp4]
+  F --> G[name.mp4]
 ```
 
-### Recording: `docs/scripts/demo-video.ts`
+### Recording: `docs/scripts/demo-kit.ts`
 
 - **The app** runs in Wails server mode (`bin/peanut-writer-server`, built by the task) with a fresh, empty home folder,
   started by `docs/scripts/app.ts`, which the screenshot script shares. It's driven in headless WebKit, the engine the
@@ -68,8 +98,11 @@ flowchart LR
 - **Encoding**: `fps=30`, `libx264 -preset slow -crf 18 -tune animation`, AAC 192k, `+faststart`. The frames are deleted
   afterwards.
 
-To change the tour, edit `perform` in `demo-video.ts`. The helpers on `Demo` are `caption`, `click`, `point`, `type`,
-`zoom`, `card`, `keys`, `sheet`, `selectCells` and `wait`. The document it opens is made by `prepare`.
+A tour is a script that calls `record(name, prepare, perform)` from the kit: `prepare` writes the document (and its
+backups, with the kit's `backup`) into the throwaway home folder, and `perform` plays the tour. To change one, edit its
+`perform`. The helpers on `Demo` are `caption`, `click`, `point`, `type`, `zoom`, `card`, `keys`, `sheet`,
+`selectCells` and `wait`. Hovered buttons lose their `title` to the app's tooltip (it moves to `data-tip`), so find
+buttons by either.
 
 Limits of server mode: native menus and keyboard shortcuts handled by them (⌘/, ⇧⌘P) don't exist, so the tour uses
 the ribbon and toolbar buttons instead. Export and Create New open native save dialogs, so the tour only shows the

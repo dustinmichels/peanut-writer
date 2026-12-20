@@ -22,6 +22,15 @@ export function clearButton(title: string, onClear: () => void): HTMLButtonEleme
   return b;
 }
 
+// collapseButton, beside a delete button, folds the block below its first line
+// or opens it again. Its ▾ turns while folded (editor-widgets.css).
+export function collapseButton(onToggle: () => void): HTMLButtonElement {
+  const b = deleteButton("Collapse or expand", onToggle);
+  b.classList.add("pw-collapse");
+  b.textContent = "▾";
+  return b;
+}
+
 // itemBlock is a numbered item as a block to delete.
 export function itemBlock(it: Item): BlockToDelete {
   return { name: `${kindName[it.kind]} ${it.number}`, from: it.from, to: it.to, label: it.label };

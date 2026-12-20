@@ -85,6 +85,10 @@ export const theme = EditorView.theme({
   "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": {
     backgroundColor: "rgba(217, 158, 130, 0.32) !important",
   },
+  // In block widgets, .pw-selected stands in for the browser's highlight.
+  ".cm-content > :not(.cm-line) :not(input)::selection": {
+    backgroundColor: "transparent !important",
+  },
   ".cm-placeholder": { color: "var(--muted)", fontStyle: "italic" },
   ".cm-gutters": {
     backgroundColor: "transparent",

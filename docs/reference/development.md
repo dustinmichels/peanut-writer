@@ -73,8 +73,10 @@ default settings, opens the sample from the start dialog, then clicks its way to
 `/screenshots/<name>.png`. Name scenes to redo only those: `mise run docs:screenshots -- settings outline`. To add one,
 add a scene to the `scenes` list.
 
-`mise run docs:demo` drives the same server-mode app through a scripted tour (`docs/scripts/demo-video.ts`) and writes
-`demo/peanut-writer-demo.mp4` with a generated soundtrack. How it works is in `demo/README.md`.
+`mise run docs:demo` drives the same server-mode app through a scripted overview of the app, old and new features
+(`docs/scripts/demo-video-v2.ts`) and writes `demo/peanut-writer-demo-v2.mp4` with a generated soundtrack;
+`mise run docs:demo:v1` records the first tour, the basics from a blank page (`demo-video-v1.ts`), into
+`demo/peanut-writer-demo.mp4`. Both share `demo-kit.ts`. How it works is in `demo/README.md`.
 
 ## How a document becomes pages
 

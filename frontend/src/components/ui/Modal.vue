@@ -163,6 +163,13 @@ footer {
   padding: 12px 18px 16px;
   border-top: 1px solid var(--border);
 }
+/* ↩ marks the button Enter presses. */
+footer :slotted(button[type="submit"]:not(:disabled))::after {
+  content: "↩";
+  content: "↩" / "";
+  opacity: 0.55;
+  font-size: 0.9em;
+}
 @keyframes fade {
   from {
     opacity: 0;

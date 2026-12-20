@@ -98,6 +98,24 @@
   border: 1px solid var(--border);
   text-align: center;
 }
+/* A widget inside the selection: its card tinted whole and ringed. */
+.pw-selected .pw-figure,
+.pw-selected .pw-props,
+.pw-selected .pw-tablebar {
+  position: relative;
+  border-color: rgb(217 158 130);
+  box-shadow: 0 0 0 1px rgb(217 158 130);
+}
+.pw-selected .pw-figure::after,
+.pw-selected .pw-props::after,
+.pw-selected .pw-tablebar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(217, 158, 130, 0.32);
+  pointer-events: none;
+}
 /* The × deleting a block widget: top right, on hover. */
 .pw-delete {
   position: absolute;
@@ -147,9 +165,33 @@
 .pw-quote-tools.pw-hover .pw-delete {
   opacity: 1;
 }
-/* Clear formatting, beside the ×. */
-.pw-delete.pw-clear {
+/* Clear formatting and collapse, beside the ×. */
+.pw-delete.pw-clear,
+.pw-delete.pw-collapse {
   background: var(--accent-ink);
+}
+.pw-delete.pw-collapse {
+  font-size: 11px;
+}
+/* Folded (its line holds the fold's placeholder): ▸, and shown without hover. */
+.cm-line:has(.cm-foldPlaceholder) .pw-collapse {
+  transform: rotate(-90deg);
+  opacity: 1;
+  pointer-events: auto;
+}
+/* Over CodeMirror's base theme. */
+.cm-editor .cm-content .cm-foldPlaceholder {
+  margin-left: 4px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--ui);
+}
+/* A callout's title bar fills its line: its turned ▸ marks it folded instead. */
+.cm-editor .cm-content .pw-callout-line .cm-foldPlaceholder {
+  display: none;
 }
 /* A quote's buttons, at the right of its first line. */
 .pw-quote-tools {

@@ -12,6 +12,7 @@ import { findNext, findPrevious } from "@codemirror/search";
 import type { EditorView } from "@codemirror/view";
 import {
   choosePictureGrid,
+  cleanUpPictures,
   customizeTemplate,
   openThemeStudio,
   editLink,
@@ -50,6 +51,7 @@ import {
   toggleList,
   toggleMark,
 } from "@/lib/editor";
+import { cleanUpSources } from "@/features/citations";
 import { DocService } from "@bindings/peanut-writer";
 import { canSave, canSync, docTemplates, editor, state } from "@/lib/store";
 
@@ -430,6 +432,9 @@ const fixed: Command[] = [
     label: "Open Templates Folder",
     run: openTemplatesFolder,
   },
+
+  { id: "unusedPictures", group: "Cleanup", label: "Unused Pictures…", run: cleanUpPictures },
+  { id: "unusedSources", group: "Cleanup", label: "Unused Sources…", run: cleanUpSources },
 
   {
     id: "markdown",

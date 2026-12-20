@@ -47,4 +47,12 @@ export {
   type Table,
   writeTable,
 } from "./tables";
-export { directiveLines, plain, readable, sentenceAround, sectionWords, statsBody, wordCount } from "./text";
+export {
+  directiveLines,
+  plain,
+  readable,
+  sentenceAround,
+  sectionWords,
+  statsBody,
+  wordCount,
+} from "./text";

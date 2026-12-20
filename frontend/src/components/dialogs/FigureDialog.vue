@@ -366,8 +366,7 @@ function remove() {
                 type="checkbox"
                 @change="wrap && !position && (position = 'left')"
               />
-              Wrap text around
-              it</label
+              Wrap text around it</label
             >
             <span class="hint">{{
               position

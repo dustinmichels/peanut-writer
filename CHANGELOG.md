@@ -17,9 +17,15 @@
   block quotes and callouts. Click an outline heading to see its section's word count in the status bar.
 - **Columns in any template**: Template Studio's Page section offers one, two or three columns for every template,
   including illustrated ones that don't lay out columns themselves. The columns start below the title block.
+- **Collapsible quotes and callouts**: a ▾ beside a quote's or callout's buttons folds it down to its first line (a
+  callout's title bar) in the editor; click it, or a quote's `…`, to open it again. Folds aren't saved.
 - **Templates search** looks through every tag, not just the one picked.
 - **Step through sections**: with the outline focused, ⇧⌘] and ⇧⌘[ move to the next and previous top-level section
   (switching the focused section when Focus on Section is on).
+- **A new overview demo video**: `mise run docs:demo` now records one tour of old and new features together (typing
+  with a live page, pasted tables, cross-references, math, the `/` menu and callouts, wrapped figures, section focus,
+  templates, Template Studio, versions, Word Stats, Markdown, export, dark mode and Peanut) into
+  `demo/peanut-writer-demo-v2.mp4`; the first video is `mise run docs:demo:v1`.
 
 ## 2026-12-18
 

@@ -114,7 +114,9 @@ function key(e: KeyboardEvent) {
     const tops = state.outline.filter((h) => h.level === top.value);
     const at = sectionOf(current.value ?? 0) ?? 0;
     const to =
-      step > 0 ? tops.find((h) => h.line > (current.value ?? 0)) : tops.findLast((h) => h.line < at);
+      step > 0
+        ? tops.find((h) => h.line > (current.value ?? 0))
+        : tops.findLast((h) => h.line < at);
     if (to) show(to.line);
     return;
   }

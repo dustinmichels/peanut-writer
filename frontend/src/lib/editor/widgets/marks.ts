@@ -1,14 +1,14 @@
 // Widgets standing in for hidden Markdown marks: a heading's #s, a quote's
 // >, bullets, rules and code fences.
 
-import { syntaxTree } from "@codemirror/language";
+import { foldedRanges, foldEffect, syntaxTree, unfoldEffect } from "@codemirror/language";
 import { type EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import { type BlockStyle, setBlockStyle, unquote } from "@/lib/editor/commands";
 import { calloutAt, calloutOf, editorHandlers } from "@/lib/editor/fields";
 import { startMove } from "@/lib/editor/move";
 import { state } from "@/lib/store/state";
-import { clearButton, deleteButton, gripIcon } from "./icons";
+import { clearButton, collapseButton, deleteButton, gripIcon } from "./icons";
 
 // One line plus top padding in editor.css.
 const headingHeights = [0, 51.8, 40.3, 37.74];
@@ -131,6 +131,10 @@ export class QuoteMarkWidget extends WidgetType {
     const bar = document.createElement("span");
     bar.className = "pw-quote-tools";
     bar.append(
+      collapseButton(() => {
+        const n = quote();
+        if (n) toggleCollapse(view, n);
+      }),
       clearButton("Clear formatting: make the quote normal text (⌘\\)", () => {
         const n = quote();
         if (n) unquote(view, n);
@@ -343,6 +347,10 @@ export class CalloutWidget extends WidgetType {
       view.dispatch({ selection: { anchor }, scrollIntoView: true });
       view.focus();
     });
+    const collapse = collapseButton(() => {
+      const c = at();
+      if (c) toggleCollapse(view, c.block);
+    });
     const clear = clearButton("Clear formatting: make the callout normal text (⌘\\)", () => {
       const c = at();
       const n = c && syntaxTree(view.state).resolveInner(c.block.from, 1).parent;
@@ -355,9 +363,26 @@ export class CalloutWidget extends WidgetType {
           .facet(editorHandlers)
           ?.deleteBlock({ name: "this callout", from: c.block.from, to: c.block.to });
     });
-    el.append(grip, select, input, clear, del);
+    el.append(grip, select, input, collapse, clear, del);
     return el;
   }
+}
+
+// toggleCollapse folds a quote or callout away below its first line (a
+// callout's title), or opens it again. A cursor it would hide moves up to it.
+function toggleCollapse(view: EditorView, block: { from: number; to: number }) {
+  const from = view.state.doc.lineAt(block.from).to;
+  const to = block.to;
+  if (to <= from) return;
+  let folded = false;
+  foldedRanges(view.state).between(from, to, (a, b) => {
+    if (a === from && b === to) folded = true;
+  });
+  const head = view.state.selection.main.head;
+  view.dispatch({
+    effects: (folded ? unfoldEffect : foldEffect).of({ from, to }),
+    selection: !folded && head > from && head <= to ? { anchor: from } : undefined,
+  });
 }
 
 // codeHover marks the opening fence of the code block (or the title bar of
