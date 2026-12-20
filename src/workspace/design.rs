@@ -121,7 +121,9 @@ impl Workspace {
 
     /// Redirect open panes immediately: their next edit must never write to the old document.
     pub(super) fn design_saved_as(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = self.path.clone() else { return };
+        let Some(path) = self.path.clone() else {
+            return;
+        };
         self.design.action = None;
         match &self.design.pane {
             Some((Pane::Customize(p), _)) => p.update(cx, |p, cx| p.saved_as(path, cx)),
@@ -150,7 +152,8 @@ impl Workspace {
             self.refresh_templates(cx);
             changed = true;
         }
-        if self.path.is_some() && self.path == self.design.custom_for
+        if self.path.is_some()
+            && self.path == self.design.custom_for
             && let Ok(disk) = crate::templates::read_custom(self.path.as_deref())
             && disk != self.design.custom
         {
@@ -184,7 +187,10 @@ impl Workspace {
         if self.design.trying.as_deref() == Some(id) {
             self.design.trying = Some(DEFAULT.into());
         }
-        if read_properties(self.editor.read(cx).text()).into_iter().any(|(k, v)| k == "template" && v == id) {
+        if read_properties(self.editor.read(cx).text())
+            .into_iter()
+            .any(|(k, v)| k == "template" && v == id)
+        {
             self.set_template(DEFAULT, cx);
         }
         self.typeset(window, cx);
@@ -243,7 +249,8 @@ impl Workspace {
     pub(super) fn toggle_customize(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let base = self.template_id(cx);
         if self.design.customizing()
-            || (self.design.studio() && studio_customization(&base, self.design.custom.as_ref(), &self.templates))
+            || (self.design.studio()
+                && studio_customization(&base, self.design.custom.as_ref(), &self.templates))
         {
             self.close_design_pane(window, cx);
         } else {
@@ -311,7 +318,11 @@ impl Workspace {
         self.close_design_pane(window, cx);
         if let Some(custom) = old {
             let name = templates::get(base).name;
-            self.design_message(format!("Removed this document's changes to {name}."), DesignAction::Restore(Box::new(custom)), cx);
+            self.design_message(
+                format!("Removed this document's changes to {name}."),
+                DesignAction::Restore(Box::new(custom)),
+                cx,
+            );
         }
     }
 
@@ -330,29 +341,42 @@ impl Workspace {
             DesignAction::Restore(_) => return None,
             DesignAction::Use(_) => "Use It",
         };
-        Some(div().id("design-toast-action").px(px(6.)).rounded(px(4.)).border_1()
-            .border_color(theme().border_strong).cursor_pointer().child(label)
-            .on_click(cx.listener(|this, _, window, cx| {
-                let Some((_, action)) = this.design.action.take() else { return };
-                this.message = None;
-                match action {
-                    DesignAction::Restore(mut c) => {
-                        if this.design.custom.is_some() {
-                            return;
+        Some(
+            div()
+                .id("design-toast-action")
+                .px(px(6.))
+                .rounded(px(4.))
+                .border_1()
+                .border_color(theme().border_strong)
+                .cursor_pointer()
+                .child(label)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    let Some((_, action)) = this.design.action.take() else {
+                        return;
+                    };
+                    this.message = None;
+                    match action {
+                        DesignAction::Restore(mut c) => {
+                            if this.design.custom.is_some() {
+                                return;
+                            }
+                            if let Err(e) =
+                                crate::templates::write_custom(this.path.as_deref(), &mut c)
+                            {
+                                this.flash(format!("Couldn't restore the customization: {e}"), cx);
+                                return;
+                            }
+                            this.design.custom = Some(*c);
+                            this.use_custom(window, cx);
                         }
-                        if let Err(e) = crate::templates::write_custom(this.path.as_deref(), &mut c) {
-                            this.flash(format!("Couldn't restore the customization: {e}"), cx);
-                            return;
+                        DesignAction::Use(id) => {
+                            this.set_template(&id, cx);
+                            this.close_design_pane(window, cx);
                         }
-                        this.design.custom = Some(*c);
-                        this.use_custom(window, cx);
                     }
-                    DesignAction::Use(id) => {
-                        this.set_template(&id, cx);
-                        this.close_design_pane(window, cx);
-                    }
-                }
-            })).into_any_element())
+                }))
+                .into_any_element(),
+        )
     }
 
     fn custom_changed(&mut self, c: &Custom, window: &mut Window, cx: &mut Context<Self>) {
@@ -456,14 +480,22 @@ impl Workspace {
 
     fn open_save_template(&mut self, c: Custom, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.new(|cx| SaveTemplateDialog::new(c, window, cx));
-        let sub = cx.subscribe_in(&view, window, |this, _, e: &SaveTemplateEvent, window, cx| {
-            if let SaveTemplateEvent::Saved(id) = e {
-                this.refresh_templates(cx);
-                let name = templates::get(id).name;
-                this.design_message(format!("Saved the template “{name}”."), DesignAction::Use(id.clone()), cx);
-            }
-            this.close_modal(window, cx);
-        });
+        let sub = cx.subscribe_in(
+            &view,
+            window,
+            |this, _, e: &SaveTemplateEvent, window, cx| {
+                if let SaveTemplateEvent::Saved(id) = e {
+                    this.refresh_templates(cx);
+                    let name = templates::get(id).name;
+                    this.design_message(
+                        format!("Saved the template “{name}”."),
+                        DesignAction::Use(id.clone()),
+                        cx,
+                    );
+                }
+                this.close_modal(window, cx);
+            },
+        );
         self.design_modal(view, sub, window, cx);
     }
 
@@ -820,7 +852,11 @@ mod tests {
 
     #[test]
     fn customize_edits_the_active_theme_in_studio_but_not_an_unrelated_template() {
-        let custom = Custom { base: "classic".into(), theme: Some(Default::default()), ..Custom::default() };
+        let custom = Custom {
+            base: "classic".into(),
+            theme: Some(Default::default()),
+            ..Custom::default()
+        };
         let mut saved = Template::default();
         saved.id = "saved".into();
         saved.theme = custom.theme.clone();

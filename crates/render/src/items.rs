@@ -267,7 +267,11 @@ pub fn scan(text: &str) -> Scan {
         } else if let Some(m) = EQUATION.captures(&src) {
             let tex = m[1].trim().to_string();
             let id = parse_attrs(m.get(2).map(|g| g.as_str())).id;
-            let label = if id.starts_with("eq:") { id } else { String::new() };
+            let label = if id.starts_with("eq:") {
+                id
+            } else {
+                String::new()
+            };
             if !nested {
                 equations.push(Equation {
                     range: from..to,
@@ -373,7 +377,13 @@ fn block_start(text: &str, at: usize, nested: bool) -> (usize, String) {
     }
     let prefix = text[line..at]
         .chars()
-        .map(|c| if c == '>' || c.is_whitespace() { c } else { ' ' })
+        .map(|c| {
+            if c == '>' || c.is_whitespace() {
+                c
+            } else {
+                ' '
+            }
+        })
         .collect();
     (at, prefix)
 }
@@ -451,7 +461,10 @@ pub struct Attrs {
 pub fn parse_attrs(block: Option<&str>) -> Attrs {
     let mut out = Attrs::default();
     let Some(b) = block else { return out };
-    let inner = b.strip_prefix('{').and_then(|s| s.strip_suffix('}')).unwrap_or(b);
+    let inner = b
+        .strip_prefix('{')
+        .and_then(|s| s.strip_suffix('}'))
+        .unwrap_or(b);
     let (id, kv) = doc::parse_attrs(inner);
     out.id = id;
     let get = |k: &str| kv.get(k).map(|v| v.trim()).unwrap_or("");
@@ -651,7 +664,11 @@ pub fn figure_markdown(f: &FigureSpec) -> String {
     };
     if !grid {
         let src = f.pictures.first().map_or("", |p| p.src.as_str());
-        return format!("![{}]({}){block}", escape_caption(&f.caption), destination(src));
+        return format!(
+            "![{}]({}){block}",
+            escape_caption(&f.caption),
+            destination(src)
+        );
     }
     let caption = NEWLINE_SPACE.replace_all(&f.caption, " ");
     let last = ["Figure:", caption.trim(), &block]
@@ -674,7 +691,8 @@ pub fn figure_caret(f: &FigureSpec, caret: usize) -> usize {
         return 2 + escape_caption(before).len();
     }
     let md = figure_markdown(f);
-    md.rfind("\nFigure:").map_or(md.len(), |i| i + "\nFigure: ".len() + before.len())
+    md.rfind("\nFigure:")
+        .map_or(md.len(), |i| i + "\nFigure: ".len() + before.len())
 }
 
 /// A table's caption line. One ending in braces and no label gets an empty attribute block, so
@@ -714,7 +732,10 @@ pub fn table_markdown(t: &Table, caption: &str, label: &str) -> (String, usize) 
     if caption.trim().is_empty() && label.is_empty() {
         return (grid, at);
     }
-    (format!("{grid}\n\n{}", caption_markdown(caption, label)), at)
+    (
+        format!("{grid}\n\n{}", caption_markdown(caption, label)),
+        at,
+    )
 }
 
 // --- Labels and references -------------------------------------------------------------------
@@ -735,7 +756,11 @@ fn unaccent(c: char) -> char {
 
 fn slug(s: &str) -> String {
     let mut out = String::new();
-    for c in s.to_lowercase().chars().filter(|c| !"*_`~[]()".contains(*c)) {
+    for c in s
+        .to_lowercase()
+        .chars()
+        .filter(|c| !"*_`~[]()".contains(*c))
+    {
         let c = unaccent(c);
         if c.is_ascii_lowercase() || c.is_ascii_digit() {
             out.push(c);
@@ -765,7 +790,11 @@ pub fn unique_label(prefix: &str, text: &str, items: &[Item], except: &str) -> S
     };
     let base = format!(
         "{prefix}:{}",
-        slug(if text.trim().is_empty() { fallback } else { text })
+        slug(if text.trim().is_empty() {
+            fallback
+        } else {
+            text
+        })
     );
     let mut label = base.clone();
     let mut n = 2;
@@ -899,12 +928,7 @@ fn prefixed(md: &str, prefix: &str) -> String {
 /// `text` with the figure `item` written as `f` (given a label from its caption when the name
 /// is empty), and other figures showing a picture in `renamed` (new src by old) following it;
 /// references follow a changed label.
-pub fn set_figure(
-    text: &str,
-    item: &Item,
-    f: &FigureSpec,
-    renamed: &[(String, String)],
-) -> String {
+pub fn set_figure(text: &str, item: &Item, f: &FigureSpec, renamed: &[(String, String)]) -> String {
     let items = scan(text).items;
     let mut spec = f.clone();
     spec.label = ref_label("fig", &f.label);
@@ -924,7 +948,10 @@ pub fn set_figure(
     for it in &items {
         if it.kind != Kind::Figure
             || it.range.start == item.range.start
-            || !it.pictures.iter().any(|p| renamed.iter().any(|r| r.0 == p.src))
+            || !it
+                .pictures
+                .iter()
+                .any(|p| renamed.iter().any(|r| r.0 == p.src))
         {
             continue;
         }
@@ -954,7 +981,10 @@ pub fn set_table(text: &str, item: &Item, t: &Table, caption: &str, label: &str)
     let (md, _) = table_markdown(t, caption, &id);
     let new = apply_edits(
         text,
-        vec![(item.table.start..item.range.end, prefixed(&md, &item.prefix))],
+        vec![(
+            item.table.start..item.range.end,
+            prefixed(&md, &item.prefix),
+        )],
     );
     follow_labels(text, &new)
 }
@@ -968,14 +998,20 @@ pub fn set_equation(text: &str, range: Range<usize>, tex: &str, label: &str) -> 
 
 /// `text` without the block at `range`, and the blank lines after it.
 pub fn delete_block(text: &str, range: Range<usize>) -> String {
-    let end = range.end + text[range.end..].len() - text[range.end..].trim_start_matches('\n').len();
+    let end =
+        range.end + text[range.end..].len() - text[range.end..].trim_start_matches('\n').len();
     apply_edits(text, vec![(range.start..end, String::new())])
 }
 
 /// `text` with a reference to `item` put in place of `at` (a reference being changed, or the
 /// selection), first giving the item a label if it has none; and the offset after the
 /// reference.
-pub fn insert_cross_ref(text: &str, item: &Item, at: Range<usize>, changing: bool) -> (String, usize) {
+pub fn insert_cross_ref(
+    text: &str,
+    item: &Item,
+    at: Range<usize>,
+    changing: bool,
+) -> (String, usize) {
     let items = scan(text).items;
     let mut edits = Vec::new();
     let mut label = item.label.clone();
@@ -985,9 +1021,14 @@ pub fn insert_cross_ref(text: &str, item: &Item, at: Range<usize>, changing: boo
             Kind::Figure => {
                 let mut f = FigureSpec::from(item);
                 f.label = label.clone();
-                edits.push((item.range.clone(), prefixed(&figure_markdown(&f), &item.prefix)));
+                edits.push((
+                    item.range.clone(),
+                    prefixed(&figure_markdown(&f), &item.prefix),
+                ));
             }
-            Kind::Equation => edits.push((item.range.end..item.range.end, format!(" {{#{label}}}"))),
+            Kind::Equation => {
+                edits.push((item.range.end..item.range.end, format!(" {{#{label}}}")))
+            }
             Kind::Table => match &item.caption_range {
                 Some(r) => edits.push((r.clone(), caption_markdown(&item.caption, &label))),
                 None => edits.push((
@@ -1002,7 +1043,11 @@ pub fn insert_cross_ref(text: &str, item: &Item, at: Range<usize>, changing: boo
             },
         }
     }
-    let before = if changing { None } else { text[..at.start].chars().next_back() };
+    let before = if changing {
+        None
+    } else {
+        text[..at.start].chars().next_back()
+    };
     let space = before.is_some_and(|c| !c.is_whitespace() && c != '(' && c != '[');
     let insert = format!("{}@{label}", if space { " " } else { "" });
     let shift: isize = edits
@@ -1023,7 +1068,12 @@ pub fn mentions(text: &str, s: &Scan, label: &str) -> Vec<(Range<usize>, crate::
     s.refs
         .iter()
         .filter(|r| r.label == label)
-        .map(|r| (r.range.clone(), crate::notes::sentence_around(text, r.range.clone())))
+        .map(|r| {
+            (
+                r.range.clone(),
+                crate::notes::sentence_around(text, r.range.clone()),
+            )
+        })
         .collect()
 }
 
@@ -1051,9 +1101,15 @@ mod tests {
         );
         let cat = &s.items[0];
         assert_eq!(cat.caption, "A cat");
-        assert_eq!((cat.width, cat.position.as_str(), cat.wrap), (50., "left", true));
+        assert_eq!(
+            (cat.width, cat.position.as_str(), cat.wrap),
+            (50., "left", true)
+        );
         assert_eq!(cat.border, "line");
-        assert_eq!(&md[cat.range.clone()], "![A cat](images/cat.png){#fig:cat width=50% align=left wrap=true border=line}");
+        assert_eq!(
+            &md[cat.range.clone()],
+            "![A cat](images/cat.png){#fig:cat width=50% align=left wrap=true border=line}"
+        );
         let t = &s.items[1];
         assert_eq!(t.caption, "Numbers");
         assert!(md[t.range.clone()].ends_with("{#tbl:n}"));
@@ -1094,15 +1150,27 @@ mod tests {
         assert_eq!(back.pictures[0].src, "images/a b.png");
         let grid = FigureSpec {
             pictures: vec![
-                Picture { src: "a.png".into(), alt: "one".into() },
-                Picture { src: "b.png".into(), alt: String::new() },
+                Picture {
+                    src: "a.png".into(),
+                    alt: "one".into(),
+                },
+                Picture {
+                    src: "b.png".into(),
+                    alt: String::new(),
+                },
             ],
             caption: "Both".into(),
             columns: 5,
             ..Default::default()
         };
-        assert_eq!(figure_markdown(&grid), "![one](a.png)\n![](b.png)\nFigure: Both {columns=2}");
-        assert_eq!(figure_caret(&grid, 2), "![one](a.png)\n![](b.png)\nFigure: Bo".len());
+        assert_eq!(
+            figure_markdown(&grid),
+            "![one](a.png)\n![](b.png)\nFigure: Both {columns=2}"
+        );
+        assert_eq!(
+            figure_caret(&grid, 2),
+            "![one](a.png)\n![](b.png)\nFigure: Bo".len()
+        );
     }
 
     #[test]
@@ -1112,7 +1180,12 @@ mod tests {
         let mut f = FigureSpec::from(&s.items[0]);
         f.label = "Sunny day".into();
         f.pictures[0].src = "images/sun.png".into();
-        let out = set_figure(md, &s.items[0], &f, &[("images/a.png".into(), "images/sun.png".into())]);
+        let out = set_figure(
+            md,
+            &s.items[0],
+            &f,
+            &[("images/a.png".into(), "images/sun.png".into())],
+        );
         assert_eq!(
             out,
             "![A](images/sun.png){#fig:Sunny-day}\n\n![B](images/sun.png)\n\nSee @fig:Sunny-day.\n"
@@ -1127,7 +1200,8 @@ mod tests {
 
     #[test]
     fn renaming_a_label_updates_references_unless_taken() {
-        let before = "![A](a.png){#fig:a}\n\n![B](b.png){#fig:b}\n\n@fig:a, @fig:a-2 and (@fig:a).\n";
+        let before =
+            "![A](a.png){#fig:a}\n\n![B](b.png){#fig:b}\n\n@fig:a, @fig:a-2 and (@fig:a).\n";
         let after = before.replace("{#fig:a}", "{#fig:cat}");
         assert_eq!(
             follow_labels(before, &after),
@@ -1137,7 +1211,8 @@ mod tests {
         let taken = before.replace("{#fig:a}", "{#fig:b}");
         assert_eq!(follow_labels(before, &taken), taken);
         // Moving items around isn't renaming.
-        let swapped = "![B](b.png){#fig:b}\n\n![A](a.png){#fig:a}\n\n@fig:a, @fig:a-2 and (@fig:a).\n";
+        let swapped =
+            "![B](b.png){#fig:b}\n\n![A](a.png){#fig:a}\n\n@fig:a, @fig:a-2 and (@fig:a).\n";
         assert_eq!(follow_labels(before, swapped), swapped);
         assert!(relabel_changes("x@fig:a @fig:a:b", "fig:a", "fig:z").is_empty());
     }
@@ -1148,9 +1223,15 @@ mod tests {
         assert_eq!(ref_label("eq", "???"), "");
         let items = scan("![x](a.png){#fig:a-cat}").items;
         assert_eq!(unique_label("fig", "A *cat*", &items, ""), "fig:a-cat-2");
-        assert_eq!(unique_label("fig", "A *cat*", &items, "fig:a-cat"), "fig:a-cat");
+        assert_eq!(
+            unique_label("fig", "A *cat*", &items, "fig:a-cat"),
+            "fig:a-cat"
+        );
         assert_eq!(unique_label("tbl", "", &items, ""), "tbl:table");
-        assert_eq!(unique_label("fig", "one two three four five", &[], ""), "fig:one-two-three-four");
+        assert_eq!(
+            unique_label("fig", "one two three four five", &[], ""),
+            "fig:one-two-three-four"
+        );
     }
 
     #[test]
@@ -1178,7 +1259,10 @@ mod tests {
         let md = "| a |\n|---|\n| 1 |\n\nSee";
         let s = scan(md);
         let (out, cursor) = insert_cross_ref(md, &s.items[0], md.len()..md.len(), false);
-        assert_eq!(out, "| a |\n|---|\n| 1 |\n\nTable: {#tbl:table}\n\nSee @tbl:table");
+        assert_eq!(
+            out,
+            "| a |\n|---|\n| 1 |\n\nTable: {#tbl:table}\n\nSee @tbl:table"
+        );
         assert_eq!(cursor, out.len());
         let quoted = scan("> ![a](a.png)\n> ![b](b.png)\n> Figure: In a quote\n");
         assert_eq!(quoted.items[0].prefix, "> ");

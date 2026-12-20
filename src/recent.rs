@@ -21,9 +21,15 @@ fn read_state(file: &Path) -> Option<Vec<PathBuf>> {
 
 /// Keep PW's existing history, otherwise start from Peanut Writer's. A cleared list stays empty.
 pub fn load() -> Vec<PathBuf> {
-    let Some(dir) = crate::settings::app_dir() else { return Vec::new() };
+    let Some(dir) = crate::settings::app_dir() else {
+        return Vec::new();
+    };
     read_state(&dir.join("state.json"))
-        .or_else(|| std::fs::read_to_string(dir.join("recent")).ok().map(|s| s.lines().map(PathBuf::from).collect()))
+        .or_else(|| {
+            std::fs::read_to_string(dir.join("recent"))
+                .ok()
+                .map(|s| s.lines().map(PathBuf::from).collect())
+        })
         .or_else(|| read_state(&crate::settings::original_dir()?.join("state.json")))
         .unwrap_or_default()
 }
@@ -38,7 +44,10 @@ fn store(list: Vec<PathBuf>, cx: &mut App) {
                 crate::atomicfile::write(&f, &data)
             });
         if let Err(e) = saved {
-            eprintln!("pw: can't save the recent documents to {}: {e}", f.display());
+            eprintln!(
+                "pw: can't save the recent documents to {}: {e}",
+                f.display()
+            );
         }
     }
     crate::set_menus(cx);
@@ -105,10 +114,17 @@ mod tests {
     #[test]
     fn reads_peanut_writer_state_including_cleared_history() {
         let file = crate::atomicfile::test_dir().join("state.json");
-        std::fs::write(&file, r#"{"recent":["/d/Book.peanut/Book.md","/d/Other.md"]}"#).unwrap();
+        std::fs::write(
+            &file,
+            r#"{"recent":["/d/Book.peanut/Book.md","/d/Other.md"]}"#,
+        )
+        .unwrap();
         assert_eq!(
             read_state(&file).unwrap(),
-            [PathBuf::from("/d/Book.peanut/Book.md"), PathBuf::from("/d/Other.md")]
+            [
+                PathBuf::from("/d/Book.peanut/Book.md"),
+                PathBuf::from("/d/Other.md")
+            ]
         );
         std::fs::write(&file, r#"{"recent":null}"#).unwrap();
         assert_eq!(read_state(&file), Some(Vec::new()));

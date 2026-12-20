@@ -85,7 +85,11 @@ pub fn shown(rows: &[Row], folded: &HashSet<String>) -> Vec<(usize, bool)> {
         if r.level > hide {
             continue;
         }
-        hide = if folded.contains(&r.key) { r.level } else { u8::MAX };
+        hide = if folded.contains(&r.key) {
+            r.level
+        } else {
+            u8::MAX
+        };
         let parent = r.level > 0
             && rows
                 .get(i + 1)
@@ -210,7 +214,10 @@ re!(CODE, r"`[^`\n]*`");
 re!(IMAGES, r"!\[[^\]]*\]\([^)]*\)(\{[^}]*\})?");
 re!(LINKS, r"\[([^\]]*)\]\([^)]*\)");
 re!(CITES_ATTRS_HTML, r"\[[^\]]*@[^\]]*\]|\{[#.][^}]*\}|<[^>]+>");
-re!(URLS_REFS, r"(?i)\b(?:https?://|www\.)\S+|@[\p{L}\p{N}_:.-]+");
+re!(
+    URLS_REFS,
+    r"(?i)\b(?:https?://|www\.)\S+|@[\p{L}\p{N}_:.-]+"
+);
 re!(RUN_BREAK, r#"[.?!;:,()\[\]"“”\n]+"#);
 re!(CLOUD_WORD, r"\p{L}+(?:[-']\p{L}+)*");
 
@@ -219,7 +226,9 @@ fn without_fences(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut lines = s.split_inclusive('\n');
     while let Some(line) = lines.next() {
-        let Some(open) = FENCE_OPEN.captures(line).map(|c| c.get(0).unwrap().as_str().trim_start())
+        let Some(open) = FENCE_OPEN
+            .captures(line)
+            .map(|c| c.get(0).unwrap().as_str().trim_start())
         else {
             out.push_str(line);
             continue;
@@ -426,9 +435,15 @@ pub fn layout_cloud(
         })
         .collect();
     let left = boxes[0].left;
-    let right = boxes.iter().map(|b| b.right).fold(f32::NEG_INFINITY, f32::max);
+    let right = boxes
+        .iter()
+        .map(|b| b.right)
+        .fold(f32::NEG_INFINITY, f32::max);
     let top = boxes.iter().map(|b| b.top).fold(f32::INFINITY, f32::min);
-    let bottom = boxes.iter().map(|b| b.bottom).fold(f32::NEG_INFINITY, f32::max);
+    let bottom = boxes
+        .iter()
+        .map(|b| b.bottom)
+        .fold(f32::NEG_INFINITY, f32::max);
     let scale = (width * 0.96 / (right - left))
         .min(height * 0.96 / (bottom - top))
         .min(height * 0.45 / placed[0].size);
@@ -560,13 +575,22 @@ mod tests {
         .collect();
         assert_eq!(f, want);
         let quoted = word_frequencies("Apples.\n\n> Pears pears.\n", false, false);
-        assert_eq!(quoted, [Frequency { text: "apples".into(), value: 1 }]);
+        assert_eq!(
+            quoted,
+            [Frequency {
+                text: "apples".into(),
+                value: 1
+            }]
+        );
     }
 
     #[test]
     fn cloud_words_dont_overlap() {
         let words: Vec<Frequency> = (1..=30)
-            .map(|i| Frequency { text: "w".repeat(i % 7 + 2), value: 31 - i })
+            .map(|i| Frequency {
+                text: "w".repeat(i % 7 + 2),
+                value: 31 - i,
+            })
             .collect();
         let measure = |t: &str, size: f32| {
             let w = t.len() as f32 * size * 0.6;
@@ -580,10 +604,16 @@ mod tests {
         };
         for (i, p) in placed.iter().enumerate() {
             let (l, r, t, b) = ink(p);
-            assert!(l >= -400. && r <= 400. && t >= -200. && b <= 200., "{p:?} outside the box");
+            assert!(
+                l >= -400. && r <= 400. && t >= -200. && b <= 200.,
+                "{p:?} outside the box"
+            );
             for q in &placed[i + 1..] {
                 let (l2, r2, t2, b2) = ink(q);
-                assert!(r <= l2 || r2 <= l || b <= t2 || b2 <= t, "{p:?} overlaps {q:?}");
+                assert!(
+                    r <= l2 || r2 <= l || b <= t2 || b2 <= t,
+                    "{p:?} overlaps {q:?}"
+                );
             }
         }
         assert!(placed[0].size > placed[29].size);

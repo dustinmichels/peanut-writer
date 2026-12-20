@@ -41,7 +41,9 @@ pub enum Status {
     Idle,
     Checking,
     /// After Check for Updates…: this version is the newest.
-    UpToDate { current: String },
+    UpToDate {
+        current: String,
+    },
     Available(Release),
     Downloading(Release),
     /// Downloaded and staged: Restart & Apply.
@@ -61,7 +63,10 @@ impl Global for GlobalUpdater {}
 
 /// Sets the updater up; in a release build running from an app bundle, also checks now and daily.
 pub fn init(cx: &mut App) {
-    let e = cx.new(|_| Updater { status: Status::Idle, staged: None });
+    let e = cx.new(|_| Updater {
+        status: Status::Idle,
+        staged: None,
+    });
     cx.set_global(GlobalUpdater(e));
     let Ok(bundle) = app_bundle() else { return };
     if cfg!(debug_assertions) {
@@ -113,13 +118,17 @@ fn run_check(asked: bool, cx: &mut App) {
         set(Status::Checking, None, cx);
     }
     let current = env!("CARGO_PKG_VERSION");
-    let task = cx.background_executor().spawn(async move { latest(current) });
+    let task = cx
+        .background_executor()
+        .spawn(async move { latest(current) });
     cx.spawn(async move |cx| {
         let result = task.await;
         cx.update(|cx| {
             let status = match result {
                 Ok(Some(rel)) => Status::Available(rel),
-                Ok(None) if asked => Status::UpToDate { current: current.into() },
+                Ok(None) if asked => Status::UpToDate {
+                    current: current.into(),
+                },
                 Err(e) if asked => Status::Failed(format!("Couldn’t check for updates: {e}")),
                 Err(e) => {
                     eprintln!("pw: checking for updates: {e}");
@@ -150,9 +159,13 @@ pub fn release_notes(cx: &mut App) {
 /// Update (Download, for a copy that can't replace itself): downloads and stages the offered
 /// release, then `Status::Ready`.
 pub fn update(cx: &mut App) {
-    let Status::Available(rel) = status(cx) else { return };
+    let Status::Available(rel) = status(cx) else {
+        return;
+    };
     if rel.cant_replace.is_some() {
-        cx.open_url(&format!("https://github.com/{RELEASE_REPO}/releases/latest/download/{DMG}"));
+        cx.open_url(&format!(
+            "https://github.com/{RELEASE_REPO}/releases/latest/download/{DMG}"
+        ));
         set(Status::Idle, None, cx);
         return;
     }
@@ -165,7 +178,11 @@ pub fn update(cx: &mut App) {
         let result = task.await;
         cx.update(|cx| match result {
             Ok(app) => set(Status::Ready(rel), Some(app), cx),
-            Err(e) => set(Status::Failed(format!("Couldn’t download the update: {e}")), None, cx),
+            Err(e) => set(
+                Status::Failed(format!("Couldn’t download the update: {e}")),
+                None,
+                cx,
+            ),
         });
     })
     .detach();
@@ -175,11 +192,17 @@ pub fn update(cx: &mut App) {
 /// unsaved documents) and reopens it.
 pub fn restart_and_apply(cx: &mut App) {
     let Some(u) = updater(cx) else { return };
-    let Some(new) = u.read(cx).staged.clone() else { return };
+    let Some(new) = u.read(cx).staged.clone() else {
+        return;
+    };
     match apply(&new) {
         // shortcut: a cancelled quit leaves the new app swapped in, reopened whenever this one ends.
         Ok(()) => cx.dispatch_action(&crate::Quit),
-        Err(e) => set(Status::Failed(format!("Couldn’t apply the update: {e}")), None, cx),
+        Err(e) => set(
+            Status::Failed(format!("Couldn’t apply the update: {e}")),
+            None,
+            cx,
+        ),
     }
 }
 
@@ -192,7 +215,11 @@ fn latest(current: &str) -> Result<Option<Release>, String> {
         .call()
     {
         Err(ureq::Error::StatusCode(404)) => return Ok(None), // no release yet
-        r => r.map_err(|e| e.to_string())?.body_mut().read_to_string().map_err(|e| e.to_string())?,
+        r => r
+            .map_err(|e| e.to_string())?
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| e.to_string())?,
     };
     let v: serde_json::Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
     let tag = v["tag_name"].as_str().unwrap_or_default();
@@ -226,7 +253,9 @@ fn newer(a: &str, b: &str) -> bool {
 /// The .app this runs from.
 fn app_bundle() -> io::Result<PathBuf> {
     let exe = std::env::current_exe()?.canonicalize()?;
-    let macos = exe.parent().filter(|d| d.file_name().is_some_and(|n| n == "MacOS"));
+    let macos = exe
+        .parent()
+        .filter(|d| d.file_name().is_some_and(|n| n == "MacOS"));
     match macos.and_then(Path::parent).and_then(Path::parent) {
         Some(b) if b.extension().is_some_and(|e| e == "app") => Ok(b.to_path_buf()),
         _ => Err(io::Error::other("not in an app bundle")),
@@ -247,14 +276,18 @@ fn why_not_replaceable() -> Option<String> {
             std::fs::remove_dir(&probe).ok();
             None
         }
-        Err(_) => Some("This copy can’t update itself where it is; it needs to be in Applications.".into()),
+        Err(_) => Some(
+            "This copy can’t update itself where it is; it needs to be in Applications.".into(),
+        ),
     }
 }
 
 /// Deletes updates staged beside the app but never applied, which would otherwise sit in
 /// Applications as a hidden second copy.
 fn remove_abandoned(bundle: &Path) {
-    let Some(parent) = bundle.parent() else { return };
+    let Some(parent) = bundle.parent() else {
+        return;
+    };
     for e in std::fs::read_dir(parent).into_iter().flatten().flatten() {
         if e.file_name().to_string_lossy().starts_with(STAGING_PREFIX)
             && let Err(err) = std::fs::remove_dir_all(e.path())
@@ -295,7 +328,10 @@ fn stage_in(rel: &Release, bundle: &Path, dir: &Path) -> Result<PathBuf, String>
             .map_err(|e| e.to_string())?;
         let want = sums
             .lines()
-            .find_map(|l| l.strip_suffix(DMG).map(|h| h.trim().trim_end_matches('*').trim().to_string()))
+            .find_map(|l| {
+                l.strip_suffix(DMG)
+                    .map(|h| h.trim().trim_end_matches('*').trim().to_string())
+            })
             .ok_or(format!("{CHECKSUMS} doesn't list {DMG}"))?;
         let got = run(Command::new("shasum").args(["-a", "256"]).arg(&dmg))?;
         if got.split_whitespace().next() != Some(want.as_str()) {
@@ -305,7 +341,14 @@ fn stage_in(rel: &Release, bundle: &Path, dir: &Path) -> Result<PathBuf, String>
 
     let mnt = dir.join("mnt");
     run(Command::new("hdiutil")
-        .args(["attach", "-nobrowse", "-readonly", "-noautoopen", "-quiet", "-mountpoint"])
+        .args([
+            "attach",
+            "-nobrowse",
+            "-readonly",
+            "-noautoopen",
+            "-quiet",
+            "-mountpoint",
+        ])
         .arg(&mnt)
         .arg(&dmg))?;
     let copied = (|| {

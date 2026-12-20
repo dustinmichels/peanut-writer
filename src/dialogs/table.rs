@@ -348,7 +348,13 @@ impl TableDialog {
 }
 
 /// A small button in a tool group.
-fn tool(id: &'static str, icon_name: &str, tip: &'static str, on: bool, off: bool) -> gpui::Stateful<gpui::Div> {
+fn tool(
+    id: &'static str,
+    icon_name: &str,
+    tip: &'static str,
+    on: bool,
+    off: bool,
+) -> gpui::Stateful<gpui::Div> {
     let t = theme();
     div()
         .id(id)
@@ -378,9 +384,12 @@ pub(super) fn caption_row(
         .gap(px(6.))
         .child(input(caption).flex_1())
         .child(
-            disabled(super::icon_btn("caption-footnote", "footprints", "Footnote…"), empty)
-                .tooltip(tooltip("Add a footnote to the caption, at the cursor"))
-                .on_click(move |_, w, cx| add(false, w, cx)),
+            disabled(
+                super::icon_btn("caption-footnote", "footprints", "Footnote…"),
+                empty,
+            )
+            .tooltip(tooltip("Add a footnote to the caption, at the cursor"))
+            .on_click(move |_, w, cx| add(false, w, cx)),
         )
         .child(
             disabled(super::icon_btn("caption-cite", "quote", "Citation…"), empty)
@@ -406,7 +415,11 @@ impl Render for TableDialog {
         let set_align = |a: Align| {
             cx.listener(move |this: &mut Self, _, _, cx| {
                 let c = this.cur.1;
-                this.table.align[c] = if this.table.align[c] == a { Align::None } else { a };
+                this.table.align[c] = if this.table.align[c] == a {
+                    Align::None
+                } else {
+                    a
+                };
                 cx.notify();
             })
         };
@@ -417,58 +430,154 @@ impl Render for TableDialog {
                 segs()
                     .child(div().px(px(4.)).child(icon("rows-3").size(px(14.))))
                     .child(
-                        tool("row-above", "arrow-up-to-line", "Insert row above", false, cr == 0)
-                            .on_click(cx.listener(|this, _, w, cx| {
-                                if this.cur.0 > 0 {
-                                    this.edit(|t, (r, c)| { t.insert_row(r - 1); (r, c) }, w, cx)
-                                }
-                            })),
+                        tool(
+                            "row-above",
+                            "arrow-up-to-line",
+                            "Insert row above",
+                            false,
+                            cr == 0,
+                        )
+                        .on_click(cx.listener(|this, _, w, cx| {
+                            if this.cur.0 > 0 {
+                                this.edit(
+                                    |t, (r, c)| {
+                                        t.insert_row(r - 1);
+                                        (r, c)
+                                    },
+                                    w,
+                                    cx,
+                                )
+                            }
+                        })),
                     )
                     .child(
-                        tool("row-below", "arrow-down-to-line", "Insert row below", false, false)
-                            .on_click(cx.listener(|this, _, w, cx| {
-                                this.edit(|t, (r, c)| { t.insert_row(r); (r + 1, c) }, w, cx)
-                            })),
+                        tool(
+                            "row-below",
+                            "arrow-down-to-line",
+                            "Insert row below",
+                            false,
+                            false,
+                        )
+                        .on_click(cx.listener(|this, _, w, cx| {
+                            this.edit(
+                                |t, (r, c)| {
+                                    t.insert_row(r);
+                                    (r + 1, c)
+                                },
+                                w,
+                                cx,
+                            )
+                        })),
                     )
                     .child(
-                        tool("row-delete", "trash-2", "Delete row", false, cr == 0 || n_rows <= 1)
-                            .on_click(cx.listener(|this, _, w, cx| {
-                                if this.cur.0 > 0 && this.table.rows.len() > 1 {
-                                    this.edit(|t, (r, c)| { t.delete_row(r - 1); (r.min(t.rows.len()), c) }, w, cx)
-                                }
-                            })),
+                        tool(
+                            "row-delete",
+                            "trash-2",
+                            "Delete row",
+                            false,
+                            cr == 0 || n_rows <= 1,
+                        )
+                        .on_click(cx.listener(|this, _, w, cx| {
+                            if this.cur.0 > 0 && this.table.rows.len() > 1 {
+                                this.edit(
+                                    |t, (r, c)| {
+                                        t.delete_row(r - 1);
+                                        (r.min(t.rows.len()), c)
+                                    },
+                                    w,
+                                    cx,
+                                )
+                            }
+                        })),
                     ),
             )
             .child(
                 segs()
                     .child(div().px(px(4.)).child(icon("columns-3").size(px(14.))))
                     .child(
-                        tool("col-left", "arrow-left-to-line", "Insert column left", false, false)
-                            .on_click(cx.listener(|this, _, w, cx| {
-                                this.edit(|t, (r, c)| { t.insert_col(c); (r, c) }, w, cx)
-                            })),
+                        tool(
+                            "col-left",
+                            "arrow-left-to-line",
+                            "Insert column left",
+                            false,
+                            false,
+                        )
+                        .on_click(cx.listener(|this, _, w, cx| {
+                            this.edit(
+                                |t, (r, c)| {
+                                    t.insert_col(c);
+                                    (r, c)
+                                },
+                                w,
+                                cx,
+                            )
+                        })),
                     )
                     .child(
-                        tool("col-right", "arrow-right-to-line", "Insert column right", false, false)
-                            .on_click(cx.listener(|this, _, w, cx| {
-                                this.edit(|t, (r, c)| { t.insert_col(c + 1); (r, c + 1) }, w, cx)
-                            })),
+                        tool(
+                            "col-right",
+                            "arrow-right-to-line",
+                            "Insert column right",
+                            false,
+                            false,
+                        )
+                        .on_click(cx.listener(|this, _, w, cx| {
+                            this.edit(
+                                |t, (r, c)| {
+                                    t.insert_col(c + 1);
+                                    (r, c + 1)
+                                },
+                                w,
+                                cx,
+                            )
+                        })),
                     )
                     .child(
                         tool("col-delete", "trash-2", "Delete column", false, n_cols <= 1)
                             .on_click(cx.listener(|this, _, w, cx| {
-                                this.edit(|t, (r, c)| { t.delete_col(c); (r, c) }, w, cx)
+                                this.edit(
+                                    |t, (r, c)| {
+                                        t.delete_col(c);
+                                        (r, c)
+                                    },
+                                    w,
+                                    cx,
+                                )
                             })),
                     ),
             )
             .child(
                 segs()
-                    .child(tool("align-left", "align-left", "Align left", align == Align::Left, false)
-                        .on_click(set_align(Align::Left)))
-                    .child(tool("align-center", "align-center", "Center", align == Align::Center, false)
-                        .on_click(set_align(Align::Center)))
-                    .child(tool("align-right", "align-right", "Align right", align == Align::Right, false)
-                        .on_click(set_align(Align::Right))),
+                    .child(
+                        tool(
+                            "align-left",
+                            "align-left",
+                            "Align left",
+                            align == Align::Left,
+                            false,
+                        )
+                        .on_click(set_align(Align::Left)),
+                    )
+                    .child(
+                        tool(
+                            "align-center",
+                            "align-center",
+                            "Center",
+                            align == Align::Center,
+                            false,
+                        )
+                        .on_click(set_align(Align::Center)),
+                    )
+                    .child(
+                        tool(
+                            "align-right",
+                            "align-right",
+                            "Align right",
+                            align == Align::Right,
+                            false,
+                        )
+                        .on_click(set_align(Align::Right)),
+                    ),
             );
         let grid = div()
             .id("table-grid")
@@ -489,7 +598,9 @@ impl Render for TableDialog {
                         .border_r_1()
                         .border_b_1()
                         .border_color(t.border)
-                        .when(r == 0, |d| d.bg(t.panel).font_weight(gpui::FontWeight::SEMIBOLD))
+                        .when(r == 0, |d| {
+                            d.bg(t.panel).font_weight(gpui::FontWeight::SEMIBOLD)
+                        })
                         .when(c == cc, |d| d.bg(t.active.opacity(0.5)))
                         .child(f.clone())
                 }))
@@ -503,7 +614,8 @@ impl Render for TableDialog {
         let empty = self.caption.read(cx).text().trim().is_empty();
         let this = cx.entity().downgrade();
         let on_add = move |citation: bool, _: &mut Window, cx: &mut gpui::App| {
-            this.update(cx, |this, cx| this.add_in_caption(citation, cx)).ok();
+            this.update(cx, |this, cx| this.add_in_caption(citation, cx))
+                .ok();
         };
         modal(
             "table-dialog",
@@ -522,7 +634,11 @@ impl Render for TableDialog {
                 ))
                 .child(tools)
                 .child(grid)
-                .child(field("Reference name", input(&self.label).w(px(240.)), None))
+                .child(field(
+                    "Reference name",
+                    input(&self.label).w(px(240.)),
+                    None,
+                ))
                 .child(footer(
                     editing
                         .then(|| {
@@ -597,23 +713,28 @@ impl Render for PasteTableDialog {
                 .border_1()
                 .border_color(t.border)
                 .rounded(px(8.))
-                .children(std::iter::once(&tb.header).chain(tb.rows.iter().take(50)).enumerate().map(
-                    |(r, row)| {
-                        div().flex().children(row.iter().map(move |cell| {
-                            div()
-                                .w(px(120.))
-                                .flex_none()
-                                .px(px(6.))
-                                .py(px(4.))
-                                .truncate()
-                                .border_r_1()
-                                .border_b_1()
-                                .border_color(t.border)
-                                .when(r == 0, |d| d.bg(t.panel).font_weight(gpui::FontWeight::SEMIBOLD))
-                                .child(cell.clone())
-                        }))
-                    },
-                )),
+                .children(
+                    std::iter::once(&tb.header)
+                        .chain(tb.rows.iter().take(50))
+                        .enumerate()
+                        .map(|(r, row)| {
+                            div().flex().children(row.iter().map(move |cell| {
+                                div()
+                                    .w(px(120.))
+                                    .flex_none()
+                                    .px(px(6.))
+                                    .py(px(4.))
+                                    .truncate()
+                                    .border_r_1()
+                                    .border_b_1()
+                                    .border_color(t.border)
+                                    .when(r == 0, |d| {
+                                        d.bg(t.panel).font_weight(gpui::FontWeight::SEMIBOLD)
+                                    })
+                                    .child(cell.clone())
+                            }))
+                        }),
+                ),
             None => div()
                 .id("paste-preview")
                 .p(px(20.))

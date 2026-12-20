@@ -196,7 +196,13 @@ impl SettingsDialog {
         let filter = cx.new(|cx| TextField::new("Filter settings", cx));
         let author = cx.new(|cx| {
             let mut f = TextField::new("Your full name", cx);
-            f.set_text(global.author.as_deref().unwrap_or_else(|| crate::document::account_name()), cx);
+            f.set_text(
+                global
+                    .author
+                    .as_deref()
+                    .unwrap_or_else(|| crate::document::account_name()),
+                cx,
+            );
             f
         });
         let subs = vec![
@@ -229,7 +235,9 @@ impl SettingsDialog {
 
     fn write(&mut self, document: bool, key: &str, value: Option<Value>, cx: &mut Context<Self>) {
         let path = if document {
-            self.md.as_deref().map(|md| crate::document::sidecar(md, "settings.json"))
+            self.md
+                .as_deref()
+                .map(|md| crate::document::sidecar(md, "settings.json"))
         } else {
             settings::global_file()
         };
@@ -335,7 +343,9 @@ impl Render for SettingsDialog {
                                 .border_color(if on { t.accent } else { t.border_strong })
                                 .when(on, |d| d.bg(t.accent))
                                 .cursor_pointer()
-                                .when(on, |d| d.child(icon("check").size(px(13.)).text_color(gpui::white())))
+                                .when(on, |d| {
+                                    d.child(icon("check").size(px(13.)).text_color(gpui::white()))
+                                })
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.change(key, Some(Value::Bool(!on)), cx)
                                 })),
@@ -363,39 +373,42 @@ impl Render for SettingsDialog {
                     }))
                     .into_any_element(),
             };
-            list = list.child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(px(12.))
-                    .py(px(6.))
-                    .when(dimmed, |d| d.opacity(0.5))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .child(div().text_color(t.ink).child(f.label))
-                            .child(div().text_size(px(12.)).text_color(t.muted).child(f.hint)),
-                    )
-                    .child(control)
-                    .child(
-                        div()
-                            .id(gpui::SharedString::from(format!("{}-reset", f.label)))
-                            .w(px(18.))
-                            .text_color(t.muted)
-                            .cursor_pointer()
-                            .when(own, |d| {
-                                d.child("↺")
-                                    .tooltip(tooltip(if self.document_pane {
-                                        "Use the global setting"
-                                    } else {
-                                        "Reset to the default"
-                                    }))
-                                    .on_click(cx.listener(move |this, _, _, cx| this.change(key, None, cx)))
-                            }),
-                    ),
-            );
+            list =
+                list.child(
+                    div()
+                        .flex()
+                        .items_start()
+                        .gap(px(12.))
+                        .py(px(6.))
+                        .when(dimmed, |d| d.opacity(0.5))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .child(div().text_color(t.ink).child(f.label))
+                                .child(div().text_size(px(12.)).text_color(t.muted).child(f.hint)),
+                        )
+                        .child(control)
+                        .child(
+                            div()
+                                .id(gpui::SharedString::from(format!("{}-reset", f.label)))
+                                .w(px(18.))
+                                .text_color(t.muted)
+                                .cursor_pointer()
+                                .when(own, |d| {
+                                    d.child("↺")
+                                        .tooltip(tooltip(if self.document_pane {
+                                            "Use the global setting"
+                                        } else {
+                                            "Reset to the default"
+                                        }))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.change(key, None, cx)
+                                        }))
+                                }),
+                        ),
+                );
         }
         if !self.document_pane && matches("other default author new document full name") {
             list = list
@@ -419,9 +432,11 @@ impl Render for SettingsDialog {
                                 .flex_col()
                                 .flex_1()
                                 .child("Default author")
-                                .child(div().text_size(px(12.)).text_color(t.muted).child(
-                                    "A new document's author. Leave empty for no author.",
-                                )),
+                                .child(
+                                    div().text_size(px(12.)).text_color(t.muted).child(
+                                        "A new document's author. Leave empty for no author.",
+                                    ),
+                                ),
                         )
                         .child(
                             div()

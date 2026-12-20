@@ -226,7 +226,10 @@ fn paint_line(x: f32, width: f32, y: f32, s: &Shaped, window: &mut Window, cx: &
             let (tw, mid) = (f32::from(tag.width()) + 20., y + s.height / 2.);
             let tx = x + (width - tw) / 2.;
             window.paint_quad(fill(rect(x, mid - 0.5, tx - x - 8., 1.), t.border));
-            window.paint_quad(fill(rect(tx + tw + 8., mid - 0.5, tx - x - 8., 1.), t.border));
+            window.paint_quad(fill(
+                rect(tx + tw + 8., mid - 0.5, tx - x - 8., 1.),
+                t.border,
+            ));
             window.paint_quad(quad(
                 rect(tx, mid - 11., tw, 22.),
                 Corners::all(px(11.)),
@@ -363,7 +366,14 @@ fn paint_line(x: f32, width: f32, y: f32, s: &Shaped, window: &mut Window, cx: &
             ));
             let my = y + s.height / 2. - 10.;
             title
-                .paint(point(px(x + 12.), px(my)), px(20.), TextAlign::Left, None, window, cx)
+                .paint(
+                    point(px(x + 12.), px(my)),
+                    px(20.),
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                )
                 .ok();
             let dw = f32::from(depth.width());
             depth

@@ -15,8 +15,13 @@ pub const SIZE: u32 = 160;
 /// Value noise on a lattice of `period` cells that wraps, so the tile does too.
 fn noise(x: f32, y: f32, period: u32, seed: u32) -> f32 {
     let lattice = |i: i64, j: i64| {
-        let (i, j) = (i.rem_euclid(period as i64) as u32, j.rem_euclid(period as i64) as u32);
-        let mut h = i.wrapping_mul(0x8da6_b343) ^ j.wrapping_mul(0xd816_3841) ^ seed.wrapping_mul(0xcb1a_b31f);
+        let (i, j) = (
+            i.rem_euclid(period as i64) as u32,
+            j.rem_euclid(period as i64) as u32,
+        );
+        let mut h = i.wrapping_mul(0x8da6_b343)
+            ^ j.wrapping_mul(0xd816_3841)
+            ^ seed.wrapping_mul(0xcb1a_b31f);
         h ^= h >> 13;
         h = h.wrapping_mul(0x5bd1_e995);
         h ^= h >> 15;

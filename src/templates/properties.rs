@@ -27,9 +27,24 @@ const SHOWABLE: &[(&str, &str, &str, &str)] = &[
     ("subtitle", "Subtitle", "", ""),
     ("author", "Author", "", ""),
     ("date", "Date", "e.g. March 3, 2026", ""),
-    ("topic", "Topic", "e.g. Essay 2: The French Revolution (optional)", "Templates show it beside the author and date."),
-    ("header", "Header/footer", "e.g. HIST 101, Acme Corp., Project Atlas", "A class, team, project or company. Templates show it in the page header or footer."),
-    ("abstract", "Abstract", "A short summary (optional)", "One paragraph."),
+    (
+        "topic",
+        "Topic",
+        "e.g. Essay 2: The French Revolution (optional)",
+        "Templates show it beside the author and date.",
+    ),
+    (
+        "header",
+        "Header/footer",
+        "e.g. HIST 101, Acme Corp., Project Atlas",
+        "A class, team, project or company. Templates show it in the page header or footer.",
+    ),
+    (
+        "abstract",
+        "Abstract",
+        "A short summary (optional)",
+        "One paragraph.",
+    ),
 ];
 
 pub struct PropertiesDialog {
@@ -56,7 +71,13 @@ impl PropertiesDialog {
     /// For the document `text`; `has_custom` offers its own template.
     pub fn new(text: &str, has_custom: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let props = read_properties(text);
-        let get = |k: &str| props.iter().find(|(key, _)| key == k).map_or("", |(_, v)| v.as_str()).to_string();
+        let get = |k: &str| {
+            props
+                .iter()
+                .find(|(key, _)| key == k)
+                .map_or("", |(_, v)| v.as_str())
+                .to_string()
+        };
         let mut subs = Vec::new();
         let fields: Vec<(&'static str, Entity<TextField>)> = SHOWABLE
             .iter()
@@ -80,8 +101,15 @@ impl PropertiesDialog {
             .map(|k| k.trim().to_lowercase())
             .filter(|k| !k.is_empty())
             .collect();
-        let hidden = SHOWABLE.iter().map(|s| s.0).filter(|k| names.iter().any(|n| n == k)).collect();
-        let other_hidden = names.into_iter().filter(|n| !SHOWABLE.iter().any(|s| s.0 == n)).collect();
+        let hidden = SHOWABLE
+            .iter()
+            .map(|s| s.0)
+            .filter(|k| names.iter().any(|n| n == k))
+            .collect();
+        let other_hidden = names
+            .into_iter()
+            .filter(|n| !SHOWABLE.iter().any(|s| s.0 == n))
+            .collect();
         fields[0].1.focus_handle(cx).focus(window, cx);
         let mut template = get("template");
         if template.is_empty() {
@@ -117,9 +145,16 @@ impl PropertiesDialog {
     }
 
     fn done(&mut self, cx: &mut Context<Self>) {
-        let mut out: Vec<(String, String)> =
-            self.fields.iter().map(|(k, f)| (k.to_string(), f.read(cx).text().to_string())).collect();
-        let template = if self.template == templates::DEFAULT { String::new() } else { self.template.clone() };
+        let mut out: Vec<(String, String)> = self
+            .fields
+            .iter()
+            .map(|(k, f)| (k.to_string(), f.read(cx).text().to_string()))
+            .collect();
+        let template = if self.template == templates::DEFAULT {
+            String::new()
+        } else {
+            self.template.clone()
+        };
         out.push(("template".into(), template));
         let hide: Vec<String> = SHOWABLE
             .iter()
@@ -167,13 +202,19 @@ impl Render for PropertiesDialog {
                                         div()
                                             .id(SharedString::from(format!("eye-{k}")))
                                             .cursor_pointer()
-                                            .child(icon(if hidden { "eye-off" } else { "eye" }).size(px(14.)).text_color(t.muted))
+                                            .child(
+                                                icon(if hidden { "eye-off" } else { "eye" })
+                                                    .size(px(14.))
+                                                    .text_color(t.muted),
+                                            )
                                             .tooltip(tooltip(if hidden {
                                                 "Hidden: click to show it in the document"
                                             } else {
                                                 "Shown: click to hide it in the document"
                                             }))
-                                            .on_click(cx.listener(move |this, _, _, cx| this.toggle(k, cx))),
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.toggle(k, cx)
+                                            })),
                                     ),
                             )
                             .when(k == "date", |d| {
@@ -181,14 +222,22 @@ impl Render for PropertiesDialog {
                                 d.child(
                                     btn("date-today", "Today", false)
                                         .tooltip(tooltip("Today: always show the current date"))
-                                        .on_click(move |_, _, cx| f.update(cx, |f, cx| f.set_text("today", cx))),
+                                        .on_click(move |_, _, cx| {
+                                            f.update(cx, |f, cx| f.set_text("today", cx))
+                                        }),
                                 )
                             }),
                     )
-                    .when(!hint.is_empty(), |d| d.child(div().text_size(px(12.)).text_color(t.muted).child(hint))),
+                    .when(!hint.is_empty(), |d| {
+                        d.child(div().text_size(px(12.)).text_color(t.muted).child(hint))
+                    }),
             );
         }
-        let current = self.templates.iter().find(|tp| tp.id == self.template).map_or(self.template.clone(), |tp| tp.name.clone());
+        let current = self
+            .templates
+            .iter()
+            .find(|tp| tp.id == self.template)
+            .map_or(self.template.clone(), |tp| tp.name.clone());
         form = form.child(
             div()
                 .flex()
@@ -253,14 +302,27 @@ impl Render for PropertiesDialog {
                 .flex_col()
                 .gap(px(10.))
                 .font_family(UI_FONT)
-                .child(div().id("props-form").max_h(px(560.)).overflow_y_scroll().child(form))
+                .child(
+                    div()
+                        .id("props-form")
+                        .max_h(px(560.))
+                        .overflow_y_scroll()
+                        .child(form),
+                )
                 .child(
                     div()
                         .flex()
                         .justify_end()
                         .gap(px(8.))
-                        .child(btn("props-cancel", "Cancel", false).on_click(cx.listener(|_, _, _, cx| cx.emit(PropertiesEvent::Close))))
-                        .child(btn("props-done", "Done", true).on_click(cx.listener(|this, _, _, cx| this.done(cx)))),
+                        .child(
+                            btn("props-cancel", "Cancel", false).on_click(
+                                cx.listener(|_, _, _, cx| cx.emit(PropertiesEvent::Close)),
+                            ),
+                        )
+                        .child(
+                            btn("props-done", "Done", true)
+                                .on_click(cx.listener(|this, _, _, cx| this.done(cx))),
+                        ),
                 ),
         )
     }
@@ -288,13 +350,18 @@ fn front_matter(text: &str) -> Option<(Vec<&str>, usize)> {
 fn key_of(line: &str) -> Option<String> {
     let (k, _) = line.split_once(':')?;
     let k = k.trim();
-    (!k.is_empty() && k.chars().all(|c| c.is_ascii_alphabetic() || c == '_' || c == '-')).then(|| k.to_lowercase())
+    (!k.is_empty()
+        && k.chars()
+            .all(|c| c.is_ascii_alphabetic() || c == '_' || c == '-'))
+    .then(|| k.to_lowercase())
 }
 
 /// A front matter value as read: one in quotes loses them (double quotes take their escapes).
 fn unquote(v: &str) -> String {
     let b = v.as_bytes();
-    if b.len() < 2 || !((b[0] == b'"' && b[b.len() - 1] == b'"') || (b[0] == b'\'' && b[b.len() - 1] == b'\'')) {
+    if b.len() < 2
+        || !((b[0] == b'"' && b[b.len() - 1] == b'"') || (b[0] == b'\'' && b[b.len() - 1] == b'\''))
+    {
         return v.to_string();
     }
     let inner = &v[1..v.len() - 1];
@@ -347,7 +414,9 @@ fn quote(v: &str) -> String {
 
 /// The front matter's properties as written (`date: today` stays "today"), by key.
 pub fn read_properties(text: &str) -> Vec<(String, String)> {
-    let Some((lines, _)) = front_matter(text) else { return Vec::new() };
+    let Some((lines, _)) = front_matter(text) else {
+        return Vec::new();
+    };
     lines
         .iter()
         .filter_map(|l| Some((key_of(l)?, unquote(l.split_once(':')?.1.trim()))))
@@ -375,10 +444,18 @@ pub fn set_properties(text: &str, props: &[(String, String)]) -> String {
         }
     }
     if out.iter().all(|l| l.trim().is_empty()) {
-        return if end > 0 { body.strip_prefix('\n').unwrap_or(body).to_string() } else { text.to_string() };
+        return if end > 0 {
+            body.strip_prefix('\n').unwrap_or(body).to_string()
+        } else {
+            text.to_string()
+        };
     }
     // A blank line between the properties and a new block's text.
-    let gap = if end == 0 && !body.is_empty() && !body.starts_with('\n') { "\n" } else { "" };
+    let gap = if end == 0 && !body.is_empty() && !body.starts_with('\n') {
+        "\n"
+    } else {
+        ""
+    };
     format!("---\n{}\n---\n{gap}{body}", out.join("\n"))
 }
 
@@ -387,18 +464,42 @@ mod tests {
     use super::*;
 
     fn props(kv: &[(&str, &str)]) -> Vec<(String, String)> {
-        kv.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+        kv.iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
     }
 
     #[test]
     fn templates_properties_set_add_and_remove() {
         let text = "---\ntitle: Old\nauthor: Ann\nzotero: x\n---\n\nBody\n";
-        let got = set_properties(text, &props(&[("title", "New: a story"), ("author", ""), ("hide", "date, title")]));
-        assert_eq!(got, "---\ntitle: \"New: a story\"\nzotero: x\nhide: date, title\n---\n\nBody\n");
-        assert_eq!(read_properties(&got)[0], ("title".into(), "New: a story".into()));
-        assert_eq!(set_properties("Body\n", &props(&[("title", "T")])), "---\ntitle: T\n---\n\nBody\n");
-        assert_eq!(set_properties("---\ntitle: T\n---\n\nBody\n", &props(&[("title", "")])), "Body\n");
-        assert_eq!(set_properties("Body\n", &props(&[("title", "  ")])), "Body\n");
+        let got = set_properties(
+            text,
+            &props(&[
+                ("title", "New: a story"),
+                ("author", ""),
+                ("hide", "date, title"),
+            ]),
+        );
+        assert_eq!(
+            got,
+            "---\ntitle: \"New: a story\"\nzotero: x\nhide: date, title\n---\n\nBody\n"
+        );
+        assert_eq!(
+            read_properties(&got)[0],
+            ("title".into(), "New: a story".into())
+        );
+        assert_eq!(
+            set_properties("Body\n", &props(&[("title", "T")])),
+            "---\ntitle: T\n---\n\nBody\n"
+        );
+        assert_eq!(
+            set_properties("---\ntitle: T\n---\n\nBody\n", &props(&[("title", "")])),
+            "Body\n"
+        );
+        assert_eq!(
+            set_properties("Body\n", &props(&[("title", "  ")])),
+            "Body\n"
+        );
     }
 
     #[test]

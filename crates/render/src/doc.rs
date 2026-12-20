@@ -1069,13 +1069,22 @@ fn caption_notes(xs: Vec<RInl>) -> Vec<RInl> {
         for m in HIDDEN_NOTE.captures_iter(t) {
             let whole = m.get(0).unwrap();
             if whole.start() > last {
-                out.push(RInl { k: K::Text(t[last..whole.start()].into()), r: x.r.clone() });
+                out.push(RInl {
+                    k: K::Text(t[last..whole.start()].into()),
+                    r: x.r.clone(),
+                });
             }
-            out.push(RInl { k: K::FnRef(m[1].into()), r: x.r.clone() });
+            out.push(RInl {
+                k: K::FnRef(m[1].into()),
+                r: x.r.clone(),
+            });
             last = whole.end();
         }
         if last < t.len() {
-            out.push(RInl { k: K::Text(t[last..].into()), r: x.r.clone() });
+            out.push(RInl {
+                k: K::Text(t[last..].into()),
+                r: x.r.clone(),
+            });
         }
     }
     out
@@ -1117,7 +1126,11 @@ fn hide_caption_notes(line: &str) -> Option<String> {
         return None;
     }
     let hidden = CAPTION_NOTE.replace_all(alt, "\x02^$1\x03");
-    Some(format!("{}{hidden}{}", &line[..start + 2], &line[start + 2 + alt.len()..]))
+    Some(format!(
+        "{}{hidden}{}",
+        &line[..start + 2],
+        &line[start + 2 + alt.len()..]
+    ))
 }
 
 re!(CAPTION_NOTE, r"\[\^([^\]\s\[]+)\]");
@@ -2465,7 +2478,9 @@ pub fn section_words(text: &str, quotes: bool) -> Vec<Section> {
     while at < text.len() {
         let end = text[at..].find('\n').map_or(text.len(), |i| at + i);
         let line = &text[at..end];
-        let f = SECTION_FENCE.captures(line).map(|c| c.get(1).unwrap().as_str());
+        let f = SECTION_FENCE
+            .captures(line)
+            .map(|c| c.get(1).unwrap().as_str());
         match f {
             Some(f)
                 if fence.is_empty()
@@ -2483,7 +2498,12 @@ pub fn section_words(text: &str, quotes: bool) -> Vec<Section> {
         }
         at = end + 1;
     }
-    let ends: Vec<usize> = cuts.iter().skip(1).map(|c| c.0).chain([text.len()]).collect();
+    let ends: Vec<usize> = cuts
+        .iter()
+        .skip(1)
+        .map(|c| c.0)
+        .chain([text.len()])
+        .collect();
     cuts.into_iter()
         .zip(ends)
         .map(|((from, level, title), to)| Section {
@@ -2628,7 +2648,11 @@ mod tests {
                         .filter(|x| x.ty == FOOTNOTE)
                         .map(|x| x.blocks.iter().map(|b| plain_text(&b.inlines)).collect())
                         .collect();
-                    caps.push((b.ty, plain_text(&b.caption).contains("A shell") || b.ty == TABLE, notes));
+                    caps.push((
+                        b.ty,
+                        plain_text(&b.caption).contains("A shell") || b.ty == TABLE,
+                        notes,
+                    ));
                 }
                 if b.ty == CODE_BLOCK {
                     code = b.text.clone();
@@ -2638,7 +2662,10 @@ mod tests {
         );
         assert_eq!(
             caps,
-            [(FIGURE, true, vec!["Fig note.".to_string()]), (TABLE, true, vec!["Tab note.".to_string()])]
+            [
+                (FIGURE, true, vec!["Fig note.".to_string()]),
+                (TABLE, true, vec!["Tab note.".to_string()])
+            ]
         );
         assert_eq!(code, "![x[^f]](p.png)", "code stays as written");
     }
@@ -2828,11 +2855,16 @@ More apples.";
     fn sections() {
         let md = "---\ntitle: T\n---\nIntro words.\n\n# The *first* {#sec:a}\n\nOne.\n\n```\n# not a heading\n```\n\n## Sub ##\n\nTwo three.\n\n> quoted\n";
         let s = section_words(md, true);
-        let got: Vec<(u8, &str, usize)> =
-            s.iter().map(|s| (s.level, s.title.as_str(), s.words)).collect();
+        let got: Vec<(u8, &str, usize)> = s
+            .iter()
+            .map(|s| (s.level, s.title.as_str(), s.words))
+            .collect();
         assert_eq!(got, [(0, "", 2), (1, "The first", 3), (2, "Sub", 4)]);
         assert_eq!(s.iter().map(|s| s.words).sum::<usize>(), word_count(md));
-        assert_eq!(&md[s[2].range.clone()], "## Sub ##\n\nTwo three.\n\n> quoted\n");
+        assert_eq!(
+            &md[s[2].range.clone()],
+            "## Sub ##\n\nTwo three.\n\n> quoted\n"
+        );
         assert_eq!(section_words(md, false)[2].words, 3);
         // No words before the first heading: no section for them.
         assert_eq!(section_words("# A\n", true).len(), 1);

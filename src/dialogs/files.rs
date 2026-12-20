@@ -102,8 +102,13 @@ pub fn rename_images(dir: &Path, names: &[(String, String)]) -> io::Result<Vec<(
         if name.is_empty() || name.contains(['/', '\\', ':']) || name.starts_with('.') {
             return Err(io::Error::other(format!("“{name}” can't be a file name")));
         }
-        let ext = p.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
-        let has = Path::new(&name).extension().map(|e| e.to_string_lossy().to_lowercase());
+        let ext = p
+            .extension()
+            .map(|e| e.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let has = Path::new(&name)
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase());
         if !ext.is_empty() && has.as_deref() != Some(&ext.to_lowercase()) {
             name = format!("{name}.{ext}");
         }
@@ -114,11 +119,17 @@ pub fn rename_images(dir: &Path, names: &[(String, String)]) -> io::Result<Vec<(
         // Case-insensitive, as on macOS: a change of case only is the same file.
         let key = to.to_string_lossy().to_lowercase();
         if !taken.insert(key) {
-            return Err(io::Error::other(format!("two pictures can't both be named {name}")));
+            return Err(io::Error::other(format!(
+                "two pictures can't both be named {name}"
+            )));
         }
-        let same = to.to_string_lossy().eq_ignore_ascii_case(&p.to_string_lossy());
+        let same = to
+            .to_string_lossy()
+            .eq_ignore_ascii_case(&p.to_string_lossy());
         if !same && std::fs::symlink_metadata(&to).is_ok() {
-            return Err(io::Error::other(format!("there's already a file named {name}")));
+            return Err(io::Error::other(format!(
+                "there's already a file named {name}"
+            )));
         }
         moves.push((p, to));
         let dir_part = src.rfind('/').map_or("", |i| &src[..=i]);
@@ -141,7 +152,11 @@ pub fn crop_image(dir: &Path, src: &str, rect: (u32, u32, u32, u32)) -> io::Resu
     let part = img.crop_imm(x, y, w, h);
     // JPEG stays JPEG; the rest become PNG.
     let (part, format, ext) = match format {
-        image::ImageFormat::Jpeg => (image::DynamicImage::ImageRgb8(part.to_rgb8()), format, "jpg"),
+        image::ImageFormat::Jpeg => (
+            image::DynamicImage::ImageRgb8(part.to_rgb8()),
+            format,
+            "jpg",
+        ),
         _ => (part, image::ImageFormat::Png, "png"),
     };
     let mut bytes = Vec::new();
@@ -150,7 +165,14 @@ pub fn crop_image(dir: &Path, src: &str, rect: (u32, u32, u32, u32)) -> io::Resu
     let file = src.rsplit('/').next().unwrap_or(src);
     let stem = file.rsplit_once('.').map_or(file, |x| x.0);
     let stem = match stem.rfind("-cropped") {
-        Some(i) if stem[i + 8..].trim_start_matches('-').bytes().all(|b| b.is_ascii_digit()) => &stem[..i],
+        Some(i)
+            if stem[i + 8..]
+                .trim_start_matches('-')
+                .bytes()
+                .all(|b| b.is_ascii_digit()) =>
+        {
+            &stem[..i]
+        }
         _ => stem,
     };
     store_image(dir, &format!("{stem}-cropped.{ext}"), &bytes)
@@ -171,15 +193,33 @@ mod tests {
                 .unwrap();
             b
         };
-        assert_eq!(store_image(&dir, "My Photo.PNG", &png).unwrap(), "images/My-Photo.png");
-        assert_eq!(store_image(&dir, "My Photo.PNG", &png).unwrap(), "images/My-Photo.png");
+        assert_eq!(
+            store_image(&dir, "My Photo.PNG", &png).unwrap(),
+            "images/My-Photo.png"
+        );
+        assert_eq!(
+            store_image(&dir, "My Photo.PNG", &png).unwrap(),
+            "images/My-Photo.png"
+        );
         assert!(store_image(&dir, "notes.txt", b"x").is_err());
         let src = crop_image(&dir, "images/My-Photo.png", (1, 1, 2, 2)).unwrap();
         assert_eq!(src, "images/My-Photo-cropped.png");
         assert_eq!(image::image_dimensions(dir.join(&src)).unwrap(), (2, 2));
-        assert!(rename_images(&dir, &[("images/My-Photo.png".into(), "My-Photo-cropped".into())]).is_err());
+        assert!(
+            rename_images(
+                &dir,
+                &[("images/My-Photo.png".into(), "My-Photo-cropped".into())]
+            )
+            .is_err()
+        );
         let r = rename_images(&dir, &[("images/My-Photo.png".into(), "sunset".into())]).unwrap();
-        assert_eq!(r, [("images/My-Photo.png".to_string(), "images/sunset.png".to_string())]);
+        assert_eq!(
+            r,
+            [(
+                "images/My-Photo.png".to_string(),
+                "images/sunset.png".to_string()
+            )]
+        );
         assert!(dir.join("images/sunset.png").exists());
         std::fs::remove_dir_all(&dir).ok();
     }

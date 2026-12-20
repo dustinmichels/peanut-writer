@@ -1,8 +1,7 @@
 //! Link (⌘K): the address and text of a link made of the selection, or of the link at the
 //! cursor, which it can also remove.
 
-use gpui::{
-    Focusable,Context, Entity, EventEmitter, Subscription, Window, div, prelude::*, px};
+use gpui::{Context, Entity, EventEmitter, Focusable, Subscription, Window, div, prelude::*, px};
 use render::notes::{LinkAt, link_markdown};
 use theme::UI_FONT;
 
@@ -33,7 +32,10 @@ impl LinkDialog {
             f.set_text(&at.text, cx);
             f
         });
-        let on = |this: &mut Self, _: Entity<TextField>, e: &TextFieldEvent, cx: &mut Context<Self>| match e {
+        let on = |this: &mut Self,
+                  _: Entity<TextField>,
+                  e: &TextFieldEvent,
+                  cx: &mut Context<Self>| match e {
             TextFieldEvent::Submit { .. } => this.submit(cx),
             TextFieldEvent::Cancel => cx.emit(DialogEvent::Close),
             _ => {}

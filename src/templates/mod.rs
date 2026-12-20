@@ -66,7 +66,10 @@ pub(crate) fn shared_engine(cx: &mut App) -> Arc<Mutex<Option<Engine>>> {
 pub fn thumbnail(t: &Template, custom: Option<&Custom>, cx: &mut App) -> Option<Arc<Image>> {
     let key = thumb_key(t, custom);
     // Reading must not touch the global mutably: that notifies its observers, who redraw.
-    if let Some(img) = cx.try_global::<Thumbnails>().and_then(|g| g.images.get(&key)) {
+    if let Some(img) = cx
+        .try_global::<Thumbnails>()
+        .and_then(|g| g.images.get(&key))
+    {
         return img.clone();
     }
     let g = cx.default_global::<Thumbnails>();
@@ -120,7 +123,9 @@ pub fn typst_fonts(cx: &mut App) -> Option<Arc<Vec<String>>> {
 
 /// The document's own template: from `Name.template.json` beside `md`, or None.
 pub fn read_custom(md: Option<&Path>) -> Result<Option<Custom>, String> {
-    md.map_or(Ok(None), |md| templates::read_custom(&templates::custom_path(md)))
+    md.map_or(Ok(None), |md| {
+        templates::read_custom(&templates::custom_path(md))
+    })
 }
 
 /// Keeps `c` as the document's own template (beside `md`; an untitled one's stays in memory),
@@ -143,7 +148,11 @@ pub(crate) fn remove_custom(md: Option<&Path>) -> Result<(), String> {
 
 /// Shows `p` in Finder.
 pub(crate) fn reveal(p: &Path) {
-    std::process::Command::new("open").arg("-R").arg(p).spawn().ok();
+    std::process::Command::new("open")
+        .arg("-R")
+        .arg(p)
+        .spawn()
+        .ok();
 }
 
 /// Opens a folder in Finder, creating it first.

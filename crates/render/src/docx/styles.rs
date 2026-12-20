@@ -179,7 +179,13 @@ impl Writer<'_> {
                     "Title",
                     "Normal",
                     title_ppr(),
-                    rpr(&st.heading_font, st.heading_bold, false, &st.title_color, st.title_size),
+                    rpr(
+                        &st.heading_font,
+                        st.heading_bold,
+                        false,
+                        &st.title_color,
+                        st.title_size,
+                    ),
                 )
             },
             StyleDef {
@@ -189,12 +195,36 @@ impl Writer<'_> {
                     "Subtitle",
                     "Normal",
                     title_ppr(),
-                    rpr(&st.heading_font, false, false, &st.title_color, (fs * 1.3).max(st.title_size * 0.55)),
+                    rpr(
+                        &st.heading_font,
+                        false,
+                        false,
+                        &st.title_color,
+                        (fs * 1.3).max(st.title_size * 0.55),
+                    ),
                 )
             },
-            para("Author", "Author", "Normal", spacing(4.0, 2.0) + &no_indent() + &jc(title_jc), rpr("", false, false, "", fs * 1.15)),
-            para("Topic", "Topic", "Normal", spacing(0.0, 2.0) + &no_indent() + &jc(title_jc), rpr("", false, false, "", fs * 1.05)),
-            para("Date", "Date", "Normal", spacing(0.0, 2.0) + &no_indent() + &jc(title_jc), rpr("", false, false, "", fs * 1.05)),
+            para(
+                "Author",
+                "Author",
+                "Normal",
+                spacing(4.0, 2.0) + &no_indent() + &jc(title_jc),
+                rpr("", false, false, "", fs * 1.15),
+            ),
+            para(
+                "Topic",
+                "Topic",
+                "Normal",
+                spacing(0.0, 2.0) + &no_indent() + &jc(title_jc),
+                rpr("", false, false, "", fs * 1.05),
+            ),
+            para(
+                "Date",
+                "Date",
+                "Normal",
+                spacing(0.0, 2.0) + &no_indent() + &jc(title_jc),
+                rpr("", false, false, "", fs * 1.05),
+            ),
             para(
                 "AbstractTitle",
                 "Abstract Title",
@@ -214,7 +244,13 @@ impl Writer<'_> {
             // The body's first paragraph, and one after a heading, list,
             // figure or the like: Typst indents only a paragraph after a
             // paragraph.
-            defs.push(para("FirstParagraph", "First Paragraph", "Normal", no_indent(), String::new()));
+            defs.push(para(
+                "FirstParagraph",
+                "First Paragraph",
+                "Normal",
+                no_indent(),
+                String::new(),
+            ));
         }
         for level in 1..=6 {
             let size = self.heading_size(level);
@@ -249,11 +285,29 @@ impl Writer<'_> {
                 "caption",
                 "Normal",
                 spacing(4.0, caption_after) + &no_indent() + &jc("center"),
-                rpr("", false, st.caption_italic, &st.caption_color, st.caption_size),
+                rpr(
+                    "",
+                    false,
+                    st.caption_italic,
+                    &st.caption_color,
+                    st.caption_size,
+                ),
             )
         });
-        defs.push(para("Figure", "Figure", "Caption", spacing(6.0, 4.0) + &no_indent() + &jc("center"), String::new()));
-        defs.push(para("Equation", "Equation", "Normal", spacing(6.0, 6.0) + &no_indent() + &jc("center"), String::new()));
+        defs.push(para(
+            "Figure",
+            "Figure",
+            "Caption",
+            spacing(6.0, 4.0) + &no_indent() + &jc("center"),
+            String::new(),
+        ));
+        defs.push(para(
+            "Equation",
+            "Equation",
+            "Normal",
+            spacing(6.0, 6.0) + &no_indent() + &jc("center"),
+            String::new(),
+        ));
         defs.push(StyleDef {
             priority: 29,
             ..para(
@@ -320,7 +374,13 @@ impl Writer<'_> {
                     + &no_indent()
                     + &jc("left")
                     + r#"<w:outlineLvl w:val="9"/>"#,
-                rpr(&st.heading_font, st.heading_bold, false, &st.heading_color, self.heading_size(1)),
+                rpr(
+                    &st.heading_font,
+                    st.heading_bold,
+                    false,
+                    &st.heading_color,
+                    self.heading_size(1),
+                ),
             )
         });
         for level in 1..=6 {
@@ -448,7 +508,9 @@ impl Writer<'_> {
         } else {
             vec![&self.st.bullet]
         };
-        b.push_str(r#"<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>"#);
+        b.push_str(
+            r#"<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>"#,
+        );
         for l in 0..9 {
             b.push_str(&format!(
                 r#"<w:lvl w:ilvl="{l}"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="{}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="{}" w:hanging="360"/></w:pPr></w:lvl>"#,
@@ -458,7 +520,9 @@ impl Writer<'_> {
         }
         b.push_str("</w:abstractNum>");
         if self.st.numbered_headings {
-            b.push_str(r#"<w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="multilevel"/>"#);
+            b.push_str(
+                r#"<w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="multilevel"/>"#,
+            );
             let mut text = String::new();
             for l in 0..3 {
                 if l > 0 {

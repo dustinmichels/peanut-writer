@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use gpui::{
     App, Bounds, Context, EventEmitter, FocusHandle, Focusable, Hsla, KeyDownEvent, PathBuilder,
-    Pixels, Point, SharedString, ShapedLine, TextAlign, TextRun, Transformation, Window, canvas,
+    Pixels, Point, ShapedLine, SharedString, TextAlign, TextRun, Transformation, Window, canvas,
     deferred, div, fill, font, linear_color_stop, linear_gradient, point, prelude::*, px, radians,
     relative, size,
 };
@@ -190,7 +190,10 @@ impl StatsDialog {
             this.update(cx, |this, cx| {
                 this.saving = false;
                 this.message = Some(match result {
-                    Ok(()) => (format!("Saved the word cloud as {}.", path.display()), false),
+                    Ok(()) => (
+                        format!("Saved the word cloud as {}.", path.display()),
+                        false,
+                    ),
                     Err(e) => (format!("Couldn't save the word cloud: {e}"), true),
                 });
                 cx.notify();
@@ -204,11 +207,20 @@ impl StatsDialog {
         let t = theme();
         let totals = &self.table.totals;
         let words = totals.last().copied().unwrap_or(0);
-        let sections = self.table.rows.iter().filter(|r| r.level > 0 && !r.gone).count();
+        let sections = self
+            .table
+            .rows
+            .iter()
+            .filter(|r| r.level > 0 && !r.gone)
+            .count();
         let change = match self.backups.first() {
             Some((saved, _)) => {
                 let d = words as i64 - totals[0] as i64;
-                (stats::signed(d), format!("since {}", stats::when(*saved)), d.signum())
+                (
+                    stats::signed(d),
+                    format!("since {}", stats::when(*saved)),
+                    d.signum(),
+                )
             }
             None => ("—".into(), "no backups yet".into(), 0),
         };
@@ -280,103 +292,107 @@ impl StatsDialog {
                         .tooltip(tooltip("Now against the oldest backup")),
                 )
             });
-        let list = stats::shown(rows, &self.folded).into_iter().map(|(i, parent)| {
-            let r = &rows[i];
-            let minor = top.is_some_and(|top| r.level > top);
-            let indent = top.map_or(0, |top| r.level.saturating_sub(top)) as f32 * 16.;
-            let open = !self.folded.contains(&r.key);
-            let key = r.key.clone();
-            let fold = div().w(px(18.)).flex_none().when(parent, |d| {
-                d.child(
-                    div()
-                        .id(SharedString::from(format!("fold-{i}")))
-                        .cursor_pointer()
-                        .child(
-                            icon("chevron-down")
-                                .size(px(14.))
-                                .text_color(t.muted)
-                                .when(!open, |s| {
+        let list = stats::shown(rows, &self.folded)
+            .into_iter()
+            .map(|(i, parent)| {
+                let r = &rows[i];
+                let minor = top.is_some_and(|top| r.level > top);
+                let indent = top.map_or(0, |top| r.level.saturating_sub(top)) as f32 * 16.;
+                let open = !self.folded.contains(&r.key);
+                let key = r.key.clone();
+                let fold = div().w(px(18.)).flex_none().when(parent, |d| {
+                    d.child(
+                        div()
+                            .id(SharedString::from(format!("fold-{i}")))
+                            .cursor_pointer()
+                            .child(icon("chevron-down").size(px(14.)).text_color(t.muted).when(
+                                !open,
+                                |s| {
                                     s.with_transformation(Transformation::rotate(radians(
                                         -std::f32::consts::FRAC_PI_2,
                                     )))
-                                }),
-                        )
-                        .tooltip(tooltip(if open {
-                            "Hide subsections"
-                        } else {
-                            "Show subsections"
-                        }))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if !this.folded.remove(&key) {
-                                this.folded.insert(key.clone());
-                            }
-                            cx.notify();
-                        })),
-                )
-            });
-            let d = stats::delta(&r.counts);
-            div()
-                .id(SharedString::from(format!("row-{i}")))
-                .flex()
-                .items_center()
-                .gap(px(14.))
-                .px(px(8.))
-                .py(px(6.))
-                .rounded(px(8.))
-                .hover(|s| s.bg(t.hover))
-                .when(r.gone, |d| d.text_color(t.muted))
-                .child(
-                    div()
-                        .w(px(260.))
-                        .pl(px(indent))
-                        .flex()
-                        .items_center()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .when(!minor, |d| d.font_weight(gpui::FontWeight::SEMIBOLD))
-                        .child(fold)
-                        .child(section_title(r))
-                        .when(r.gone, |d| {
-                            d.child(
-                                div()
-                                    .ml(px(6.))
-                                    .text_size(px(11.))
-                                    .font_weight(gpui::FontWeight::NORMAL)
-                                    .child("removed"),
-                            )
-                        }),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .h(px(10.))
-                        .rounded(px(5.))
-                        .bg(t.panel)
-                        .overflow_hidden()
-                        .child(
-                            div()
-                                .h_full()
-                                .w(relative(now(r) as f32 / most as f32))
-                                .rounded(px(5.))
-                                .bg(linear_gradient(
-                                    90.,
-                                    linear_color_stop(t.roast, 0.),
-                                    linear_color_stop(t.accent, 1.),
-                                )),
-                        ),
-                )
-                .when(has_backups, |row| row.child(sparkline(&r.counts, t.accent)))
-                .child(num(64.).child(if r.gone { "—".into() } else { now(r).to_string() }))
-                .when(has_backups, |row| {
-                    row.child(
-                        num(64.)
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(trend_color(d.signum(), t.ink))
-                            .child(stats::signed(d)),
+                                },
+                            ))
+                            .tooltip(tooltip(if open {
+                                "Hide subsections"
+                            } else {
+                                "Show subsections"
+                            }))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if !this.folded.remove(&key) {
+                                    this.folded.insert(key.clone());
+                                }
+                                cx.notify();
+                            })),
                     )
-                })
-        });
+                });
+                let d = stats::delta(&r.counts);
+                div()
+                    .id(SharedString::from(format!("row-{i}")))
+                    .flex()
+                    .items_center()
+                    .gap(px(14.))
+                    .px(px(8.))
+                    .py(px(6.))
+                    .rounded(px(8.))
+                    .hover(|s| s.bg(t.hover))
+                    .when(r.gone, |d| d.text_color(t.muted))
+                    .child(
+                        div()
+                            .w(px(260.))
+                            .pl(px(indent))
+                            .flex()
+                            .items_center()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .when(!minor, |d| d.font_weight(gpui::FontWeight::SEMIBOLD))
+                            .child(fold)
+                            .child(section_title(r))
+                            .when(r.gone, |d| {
+                                d.child(
+                                    div()
+                                        .ml(px(6.))
+                                        .text_size(px(11.))
+                                        .font_weight(gpui::FontWeight::NORMAL)
+                                        .child("removed"),
+                                )
+                            }),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .h(px(10.))
+                            .rounded(px(5.))
+                            .bg(t.panel)
+                            .overflow_hidden()
+                            .child(
+                                div()
+                                    .h_full()
+                                    .w(relative(now(r) as f32 / most as f32))
+                                    .rounded(px(5.))
+                                    .bg(linear_gradient(
+                                        90.,
+                                        linear_color_stop(t.roast, 0.),
+                                        linear_color_stop(t.accent, 1.),
+                                    )),
+                            ),
+                    )
+                    .when(has_backups, |row| row.child(sparkline(&r.counts, t.accent)))
+                    .child(num(64.).child(if r.gone {
+                        "—".into()
+                    } else {
+                        now(r).to_string()
+                    }))
+                    .when(has_backups, |row| {
+                        row.child(
+                            num(64.)
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(trend_color(d.signum(), t.ink))
+                                .child(stats::signed(d)),
+                        )
+                    })
+            });
         div().flex().flex_col().child(head).children(list)
     }
 
@@ -385,7 +401,9 @@ impl StatsDialog {
         if self.backups.is_empty() {
             return div()
                 .text_color(t.muted)
-                .child("No backups yet: once the document has been backed up, its growth shows here.")
+                .child(
+                    "No backups yet: once the document has been backed up, its growth shows here.",
+                )
                 .into_any_element();
         }
         let labels: Vec<String> = self
@@ -412,18 +430,27 @@ impl StatsDialog {
             .text_color(t.quote)
             .child(cell(220.).child("Section"))
             .children(labels.iter().map(|l| num_cell().child(l.clone())));
-        let top = self.table.rows.iter().filter(|r| r.level > 0).map(|r| r.level).min();
-        let body = stats::shown(&self.table.rows, &self.folded).into_iter().map(|(i, _)| {
-            let r = &self.table.rows[i];
-            let indent = top.map_or(0, |top| r.level.saturating_sub(top)) as f32 * 16.;
-            div()
-                .flex()
-                .when(r.gone, |d| d.text_color(t.muted))
-                .child(cell(220.).pl(px(6. + indent)).child(section_title(r)))
-                .children(r.counts.iter().map(|c| {
-                    num_cell().child(c.map_or("—".to_string(), |c| c.to_string()))
-                }))
-        });
+        let top = self
+            .table
+            .rows
+            .iter()
+            .filter(|r| r.level > 0)
+            .map(|r| r.level)
+            .min();
+        let body =
+            stats::shown(&self.table.rows, &self.folded)
+                .into_iter()
+                .map(|(i, _)| {
+                    let r = &self.table.rows[i];
+                    let indent = top.map_or(0, |top| r.level.saturating_sub(top)) as f32 * 16.;
+                    div()
+                        .flex()
+                        .when(r.gone, |d| d.text_color(t.muted))
+                        .child(cell(220.).pl(px(6. + indent)).child(section_title(r)))
+                        .children(r.counts.iter().map(|c| {
+                            num_cell().child(c.map_or("—".to_string(), |c| c.to_string()))
+                        }))
+                });
         let footer = div()
             .flex()
             .font_weight(gpui::FontWeight::SEMIBOLD)
@@ -440,10 +467,14 @@ impl StatsDialog {
             .gap(px(16.))
             .child(history_chart(self.table.totals.clone(), labels))
             .child(
-                div()
-                    .id("history-table")
-                    .overflow_x_scroll()
-                    .child(div().flex().flex_col().child(header).children(body).child(footer)),
+                div().id("history-table").overflow_x_scroll().child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(header)
+                        .children(body)
+                        .child(footer),
+                ),
             )
             .into_any_element()
     }
@@ -480,12 +511,14 @@ impl StatsDialog {
             )
             .when(self.picking, |d| {
                 let choose = |i: Option<usize>| {
-                    cx.listener(move |this: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx| {
-                        this.cloud_section = i;
-                        this.picking = false;
-                        this.refreq();
-                        cx.notify();
-                    })
+                    cx.listener(
+                        move |this: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx| {
+                            this.cloud_section = i;
+                            this.picking = false;
+                            this.refreq();
+                            cx.notify();
+                        },
+                    )
                 };
                 d.child(deferred(
                     div()
@@ -504,11 +537,16 @@ impl StatsDialog {
                         .shadow_lg()
                         .occlude()
                         .child(
-                            option(usize::MAX, "Whole document".into(), self.cloud_section.is_none())
-                                .on_click(choose(None)),
+                            option(
+                                usize::MAX,
+                                "Whole document".into(),
+                                self.cloud_section.is_none(),
+                            )
+                            .on_click(choose(None)),
                         )
                         .children(self.sections.iter().enumerate().map(|(i, (l, _))| {
-                            option(i, l.clone(), self.cloud_section == Some(i)).on_click(choose(Some(i)))
+                            option(i, l.clone(), self.cloud_section == Some(i))
+                                .on_click(choose(Some(i)))
                         })),
                 ))
             });
@@ -530,16 +568,25 @@ impl StatsDialog {
                     .gap(px(6.))
                     .child("Words")
                     .child(step("cloud-fewer", "minus", -1))
-                    .child(div().w(px(26.)).flex().justify_center().text_color(t.muted).child(self.count.to_string()))
+                    .child(
+                        div()
+                            .w(px(26.))
+                            .flex()
+                            .justify_center()
+                            .text_color(t.muted)
+                            .child(self.count.to_string()),
+                    )
                     .child(step("cloud-more", "plus", 1)),
             )
-            .child(checkbox("cloud-phrases", "Phrases", self.phrases).on_click(cx.listener(
-                |this, _, _, cx| {
-                    this.phrases = !this.phrases;
-                    this.refreq();
-                    cx.notify();
-                },
-            )))
+            .child(
+                checkbox("cloud-phrases", "Phrases", self.phrases).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.phrases = !this.phrases;
+                        this.refreq();
+                        cx.notify();
+                    },
+                )),
+            )
             .child(div().flex_1())
             .child(
                 control_button("cloud-shuffle", "refresh-cw", "Shuffle")
@@ -553,7 +600,11 @@ impl StatsDialog {
                 control_button(
                     "cloud-save",
                     "image",
-                    if self.saving { "Saving…" } else { "Save as PNG" },
+                    if self.saving {
+                        "Saving…"
+                    } else {
+                        "Save as PNG"
+                    },
                 )
                 .tooltip(tooltip("Save as PNG: save the cloud as a picture"))
                 .when(self.freqs.is_empty() || self.saving, |d| d.opacity(0.5))
@@ -612,7 +663,13 @@ impl StatsDialog {
                         div()
                             .flex()
                             .justify_between()
-                            .child(div().overflow_hidden().whitespace_nowrap().text_ellipsis().child(w.text))
+                            .child(
+                                div()
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_ellipsis()
+                                    .child(w.text),
+                            )
                             .child(div().text_color(t.muted).child(w.value.to_string())),
                     )
                     .child(
@@ -630,9 +687,21 @@ impl StatsDialog {
             .flex_col()
             .gap(px(12.))
             .child(controls)
-            .child(div().flex_1().min_h_0().flex().gap(px(14.)).child(cloud).child(aside))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .gap(px(14.))
+                    .child(cloud)
+                    .child(aside),
+            )
             .when_some(self.message.clone(), |d, (m, failed)| {
-                d.child(div().text_color(if failed { t.danger } else { t.muted }).child(m))
+                d.child(
+                    div()
+                        .text_color(if failed { t.danger } else { t.muted })
+                        .child(m),
+                )
             })
     }
 }
@@ -756,7 +825,10 @@ fn num(w: f32) -> gpui::Div {
 
 fn section_title(r: &stats::Row) -> gpui::AnyElement {
     match (r.level, r.title.as_str()) {
-        (0, _) => div().italic().child("Before the first heading").into_any_element(),
+        (0, _) => div()
+            .italic()
+            .child("Before the first heading")
+            .into_any_element(),
         (_, "") => div().child("Untitled heading").into_any_element(),
         (_, t) => div().child(t.to_string()).into_any_element(),
     }
@@ -815,8 +887,19 @@ fn control_button(id: &'static str, icon_name: &str, label: &str) -> gpui::State
         })
 }
 
-fn shape(window: &Window, text: &str, size: f32, color: Hsla, bold: bool, family: &'static str) -> ShapedLine {
-    let f = if bold { font(family).bold() } else { font(family) };
+fn shape(
+    window: &Window,
+    text: &str,
+    size: f32,
+    color: Hsla,
+    bold: bool,
+    family: &'static str,
+) -> ShapedLine {
+    let f = if bold {
+        font(family).bold()
+    } else {
+        font(family)
+    };
     let run = TextRun {
         len: text.len(),
         font: f,
@@ -831,10 +914,24 @@ fn shape(window: &Window, text: &str, size: f32, color: Hsla, bold: bool, family
 }
 
 /// Paints `line` with its baseline at `y`, `align` of its width (0 left, 0.5 middle, 1 right) at `x`.
-fn paint_line(line: &ShapedLine, x: Pixels, y: Pixels, align: f32, window: &mut Window, cx: &mut App) {
+fn paint_line(
+    line: &ShapedLine,
+    x: Pixels,
+    y: Pixels,
+    align: f32,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let origin = point(x - line.width * align, y - line.ascent);
-    line.paint(origin, line.ascent + line.descent, TextAlign::Left, None, window, cx)
-        .ok();
+    line.paint(
+        origin,
+        line.ascent + line.descent,
+        TextAlign::Left,
+        None,
+        window,
+        cx,
+    )
+    .ok();
 }
 
 /// A section's words at each backup and now (missing counts as none), as a line.
@@ -922,7 +1019,12 @@ fn history_chart(totals: Vec<usize>, labels: Vec<String>) -> impl IntoElement {
             }
             stroke(&pts, 2.5, t.accent, window);
             for (i, p) in pts.iter().enumerate() {
-                let dot = |r: f32| Bounds::new(point(p.x - px(r), p.y - px(r)), size(px(2. * r), px(2. * r)));
+                let dot = |r: f32| {
+                    Bounds::new(
+                        point(p.x - px(r), p.y - px(r)),
+                        size(px(2. * r), px(2. * r)),
+                    )
+                };
                 window.paint_quad(fill(dot(5.75), t.roast).corner_radii(px(5.75)));
                 window.paint_quad(fill(dot(3.25), t.surface).corner_radii(px(3.25)));
                 let v = shape(window, &totals[i].to_string(), 11., t.roast, true, UI_FONT);
@@ -953,7 +1055,10 @@ fn cloud_canvas(
                 let words = &freqs[..count.min(freqs.len())];
                 // Ink by the font's advance; ascenders' and descenders' heights by eye.
                 let placed = stats::layout_cloud(words, w, h, seed, |text, size| {
-                    let half = shape(window, text, size, colors[0], true, CLOUD_FONT).width.as_f32() / 2.;
+                    let half = shape(window, text, size, colors[0], true, CLOUD_FONT)
+                        .width
+                        .as_f32()
+                        / 2.;
                     (half, half, size * 0.72, size * 0.2)
                 });
                 *c = Some((key, placed));
@@ -963,8 +1068,22 @@ fn cloud_canvas(
         move |b, placed, window, cx| {
             let center = b.center();
             for (i, p) in placed.iter().enumerate() {
-                let line = shape(window, &p.text, p.size, colors[i % colors.len()], true, CLOUD_FONT);
-                paint_line(&line, center.x + px(p.x), center.y + px(p.y), 0.5, window, cx);
+                let line = shape(
+                    window,
+                    &p.text,
+                    p.size,
+                    colors[i % colors.len()],
+                    true,
+                    CLOUD_FONT,
+                );
+                paint_line(
+                    &line,
+                    center.x + px(p.x),
+                    center.y + px(p.y),
+                    0.5,
+                    window,
+                    cx,
+                );
             }
         },
     )

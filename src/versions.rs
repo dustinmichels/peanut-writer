@@ -34,7 +34,12 @@ pub fn save(
     check_name(name)?;
     let root = dir(doc).join(FOLDER);
     let dest = root.join(name);
-    let exists = || io::Error::new(ErrorKind::AlreadyExists, format!("there's already a version of that name: “{name}”"));
+    let exists = || {
+        io::Error::new(
+            ErrorKind::AlreadyExists,
+            format!("there's already a version of that name: “{name}”"),
+        )
+    };
     let shared = match fs::symlink_metadata(&dest) {
         Ok(meta) if !meta.is_dir() => return Err(exists()),
         Ok(_) if fs::symlink_metadata(dest.join(file_name(doc))).is_ok() => return Err(exists()),
@@ -65,7 +70,10 @@ pub fn save(
         }
         // Moved in one at a time, the document's copy last, as list finds the
         // version by it; nothing of the other document's is replaced.
-        if names.iter().any(|n| fs::symlink_metadata(dest.join(n)).is_ok()) {
+        if names
+            .iter()
+            .any(|n| fs::symlink_metadata(dest.join(n)).is_ok())
+        {
             return Err(exists());
         }
         for (i, n) in names.iter().enumerate() {
@@ -122,19 +130,31 @@ pub fn restore(doc: &Path, name: &str) -> io::Result<String> {
 fn read(doc: &Path, name: &str) -> io::Result<Version> {
     let path = dir(doc).join(FOLDER).join(name).join(file_name(doc));
     let meta = fs::metadata(&path).map_err(|e| match e.kind() {
-        ErrorKind::NotFound => io::Error::new(ErrorKind::NotFound, format!("there's no version “{name}”")),
+        ErrorKind::NotFound => {
+            io::Error::new(ErrorKind::NotFound, format!("there's no version “{name}”"))
+        }
         _ => e,
     })?;
-    Ok(Version { name: name.to_owned(), saved: millis(meta.modified()?), path })
+    Ok(Version {
+        name: name.to_owned(),
+        saved: millis(meta.modified()?),
+        path,
+    })
 }
 
 /// Rejects names that aren't one visible folder.
 fn check_name(name: &str) -> io::Result<()> {
     if name.trim().is_empty() {
-        return Err(io::Error::new(ErrorKind::InvalidInput, "a version needs a name"));
+        return Err(io::Error::new(
+            ErrorKind::InvalidInput,
+            "a version needs a name",
+        ));
     }
     if name.starts_with('.') || name.contains(['/', '\\']) {
-        return Err(io::Error::new(ErrorKind::InvalidInput, format!("“{name}” can't be a version's name")));
+        return Err(io::Error::new(
+            ErrorKind::InvalidInput,
+            format!("“{name}” can't be a version's name"),
+        ));
     }
     Ok(())
 }
@@ -162,11 +182,17 @@ pub(crate) fn dir(p: &Path) -> &Path {
 }
 
 pub(crate) fn file_name(p: &Path) -> String {
-    p.file_name().unwrap_or_default().to_string_lossy().into_owned()
+    p.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
 }
 
 pub(crate) fn stem(p: &Path) -> String {
-    p.file_stem().unwrap_or_default().to_string_lossy().into_owned()
+    p.file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
 }
 
 #[cfg(test)]
@@ -207,10 +233,16 @@ mod tests {
         let v = save_draft(&doc, "Draft").unwrap();
         fs::write(&bib, "@book{newer,}").unwrap();
         for n in ["notes.md", "notes.template.json", "notes.docx", "notes.pdf"] {
-            assert!(d.join(FOLDER).join("Draft").join(n).exists(), "version lacks {n}");
+            assert!(
+                d.join(FOLDER).join("Draft").join(n).exists(),
+                "version lacks {n}"
+            );
         }
         assert!(!d.join(FOLDER).join("Draft/notes.settings.json").exists());
-        assert_eq!(save_draft(&doc, "Draft").unwrap_err().kind(), ErrorKind::AlreadyExists);
+        assert_eq!(
+            save_draft(&doc, "Draft").unwrap_err().kind(),
+            ErrorKind::AlreadyExists
+        );
 
         fs::write(&doc, "second").unwrap();
         fs::write(&set, r#"{"autoFormat":true}"#).unwrap();
@@ -263,7 +295,12 @@ mod tests {
         fs::write(&doc, "second").unwrap();
         fs::write(&tpl, "current").unwrap();
         fs::write(&set, "current").unwrap();
-        let chflags = |f: &str| std::process::Command::new("chflags").arg(f).arg(&doc).status();
+        let chflags = |f: &str| {
+            std::process::Command::new("chflags")
+                .arg(f)
+                .arg(&doc)
+                .status()
+        };
         if !chflags("uchg").is_ok_and(|s| s.success()) {
             return; // can't lock a file here
         }
@@ -272,7 +309,11 @@ mod tests {
         assert!(res.is_err(), "restore replaced a locked document");
         for p in [&doc, &tpl, &set] {
             let b = fs::read_to_string(p).unwrap_or_default();
-            assert!(b == "current" || b == "second", "{} holds {b:?}", p.display());
+            assert!(
+                b == "current" || b == "second",
+                "{} holds {b:?}",
+                p.display()
+            );
         }
     }
 }

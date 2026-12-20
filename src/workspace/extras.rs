@@ -375,9 +375,7 @@ impl Workspace {
                 }
                 bar
             }
-            Status::Downloading(rel) => {
-                bar.child(format!("Downloading PW {}…", rel.version))
-            }
+            Status::Downloading(rel) => bar.child(format!("Downloading PW {}…", rel.version)),
             Status::Ready(rel) => bar
                 .child(format!("PW {} is ready", rel.version))
                 .child(link(

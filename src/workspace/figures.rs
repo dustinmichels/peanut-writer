@@ -6,8 +6,8 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use gpui::{
-    Context, Focusable, Image, ImageFormat, IntoElement, ObjectFit, PathPromptOptions, Window, anchored,
-    deferred, div, img, prelude::*, px,
+    Context, Focusable, Image, ImageFormat, IntoElement, ObjectFit, PathPromptOptions, Window,
+    anchored, deferred, div, img, prelude::*, px,
 };
 use render::items::{self, Item, Kind, RefAt};
 use render::tables::Table;
@@ -52,7 +52,11 @@ impl Workspace {
     // ── Ribbon ──────────────────────────────────────────────────────────
 
     /// The Table button, with its size grid below while open.
-    pub(super) fn table_button(&self, id: &'static str, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn table_button(
+        &self,
+        id: &'static str,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         div()
             .flex()
             .flex_col()
@@ -67,18 +71,21 @@ impl Workspace {
             ))
             .children(self.table_picker.as_ref().map(|(picker, _)| {
                 deferred(
-                    anchored().offset(gpui::point(px(0.), px(64.))).snap_to_window_with_margin(px(8.)).child(
-                        div()
-                            .id("table-picker-pop")
-                            .occlude()
-                            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                                if !hovered {
-                                    this.table_picker = None;
-                                    cx.notify();
-                                }
-                            }))
-                            .child(picker.clone()),
-                    ),
+                    anchored()
+                        .offset(gpui::point(px(0.), px(64.)))
+                        .snap_to_window_with_margin(px(8.))
+                        .child(
+                            div()
+                                .id("table-picker-pop")
+                                .occlude()
+                                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                                    if !hovered {
+                                        this.table_picker = None;
+                                        cx.notify();
+                                    }
+                                }))
+                                .child(picker.clone()),
+                        ),
                 )
                 .with_priority(1)
             }))
@@ -87,10 +94,14 @@ impl Workspace {
     fn toggle_table_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.table_picker.take().is_none() {
             let picker = cx.new(|_| TableSizePicker::new());
-            let sub = cx.subscribe_in(&picker, window, |this, _, e: &TableSizePicked, window, cx| {
-                this.table_picker = None;
-                this.new_table(e.cols, e.rows, window, cx);
-            });
+            let sub = cx.subscribe_in(
+                &picker,
+                window,
+                |this, _, e: &TableSizePicked, window, cx| {
+                    this.table_picker = None;
+                    this.new_table(e.cols, e.rows, window, cx);
+                },
+            );
             self.table_picker = Some((picker, sub));
         }
         cx.notify();
@@ -177,7 +188,11 @@ impl Workspace {
                 )),
             ))
             .child(group(
-                &format!("{} · {}", plural(figures, "figure"), plural(tables, "table")),
+                &format!(
+                    "{} · {}",
+                    plural(figures, "figure"),
+                    plural(tables, "table")
+                ),
                 thumbs,
             ))
     }
@@ -187,15 +202,30 @@ impl Workspace {
         let t = theme();
         let name = format!("{} {}", x.kind.name(), x.number);
         let caption = render::notes::plain(&x.caption);
-        let title = if caption.trim().is_empty() { name } else { format!("{name}: {}", caption.trim()) };
-        let tag = format!("{} {}", if x.kind == Kind::Figure { "Fig." } else { "Tbl." }, x.number);
+        let title = if caption.trim().is_empty() {
+            name
+        } else {
+            format!("{name}: {}", caption.trim())
+        };
+        let tag = format!(
+            "{} {}",
+            if x.kind == Kind::Figure {
+                "Fig."
+            } else {
+                "Tbl."
+            },
+            x.number
+        );
         let picture = x
             .pictures
             .first()
             .zip(self.base_dir.as_ref())
             .map(|(p, dir)| dir.join(&p.src));
         let body = match (x.kind, picture) {
-            (Kind::Figure, Some(path)) => img(path).size_full().object_fit(ObjectFit::Cover).into_any_element(),
+            (Kind::Figure, Some(path)) => img(path)
+                .size_full()
+                .object_fit(ObjectFit::Cover)
+                .into_any_element(),
             (Kind::Table, _) => {
                 let tb = Table::parse(&self.editor.read(cx).text()[x.table.clone()]);
                 let cell = |s: &str, head: bool| {
@@ -214,12 +244,23 @@ impl Workspace {
                     .size_full()
                     .text_size(px(7.))
                     .text_color(t.ink)
-                    .children(std::iter::once(&tb.header).chain(tb.rows.iter().take(3)).enumerate().map(
-                        |(r, cells)| div().flex().children(cells.iter().take(3).map(|c| cell(c, r == 0))),
-                    ))
+                    .children(
+                        std::iter::once(&tb.header)
+                            .chain(tb.rows.iter().take(3))
+                            .enumerate()
+                            .map(|(r, cells)| {
+                                div()
+                                    .flex()
+                                    .children(cells.iter().take(3).map(|c| cell(c, r == 0)))
+                            }),
+                    )
                     .into_any_element()
             }
-            _ => div().m_auto().text_color(t.muted).child("?").into_any_element(),
+            _ => div()
+                .m_auto()
+                .text_color(t.muted)
+                .child("?")
+                .into_any_element(),
         };
         let (kind, range, inline) = (x.kind, x.range.clone(), !x.prefix.is_empty());
         div()
@@ -269,29 +310,48 @@ impl Workspace {
     /// figure then opens for its caption.
     pub(super) fn open_picture_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.new(|_| InsertPictureDialog::new(self.base_dir.clone()));
-        let sub = cx.subscribe_in(&view, window, |this, view, e: &DialogEvent, window, cx| match e {
-            DialogEvent::Insert { text, .. } => {
-                let at = this.insert_block(text, cx);
-                this.edit_figure(at..at, window, cx);
-            }
-            e => this.on_dialog_event(view, e, window, cx),
-        });
+        let sub = cx.subscribe_in(
+            &view,
+            window,
+            |this, view, e: &DialogEvent, window, cx| match e {
+                DialogEvent::Insert { text, .. } => {
+                    let at = this.insert_block(text, cx);
+                    this.edit_figure(at..at, window, cx);
+                }
+                e => this.on_dialog_event(view, e, window, cx),
+            },
+        );
         self.focus.focus(window, cx);
         self.set_modal(view, sub, cx);
     }
 
     /// Picture / Picture Grid (ribbon, `/`): chooses picture files, puts them in the document's
     /// `images/` as a new figure (two or more as a grid) and opens it for its caption.
-    pub(super) fn choose_pictures(&mut self, grid: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn choose_pictures(
+        &mut self,
+        grid: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(dir) = self.base_dir.clone() else {
-            self.flash("Save the document first: pictures go in its images folder".into(), cx);
+            self.flash(
+                "Save the document first: pictures go in its images folder".into(),
+                cx,
+            );
             return self.save_as(window, cx);
         };
         let rx = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
             multiple: grid,
-            prompt: Some(if grid { "Insert Pictures" } else { "Insert Picture" }.into()),
+            prompt: Some(
+                if grid {
+                    "Insert Pictures"
+                } else {
+                    "Insert Picture"
+                }
+                .into(),
+            ),
         });
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = rx.await else {
@@ -311,7 +371,12 @@ impl Workspace {
     }
 
     /// A figure or picture grid was clicked in the editor: its lines.
-    pub(super) fn edit_figure(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn edit_figure(
+        &mut self,
+        range: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let md = self.markdown(cx);
         let Some(item) = item_in(&md, Kind::Figure, &range) else {
             return;
@@ -325,7 +390,12 @@ impl Workspace {
     // ── Tables ──────────────────────────────────────────────────────────
 
     /// A table was clicked: its lines with its caption.
-    pub(super) fn edit_table(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn edit_table(
+        &mut self,
+        range: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let md = self.markdown(cx);
         let Some(item) = item_in(&md, Kind::Table, &range) else {
             return;
@@ -335,15 +405,30 @@ impl Workspace {
     }
 
     /// Opens the Table dialog to insert `table` (pasted cells, or a new one from the size picker).
-    pub(super) fn open_table_dialog(&mut self, table: Table, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_table_dialog(
+        &mut self,
+        table: Table,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let md = self.markdown(cx);
         let view = cx.new(|cx| TableDialog::new(md, None, table, window, cx));
         self.show_dialog(view, window, cx);
     }
 
     /// A new table of `cols` columns and `rows` rows, the header row counted.
-    pub(super) fn new_table(&mut self, cols: usize, rows: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_table_dialog(Table::empty(cols, rows.saturating_sub(1).max(1)), window, cx);
+    pub(super) fn new_table(
+        &mut self,
+        cols: usize,
+        rows: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_table_dialog(
+            Table::empty(cols, rows.saturating_sub(1).max(1)),
+            window,
+            cx,
+        );
     }
 
     /// Paste Table: cells copied from a spreadsheet or CSV text, then the Table dialog.
@@ -372,9 +457,17 @@ impl Workspace {
     }
 
     /// An equation was double-clicked: display lines or inline `$…$`.
-    pub(super) fn edit_equation(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn edit_equation(
+        &mut self,
+        range: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let md = self.markdown(cx);
-        let display = items::scan(&md).equations.iter().any(|e| e.range.start == range.start);
+        let display = items::scan(&md)
+            .equations
+            .iter()
+            .any(|e| e.range.start == range.start);
         if !display {
             // Inline math is edited in place: its TeX, selected, shows while the cursor's in it.
             let tex = range.start + 1..range.end.saturating_sub(1).max(range.start + 1);
@@ -382,7 +475,9 @@ impl Workspace {
             return self.editor.focus_handle(cx).focus(window, cx);
         }
         let engine = self.preview.read(cx).engine();
-        let view = cx.new(|cx| EquationDialog::new(md, Some(range), String::new(), None, engine, window, cx));
+        let view = cx.new(|cx| {
+            EquationDialog::new(md, Some(range), String::new(), None, engine, window, cx)
+        });
         self.show_dialog(view, window, cx);
     }
 
@@ -397,12 +492,20 @@ impl Workspace {
     }
 
     /// A cross-reference pill was clicked: its `@label`.
-    pub(super) fn edit_crossref(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn edit_crossref(
+        &mut self,
+        range: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let md = self.markdown(cx);
         let Some(label) = md.get(range.start + 1..range.end).map(str::to_string) else {
             return;
         };
-        let at = RefAt { range: range.clone(), label };
+        let at = RefAt {
+            range: range.clone(),
+            label,
+        };
         let view = cx.new(|cx| CrossRefDialog::new(md, range, Some(at), window, cx));
         self.show_dialog(view, window, cx);
     }
@@ -414,7 +517,12 @@ impl Workspace {
     }
 
     /// A rendered link was clicked.
-    pub(super) fn edit_link(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn edit_link(
+        &mut self,
+        range: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let at = render::notes::link_at(self.editor.read(cx).text(), range);
         let view = cx.new(|cx| LinkDialog::new(at, window, cx));
         self.show_dialog(view, window, cx);
@@ -433,13 +541,14 @@ impl Workspace {
     ) {
         let md = self.markdown(cx);
         let start = md[range.clone()].trim_start();
-        let name = if start.starts_with("```") || start.starts_with("~~~") || start.starts_with("    ") {
-            "this code block"
-        } else if start.starts_with("> [!") {
-            "this callout"
-        } else {
-            "this quote"
-        };
+        let name =
+            if start.starts_with("```") || start.starts_with("~~~") || start.starts_with("    ") {
+                "this code block"
+            } else if start.starts_with("> [!") {
+                "this callout"
+            } else {
+                "this quote"
+            };
         let view = cx.new(|_| DeleteBlockDialog::new(md, range, name.into(), &broken));
         self.show_dialog(view, window, cx);
     }

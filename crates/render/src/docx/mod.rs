@@ -533,7 +533,8 @@ impl Zip {
     pub(crate) fn add(&mut self, name: &str, body: &[u8]) {
         let mut crc = flate2::Crc::new();
         crc.update(body);
-        let mut enc = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut enc =
+            flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
         enc.write_all(body).expect("writing to memory");
         let packed = enc.finish().expect("writing to memory");
         let offset = self.data.len() as u32;

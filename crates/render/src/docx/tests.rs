@@ -212,7 +212,12 @@ fn unzip(data: &[u8]) -> HashMap<String, Vec<u8>> {
 }
 
 fn part(data: &[u8], name: &str) -> String {
-    String::from_utf8(unzip(data).remove(name).unwrap_or_else(|| panic!("no {name}"))).unwrap()
+    String::from_utf8(
+        unzip(data)
+            .remove(name)
+            .unwrap_or_else(|| panic!("no {name}")),
+    )
+    .unwrap()
 }
 
 fn part_xml(src: &str, dir: Option<&Path>, name: &str, st: &DocxStyle) -> String {
@@ -299,7 +304,8 @@ fn check_package(id: &str, data: &[u8], want_notes: usize) {
     for (name, b) in &files {
         if name.ends_with(".xml") || name.ends_with(".rels") {
             let text = std::str::from_utf8(b).unwrap();
-            let info = scan(text).unwrap_or_else(|e| panic!("{id}: {name} is not well-formed: {e}"));
+            let info =
+                scan(text).unwrap_or_else(|e| panic!("{id}: {name} is not well-formed: {e}"));
             infos.insert(name.clone(), info);
         }
     }
@@ -314,7 +320,11 @@ fn check_package(id: &str, data: &[u8], want_notes: usize) {
     // Relationship ids exist, internal targets are in the package, and
     // every media file is a target.
     let mut targets = HashSet::new();
-    for p in ["word/document.xml", "word/footnotes.xml", "word/footer1.xml"] {
+    for p in [
+        "word/document.xml",
+        "word/footnotes.xml",
+        "word/footer1.xml",
+    ] {
         if !files.contains_key(p) {
             continue;
         }
@@ -329,13 +339,19 @@ fn check_package(id: &str, data: &[u8], want_notes: usize) {
                 let target = r.attribute("Target").unwrap();
                 if r.attribute("TargetMode") != Some("External") {
                     let t = format!("word/{target}");
-                    assert!(files.contains_key(&t), "{id}: {rels_name} points at missing {target}");
+                    assert!(
+                        files.contains_key(&t),
+                        "{id}: {rels_name} points at missing {target}"
+                    );
                     targets.insert(t);
                 }
             }
         }
         for rid in &infos[p].rel_ids {
-            assert!(rels.contains(rid), "{id}: {p} uses {rid}, not in {rels_name}");
+            assert!(
+                rels.contains(rid),
+                "{id}: {p} uses {rid}, not in {rels_name}"
+            );
         }
     }
     for name in files.keys() {
@@ -372,7 +388,10 @@ fn docx_writes_every_template() {
         check_package(&t.id, &write(&d, Some(&dir), &st, &mut stub), want_notes);
         check_package(&t.id, &write(&d, Some(&dir), &st, &mut NoDraw), want_notes);
     }
-    assert!(stub.rasterized > 0, "rasterize was never called for the SVG");
+    assert!(
+        stub.rasterized > 0,
+        "rasterize was never called for the SVG"
+    );
     assert!(stub.drawn > 0, "equations was never called");
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -457,7 +476,10 @@ fn docx_bookmark_name() {
     let long = "x".repeat(60);
     for label in ["fig:a", "fig-a", "tbl:é", &long, &long] {
         let name = bookmark_name(label, &mut used);
-        assert!(name.len() <= 40 && name.starts_with('_'), "{label:?} → {name:?}");
+        assert!(
+            name.len() <= 40 && name.starts_with('_'),
+            "{label:?} → {name:?}"
+        );
         assert!(
             name.chars().all(|c| c == '_' || c.is_ascii_alphanumeric()),
             "{label:?} → {name:?}"
@@ -474,8 +496,16 @@ fn docx_numbered_items_in_footnotes() {
     let dir = temp_dir("notes");
     write_fixtures(&dir);
     let src = "Text.[^n] Then:\n\n![B](dot.png){#fig:b}\n\n[^n]: | A | B |\n    |---|---|\n    | 1 | 2 |\n\n    ![N](dot.png){#fig:n}\n";
-    let out = write(&doc::parse(src, Some(&dir)), Some(&dir), &style("classic"), &mut NoDraw);
-    let (body, notes) = (part(&out, "word/document.xml"), part(&out, "word/footnotes.xml"));
+    let out = write(
+        &doc::parse(src, Some(&dir)),
+        Some(&dir),
+        &style("classic"),
+        &mut NoDraw,
+    );
+    let (body, notes) = (
+        part(&out, "word/document.xml"),
+        part(&out, "word/footnotes.xml"),
+    );
     assert_eq!(
         body.matches("SEQ Figure").count(),
         2,
@@ -503,9 +533,8 @@ fn docx_footnote_mark_before_quoted_blocks() {
             &style("classic"),
         );
         let first = xml.split_once(r#"<w:footnote w:id="1">"#).unwrap().1;
-        let want = format!(
-            r#"<w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>{FOOTNOTE_MARK}</w:p>"#
-        );
+        let want =
+            format!(r#"<w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>{FOOTNOTE_MARK}</w:p>"#);
         assert!(
             first.starts_with(&want),
             "{note:?}: the note doesn't start with its mark on its own: {}",
@@ -525,8 +554,18 @@ fn docx_note_within_note() {
     let src = "Text.[^a]\n\n![Body](dot.png)\n\n[^a]: See.[^b]\n\n[^b]: - one\n\n    ```\n    two\n    ```\n\n    > three\n\n    ![Inner](dot.png)\n";
     let st = style("classic");
     let notes = part_xml(src, Some(&dir), "word/footnotes.xml", &st);
-    for want in [">one<", ">two<", ">three<", "<w:drawing>", ">Figure <", ">Inner<"] {
-        assert!(notes.contains(want), "the note within a note lost {want}: {notes}");
+    for want in [
+        ">one<",
+        ">two<",
+        ">three<",
+        "<w:drawing>",
+        ">Figure <",
+        ">Inner<",
+    ] {
+        assert!(
+            notes.contains(want),
+            "the note within a note lost {want}: {notes}"
+        );
     }
     let body = part_xml(src, Some(&dir), "word/document.xml", &st);
     assert_eq!(
@@ -548,7 +587,12 @@ fn docx_first_line_indent_only_after_paragraph() {
         &style("academic"),
     );
     let first = r#"<w:pPr><w:pStyle w:val="FirstParagraph"/></w:pPr>"#;
-    for (text, want) in [("One.", true), ("Two.", false), ("Three.", true), ("Four.", true)] {
+    for (text, want) in [
+        ("One.", true),
+        ("Two.", false),
+        ("Three.", true),
+        ("Four.", true),
+    ] {
         let before = xml
             .split_once(&format!(r#"<w:t xml:space="preserve">{text}"#))
             .unwrap()
@@ -590,11 +634,19 @@ fn docx_upright() {
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut stored, 100)
         .encode_image(&img)
         .unwrap();
-    assert_eq!(upright(stored.clone()), stored, "a JPEG without EXIF was re-encoded");
+    assert_eq!(
+        upright(stored.clone()),
+        stored,
+        "a JPEG without EXIF was re-encoded"
+    );
 
     let p = decode_pic(upright(with_orientation(&stored, 6))).expect("a picture");
     assert_eq!((p.px, p.py), (8, 16));
-    assert_eq!(jpeg_orientation(&p.data), 1, "the turned copy still says to turn it");
+    assert_eq!(
+        jpeg_orientation(&p.data),
+        1,
+        "the turned copy still says to turn it"
+    );
     let out = image::load_from_memory(&p.data).unwrap().to_rgb8();
     for (y, red, name) in [(2, true, "top"), (13, false, "bottom")] {
         let px = out.get_pixel(4, y);
@@ -622,7 +674,12 @@ fn docx_engine_formats_citations() {
         .export_docx(&req, &path)
         .unwrap_or_else(|e| panic!("{e}"));
     let body = part(&std::fs::read(&path).unwrap(), "word/document.xml");
-    for want in ["(Lee, 2019, p. 4)", "[nope?]", r#"<w:pStyle w:val="Bibliography"/>"#, "Shells"] {
+    for want in [
+        "(Lee, 2019, p. 4)",
+        "[nope?]",
+        r#"<w:pStyle w:val="Bibliography"/>"#,
+        "Shells",
+    ] {
         assert!(body.contains(want), "no {want}: {body}");
     }
     std::fs::remove_dir_all(&dir).ok();

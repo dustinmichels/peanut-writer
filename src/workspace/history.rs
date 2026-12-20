@@ -66,7 +66,10 @@ impl Workspace {
     /// into `versions/<name>/`.
     pub(super) fn save_version(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(md) = self.path.clone() else {
-            self.flash("Save the document first: versions are kept beside it".into(), cx);
+            self.flash(
+                "Save the document first: versions are kept beside it".into(),
+                cx,
+            );
             self.save_as(window, cx);
             return;
         };
@@ -99,12 +102,17 @@ impl Workspace {
                                 markdown,
                                 base_dir: md.parent().map(Path::to_path_buf),
                                 bibliography: Some(staged.with_extension("bib")),
-                                custom: crate::templates::read_custom(Some(staged)).map_err(std::io::Error::other)?,
+                                custom: crate::templates::read_custom(Some(staged))
+                                    .map_err(std::io::Error::other)?,
                                 template: None,
                             };
                             let mut engine = engine.lock().unwrap();
-                            engine.export_docx(&req, &staged.with_extension("docx")).map_err(std::io::Error::other)?;
-                            engine.export_pdf(&req, &staged.with_extension("pdf")).map_err(std::io::Error::other)
+                            engine
+                                .export_docx(&req, &staged.with_extension("docx"))
+                                .map_err(std::io::Error::other)?;
+                            engine
+                                .export_pdf(&req, &staged.with_extension("pdf"))
+                                .map_err(std::io::Error::other)
                         })
                         .map_err(|e| e.to_string())
                     }
@@ -129,7 +137,12 @@ impl Workspace {
 
     /// Opens a version: its text, settings and template replace the document's (after asking;
     /// the replaced text is backed up first).
-    pub(super) fn open_version(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_version(
+        &mut self,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(md) = self.path.clone() else { return };
         let rx = window.prompt(
             PromptLevel::Warning,
@@ -143,7 +156,9 @@ impl Workspace {
                 return;
             }
             this.update_in(cx, |this, window, cx| {
-                if this.path.as_ref() != Some(&md) || (this.dirty && !this.write_to(&md, window, cx)) {
+                if this.path.as_ref() != Some(&md)
+                    || (this.dirty && !this.write_to(&md, window, cx))
+                {
                     return;
                 }
                 if let Err(e) = backup::backup(&md, chrono::Local::now()) {
@@ -169,7 +184,13 @@ impl Workspace {
 
     /// Opens a backup: its text and references replace the document's, and pictures it shows that
     /// are missing come back (after asking; the replaced text is backed up first).
-    pub(super) fn open_backup(&mut self, b: PathBuf, saved: i64, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_backup(
+        &mut self,
+        b: PathBuf,
+        saved: i64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(md) = self.path.clone() else { return };
         let rx = window.prompt(
             PromptLevel::Warning,
@@ -183,7 +204,9 @@ impl Workspace {
                 return;
             }
             this.update_in(cx, |this, window, cx| {
-                if this.path.as_ref() != Some(&md) || (this.dirty && !this.write_to(&md, window, cx)) {
+                if this.path.as_ref() != Some(&md)
+                    || (this.dirty && !this.write_to(&md, window, cx))
+                {
                     return;
                 }
                 match backup::open(&md, &b) {
@@ -222,7 +245,12 @@ impl Workspace {
                     .flex_1()
                     .min_w_0()
                     .child(div().truncate().text_color(t.ink).child(v.name.clone()))
-                    .child(div().text_size(px(11.)).text_color(t.muted).child(when_ms(v.saved))),
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(t.muted)
+                            .child(when_ms(v.saved)),
+                    ),
             )
             .child(ribbon_button(
                 ("version-open", ix),
@@ -256,7 +284,9 @@ impl Workspace {
             .child(icon("file-clock").size(px(13.)).text_color(t.muted))
             .child(div().flex_1().truncate().child(when_ms(b.saved)))
             .tooltip(tooltip("Backup: open this autosaved copy"))
-            .on_click(cx.listener(move |this, _, w, cx| this.open_backup(path.clone(), saved, w, cx)))
+            .on_click(
+                cx.listener(move |this, _, w, cx| this.open_backup(path.clone(), saved, w, cx)),
+            )
     }
 
     pub(super) fn render_versions(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -413,8 +443,14 @@ impl Workspace {
             .map(|(i, v)| {
                 let name = v.name.clone();
                 small(("rv", i), v.name.clone())
-                    .tooltip(tooltip(format!("Open version “{}” ({})", v.name, when_ms(v.saved))))
-                    .on_click(cx.listener(move |this, _, w, cx| this.open_version(name.clone(), w, cx)))
+                    .tooltip(tooltip(format!(
+                        "Open version “{}” ({})",
+                        v.name,
+                        when_ms(v.saved)
+                    )))
+                    .on_click(
+                        cx.listener(move |this, _, w, cx| this.open_version(name.clone(), w, cx)),
+                    )
                     .into_any_element()
             })
             .collect();
@@ -428,7 +464,9 @@ impl Workspace {
                 let (path, saved) = (b.path.clone(), b.saved);
                 small(("rb", i), when_ms(b.saved))
                     .tooltip(tooltip("Backup: open this autosaved copy"))
-                    .on_click(cx.listener(move |this, _, w, cx| this.open_backup(path.clone(), saved, w, cx)))
+                    .on_click(cx.listener(move |this, _, w, cx| {
+                        this.open_backup(path.clone(), saved, w, cx)
+                    }))
                     .into_any_element()
             })
             .collect();

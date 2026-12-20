@@ -44,7 +44,10 @@ impl Focusable for ManageTemplates {
 }
 
 fn user_templates() -> Vec<Template> {
-    templates::list().into_iter().filter(|t| !t.builtin).collect()
+    templates::list()
+        .into_iter()
+        .filter(|t| !t.builtin)
+        .collect()
 }
 
 impl ManageTemplates {
@@ -81,7 +84,9 @@ impl ManageTemplates {
     }
 
     fn edit(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(t) = self.mine.iter().find(|t| t.id == id) else { return };
+        let Some(t) = self.mine.iter().find(|t| t.id == id) else {
+            return;
+        };
         let name = cx.new(|cx| {
             let mut f = TextField::new("Name", cx);
             f.set_text(&t.name, cx);
@@ -92,7 +97,10 @@ impl ManageTemplates {
             f.set_text(&t.description, cx);
             f
         });
-        let on = |this: &mut Self, _: Entity<TextField>, e: &TextFieldEvent, cx: &mut Context<Self>| match e {
+        let on = |this: &mut Self,
+                  _: Entity<TextField>,
+                  e: &TextFieldEvent,
+                  cx: &mut Context<Self>| match e {
             TextFieldEvent::Submit { .. } => this.save(cx),
             TextFieldEvent::Cancel => {
                 this.editing = None;
@@ -107,8 +115,13 @@ impl ManageTemplates {
     }
 
     fn save(&mut self, cx: &mut Context<Self>) {
-        let Some((id, name, description)) = &self.editing else { return };
-        let (name, description) = (name.read(cx).text().to_string(), description.read(cx).text().to_string());
+        let Some((id, name, description)) = &self.editing else {
+            return;
+        };
+        let (name, description) = (
+            name.read(cx).text().to_string(),
+            description.read(cx).text().to_string(),
+        );
         if name.trim().is_empty() {
             return;
         }
@@ -122,7 +135,9 @@ impl ManageTemplates {
     }
 
     fn delete(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(t) = self.mine.iter().find(|t| t.id == id) else { return };
+        let Some(t) = self.mine.iter().find(|t| t.id == id) else {
+            return;
+        };
         let answer = window.prompt(
             PromptLevel::Warning,
             &format!("Delete the template “{}”?", t.name),
@@ -154,15 +169,19 @@ impl ManageTemplates {
     }
 
     fn share(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some(t) = self.mine.iter().find(|t| t.id == id) else { return };
-        let dir = std::env::var_os("HOME").map_or_else(std::env::temp_dir, |h| PathBuf::from(h).join("Desktop"));
+        let Some(t) = self.mine.iter().find(|t| t.id == id) else {
+            return;
+        };
+        let dir = std::env::var_os("HOME")
+            .map_or_else(std::env::temp_dir, |h| PathBuf::from(h).join("Desktop"));
         let name = format!("{}.zip", crate::document::safe_file_name(&t.name));
         let rx = cx.prompt_for_new_path(&dir, Some(&name));
         let id = t.id.clone();
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(p))) = rx.await else { return };
             // Written whole, so a failure doesn't cost the zip it was to replace.
-            let r = templates::export(&id).and_then(|zip| crate::atomicfile::write(&p, &zip).map_err(|e| e.to_string()));
+            let r = templates::export(&id)
+                .and_then(|zip| crate::atomicfile::write(&p, &zip).map_err(|e| e.to_string()));
             this.update(cx, |this, cx| {
                 let r = r.map(|()| {
                     super::reveal(&p);
@@ -171,7 +190,10 @@ impl ManageTemplates {
                         p.file_name().unwrap_or_default().to_string_lossy()
                     )
                 });
-                this.report(r.map_err(|e| format!("Couldn't share the template: {e}")), cx);
+                this.report(
+                    r.map_err(|e| format!("Couldn't share the template: {e}")),
+                    cx,
+                );
             })
             .ok();
         })
@@ -186,15 +208,26 @@ impl ManageTemplates {
             prompt: Some("Import".into()),
         });
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = rx.await else { return };
-            let Some(p) = paths.into_iter().next() else { return };
+            let Ok(Ok(Some(paths))) = rx.await else {
+                return;
+            };
+            let Some(p) = paths.into_iter().next() else {
+                return;
+            };
             this.update(cx, |this, cx| {
                 let r = templates::import(&p).map(|dir| {
-                    let id = dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                    let id = dir
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned();
                     format!("Added the template “{}”.", templates::get(&id).name)
                 });
                 this.refresh(cx);
-                this.report(r.map_err(|e| format!("Couldn't import the template: {e}")), cx);
+                this.report(
+                    r.map_err(|e| format!("Couldn't import the template: {e}")),
+                    cx,
+                );
             })
             .ok();
         })
@@ -217,12 +250,25 @@ impl Render for ManageTemplates {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme();
         let field = |f: Entity<TextField>| {
-            div().h(px(28.)).px(px(8.)).flex().items_center().rounded(px(6.)).border_1().border_color(t.border).bg(t.field).child(f)
+            div()
+                .h(px(28.))
+                .px(px(8.))
+                .flex()
+                .items_center()
+                .rounded(px(6.))
+                .border_1()
+                .border_color(t.border)
+                .bg(t.field)
+                .child(f)
         };
         let mut list = div().flex().flex_col().gap(px(6.));
         for tpl in &self.mine {
             let editing = self.editing.as_ref().filter(|e| e.0 == tpl.id).cloned();
-            let item = div().p(px(8.)).rounded(px(8.)).border_1().border_color(t.border);
+            let item = div()
+                .p(px(8.))
+                .rounded(px(8.))
+                .border_1()
+                .border_color(t.border);
             let id = tpl.id.clone();
             list = list.child(if let Some((_, name, description)) = editing {
                 let typ = tpl.dir().map(|d| d.join("template.typ"));
@@ -319,8 +365,20 @@ impl Render for ManageTemplates {
                 .flex_col()
                 .gap(px(10.))
                 .font_family(UI_FONT)
-                .child(div().id("manage-list").max_h(px(440.)).overflow_y_scroll().child(list))
-                .when_some(self.note.clone(), |d, (m, bad)| d.child(div().text_color(if bad { t.danger } else { t.muted }).child(m)))
+                .child(
+                    div()
+                        .id("manage-list")
+                        .max_h(px(440.))
+                        .overflow_y_scroll()
+                        .child(list),
+                )
+                .when_some(self.note.clone(), |d, (m, bad)| {
+                    d.child(
+                        div()
+                            .text_color(if bad { t.danger } else { t.muted })
+                            .child(m),
+                    )
+                })
                 .child(
                     div()
                         .flex()
@@ -336,7 +394,10 @@ impl Render for ManageTemplates {
                                 .on_click(cx.listener(|this, _, _, cx| this.import(cx))),
                         )
                         .child(div().flex_1())
-                        .child(btn("manage-done", "Done", true).on_click(cx.listener(|_, _, _, cx| cx.emit(ManageEvent::Close)))),
+                        .child(
+                            btn("manage-done", "Done", true)
+                                .on_click(cx.listener(|_, _, _, cx| cx.emit(ManageEvent::Close))),
+                        ),
                 ),
         )
     }

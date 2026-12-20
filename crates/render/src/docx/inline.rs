@@ -171,9 +171,7 @@ impl Writer<'_> {
                 self.inline(sb, &x.children, p);
                 return;
             };
-            sb.push_str(&format!(
-                r#"<w:hyperlink w:anchor="{name}" w:history="1">"#
-            ));
+            sb.push_str(&format!(r#"<w:hyperlink w:anchor="{name}" w:history="1">"#));
         } else if target.is_empty() {
             self.inline(sb, &x.children, p);
             return;
@@ -358,7 +356,13 @@ impl Writer<'_> {
                 doc::CODE_BLOCK => {
                     let mut q = p;
                     q.code = true;
-                    let r = self.run(&b.text.strip_suffix('\n').unwrap_or(&b.text).replace('\n', " "), q);
+                    let r = self.run(
+                        &b.text
+                            .strip_suffix('\n')
+                            .unwrap_or(&b.text)
+                            .replace('\n', " "),
+                        q,
+                    );
                     add(self, sb, r, &mut gap);
                 }
                 doc::EQUATION => {
@@ -384,7 +388,10 @@ impl Writer<'_> {
                         if b.width > 0.0 {
                             col_w = (col_w as f64 * b.width / 100.0) as i64;
                         }
-                        let width = (col_w / b.columns.max(1) as i64 - 2 * super::blocks::GRID_CELL_PAD).max(20) as f64 / 20.0;
+                        let width = (col_w / b.columns.max(1) as i64
+                            - 2 * super::blocks::GRID_CELL_PAD)
+                            .max(20) as f64
+                            / 20.0;
                         for (i, pic) in b.pictures.iter().enumerate() {
                             if i > 0 {
                                 runs.push_str(&self.run(" ", p));
@@ -393,7 +400,13 @@ impl Writer<'_> {
                             if alt.is_empty() {
                                 alt = caption.clone();
                             }
-                            runs.push_str(&self.flat_picture(&pic.src, &pic.missing, width, &alt, p));
+                            runs.push_str(&self.flat_picture(
+                                &pic.src,
+                                &pic.missing,
+                                width,
+                                &alt,
+                                p,
+                            ));
                         }
                     } else {
                         let want = if b.width > 0.0 {
@@ -430,7 +443,14 @@ impl Writer<'_> {
     }
 
     /// A figure's picture in a line, `width_pt` wide (0 for its natural size).
-    fn flat_picture(&mut self, src: &str, missing: &str, width_pt: f64, alt: &str, mut p: RunProps) -> String {
+    fn flat_picture(
+        &mut self,
+        src: &str,
+        missing: &str,
+        width_pt: f64,
+        alt: &str,
+        mut p: RunProps,
+    ) -> String {
         if src.is_empty() {
             p.i = true;
             return self.run(&format!("[missing image: {missing}]"), p);
@@ -479,7 +499,10 @@ pub(super) fn clean(s: &str) -> std::borrow::Cow<'_, str> {
     if s.chars().all(xml_char) {
         return s.into();
     }
-    s.chars().filter(|&c| xml_char(c)).collect::<String>().into()
+    s.chars()
+        .filter(|&c| xml_char(c))
+        .collect::<String>()
+        .into()
 }
 
 /// Escapes text for XML content or attributes.
@@ -513,5 +536,9 @@ pub(super) fn color(c: &str) -> String {
 
 pub(super) fn color_or(c: &str, fallback: &str) -> String {
     let c = color(c);
-    if c.is_empty() { fallback.to_string() } else { c }
+    if c.is_empty() {
+        fallback.to_string()
+    } else {
+        c
+    }
 }

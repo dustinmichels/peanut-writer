@@ -6,9 +6,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gpui::{
-    Focusable,
-    Context, Entity, EventEmitter, ObjectFit, RenderImage, Subscription, Task, Window, div, img,
-    prelude::*, px,
+    Context, Entity, EventEmitter, Focusable, ObjectFit, RenderImage, Subscription, Task, Window,
+    div, img, prelude::*, px,
 };
 use image::{Frame, ImageBuffer};
 use render::{Engine, items};
@@ -34,7 +33,12 @@ const SNIPPETS: &[&[Snippet]] = &[
         ("∑", "Sum", "\\sum_{i=1}^{n} ", ""),
         ("∫", "Integral", "\\int_{a}^{b} ", " \\,dx"),
         ("lim", "Limit", "\\lim_{x \\to \\infty} ", ""),
-        ("[ ]", "Matrix", "\\begin{bmatrix} ", " & b \\\\ c & d \\end{bmatrix}"),
+        (
+            "[ ]",
+            "Matrix",
+            "\\begin{bmatrix} ",
+            " & b \\\\ c & d \\end{bmatrix}",
+        ),
     ],
     &[
         ("α", "alpha", "\\alpha ", ""),
@@ -114,7 +118,10 @@ impl EquationDialog {
         // formula on one line the same.
         let tex = cx.new(|cx| {
             let mut f = TextField::new("E = mc^2", cx);
-            f.set_text(&tex_text.split_whitespace().collect::<Vec<_>>().join(" "), cx);
+            f.set_text(
+                &tex_text.split_whitespace().collect::<Vec<_>>().join(" "),
+                cx,
+            );
             f
         });
         let label = cx.new(|cx| {
@@ -123,12 +130,16 @@ impl EquationDialog {
             f
         });
         let _subs = vec![
-            cx.subscribe_in(&tex, window, |this, _, e: &TextFieldEvent, window, cx| match e {
-                TextFieldEvent::Changed => this.redraw(true, window, cx),
-                TextFieldEvent::Submit { .. } => this.submit(cx),
-                TextFieldEvent::Cancel => cx.emit(DialogEvent::Close),
-                _ => {}
-            }),
+            cx.subscribe_in(
+                &tex,
+                window,
+                |this, _, e: &TextFieldEvent, window, cx| match e {
+                    TextFieldEvent::Changed => this.redraw(true, window, cx),
+                    TextFieldEvent::Submit { .. } => this.submit(cx),
+                    TextFieldEvent::Cancel => cx.emit(DialogEvent::Close),
+                    _ => {}
+                },
+            ),
             cx.subscribe(&label, |this, _, e: &TextFieldEvent, cx| match e {
                 TextFieldEvent::Submit { .. } => this.submit(cx),
                 TextFieldEvent::Cancel => cx.emit(DialogEvent::Close),
@@ -164,7 +175,9 @@ impl EquationDialog {
         let engine = self.engine.clone();
         self._draw = cx.spawn_in(window, async move |this, cx| {
             if wait {
-                cx.background_executor().timer(Duration::from_millis(300)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(300))
+                    .await;
             }
             let drawn = cx
                 .background_executor()
@@ -190,7 +203,9 @@ impl EquationDialog {
                 .await;
             this.update_in(cx, |this, window, cx| {
                 let d = match drawn {
-                    Some((image, w, h)) => Drawing::Drawn(image, w as f32 / DENSITY, h as f32 / DENSITY),
+                    Some((image, w, h)) => {
+                        Drawing::Drawn(image, w as f32 / DENSITY, h as f32 / DENSITY)
+                    }
                     None => Drawing::Unreadable,
                 };
                 this.set_drawing(d, window, cx);
@@ -219,7 +234,11 @@ impl EquationDialog {
             let sel = f.selection();
             let text = f.text().to_string();
             let picked = &text[sel.clone()];
-            let new = format!("{}{before}{picked}{after}{}", &text[..sel.start], &text[sel.end..]);
+            let new = format!(
+                "{}{before}{picked}{after}{}",
+                &text[..sel.start],
+                &text[sel.end..]
+            );
             let at = sel.start + before.len() + picked.len();
             f.set_text(&new, cx);
             f.set_selection(at..at, cx);
@@ -248,7 +267,10 @@ impl EquationDialog {
                         cursor: Some(r.start + md.len()),
                         text: md,
                     }),
-                    None => cx.emit(DialogEvent::Insert { text: md, cursor: None }),
+                    None => cx.emit(DialogEvent::Insert {
+                        text: md,
+                        cursor: None,
+                    }),
                 }
             }
         }
@@ -273,8 +295,11 @@ impl Render for EquationDialog {
             (true, 0) => "Equation".to_string(),
             (true, n) => format!("Equation {n}"),
         };
-        let tools = div().flex().flex_wrap().gap(px(6.)).children(SNIPPETS.iter().enumerate().map(
-            |(g, group)| {
+        let tools = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(6.))
+            .children(SNIPPETS.iter().enumerate().map(|(g, group)| {
                 segs().children(group.iter().enumerate().map(|(i, &s)| {
                     let (label, title, before, after) = s;
                     let tip = if after.is_empty() {
@@ -297,8 +322,7 @@ impl Render for EquationDialog {
                         .tooltip(tooltip(tip))
                         .on_click(cx.listener(move |this, _, window, cx| this.put(s, window, cx)))
                 }))
-            },
-        ));
+            }));
         let has_label = !self.label.read(cx).text().trim().is_empty();
         let drawing = div()
             .relative()
@@ -343,7 +367,12 @@ impl Render for EquationDialog {
                 .font_family(UI_FONT)
                 .child(field(
                     "LaTeX",
-                    div().flex().flex_col().gap(px(6.)).child(tools).child(input(&self.tex)),
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .child(tools)
+                        .child(input(&self.tex)),
                     Some("Return is done.".into()),
                 ))
                 .child(drawing)

@@ -199,7 +199,11 @@ impl Writer<'_> {
             doc::LIST => self.list(b, 0, self.indent),
             doc::QUOTE => {
                 let (style, left, right) = (self.para_style, self.indent, self.right);
-                self.para_style = if self.in_note { "FootnoteQuote" } else { "Quote" };
+                self.para_style = if self.in_note {
+                    "FootnoteQuote"
+                } else {
+                    "Quote"
+                };
                 self.indent += QUOTE_INDENT;
                 self.right += QUOTE_INDENT;
                 if !b.callout.is_empty() {
@@ -297,9 +301,8 @@ impl Writer<'_> {
             r#"<w:contextualSpacing w:val="0"/>"#
         };
         let text = base + list_indent(depth); // where the items' text starts
-        let num_pr = format!(
-            r#"<w:numPr><w:ilvl w:val="{depth}"/><w:numId w:val="{num}"/></w:numPr>"#
-        );
+        let num_pr =
+            format!(r#"<w:numPr><w:ilvl w:val="{depth}"/><w:numId w:val="{num}"/></w:numPr>"#);
         let cont = format!(
             r#"<w:ind w:left="{text}" w:right="{}" w:firstLine="0"/>{loose}"#,
             self.right
@@ -477,8 +480,7 @@ impl Writer<'_> {
             col_w * cols
         ));
         for _ in 0..cols {
-            self.out
-                .push_str(&format!(r#"<w:gridCol w:w="{col_w}"/>"#));
+            self.out.push_str(&format!(r#"<w:gridCol w:w="{col_w}"/>"#));
         }
         self.out.push_str("</w:tblGrid>");
         let pic_w = (col_w - 2 * GRID_CELL_PAD).max(20) as f64 / 20.0;
@@ -558,7 +560,12 @@ impl Writer<'_> {
             sb.push_str(&self.run(&n.to_string(), RunProps::default()));
             return;
         }
-        self.field(sb, &format!("SEQ {kind} \\* ARABIC"), &n.to_string(), RunProps::default());
+        self.field(
+            sb,
+            &format!("SEQ {kind} \\* ARABIC"),
+            &n.to_string(),
+            RunProps::default(),
+        );
     }
 
     /// Counts a figure or table that has no caption without showing it (in
@@ -566,7 +573,12 @@ impl Writer<'_> {
     pub(super) fn hidden_seq(&self, kind: &str) -> String {
         let mut sb = String::new();
         if !self.in_note {
-            self.field(&mut sb, &format!("SEQ {kind} \\* ARABIC \\h"), "", RunProps::default());
+            self.field(
+                &mut sb,
+                &format!("SEQ {kind} \\* ARABIC \\h"),
+                "",
+                RunProps::default(),
+            );
         }
         sb
     }
@@ -596,8 +608,7 @@ impl Writer<'_> {
             col_w * cols as i64
         ));
         for _ in 0..cols {
-            self.out
-                .push_str(&format!(r#"<w:gridCol w:w="{col_w}"/>"#));
+            self.out.push_str(&format!(r#"<w:gridCol w:w="{col_w}"/>"#));
         }
         self.out.push_str("</w:tblGrid>");
         let fill = color(&self.st.table_header_fill);
@@ -677,7 +688,13 @@ impl Writer<'_> {
         let ids = doc::heading_ids(blocks);
         let mut used = HashSet::new();
         let mut at = 0;
-        fn walk(w: &mut Writer, bs: &[Block], ids: &[String], at: &mut usize, used: &mut HashSet<String>) {
+        fn walk(
+            w: &mut Writer,
+            bs: &[Block],
+            ids: &[String],
+            at: &mut usize,
+            used: &mut HashSet<String>,
+        ) {
             for b in bs {
                 if b.ty == doc::HEADING
                     && let Some(id) = ids.get(*at)
@@ -711,11 +728,13 @@ impl Writer<'_> {
 /// isn't in `used` (case-insensitively).
 pub(super) fn bookmark_name(label: &str, used: &mut HashSet<String>) -> String {
     let mut base: String = "_Ref".into();
-    base.extend(
-        label
-            .chars()
-            .map(|c| if c == '_' || c.is_ascii_alphanumeric() { c } else { '_' }),
-    );
+    base.extend(label.chars().map(|c| {
+        if c == '_' || c.is_ascii_alphanumeric() {
+            c
+        } else {
+            '_'
+        }
+    }));
     base.truncate(40);
     let mut name = base.clone();
     let mut i = 2;

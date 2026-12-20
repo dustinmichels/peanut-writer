@@ -118,7 +118,9 @@ fn contents(p: &Path) -> std::io::Result<Vec<u8>> {
         && global_file().as_deref() == Some(p)
         && let Some(dir) = original_dir()
     {
-        return Ok(crate::atomicfile::read_optional(&dir.join("settings.json"))?.unwrap_or_default());
+        return Ok(
+            crate::atomicfile::read_optional(&dir.join("settings.json"))?.unwrap_or_default(),
+        );
     }
     Ok(Vec::new())
 }
@@ -145,13 +147,18 @@ pub fn write(p: &Path, key: &str, value: Option<impl Serialize>) -> std::io::Res
     let mut keys = if bytes.iter().all(u8::is_ascii_whitespace) {
         Default::default()
     } else {
-        match serde_json::from_slice(bytes).map_err(|e| std::io::Error::other(format!("{}: {e}", p.display())))? {
+        match serde_json::from_slice(bytes)
+            .map_err(|e| std::io::Error::other(format!("{}: {e}", p.display())))?
+        {
             Value::Object(keys) => keys,
             _ => Default::default(),
         }
     };
     if let Some(value) = value {
-        keys.insert(key.into(), serde_json::to_value(value).map_err(std::io::Error::other)?);
+        keys.insert(
+            key.into(),
+            serde_json::to_value(value).map_err(std::io::Error::other)?,
+        );
     } else {
         keys.remove(key);
     }
@@ -190,7 +197,11 @@ mod tests {
     #[test]
     fn changing_one_setting_preserves_hand_edits() {
         let p = crate::atomicfile::test_dir().join("Draft.settings.json");
-        std::fs::write(&p, "\u{feff}{\"autoFormat\":\"wrong\", \"topLevelH2\":true, \"other\":42}").unwrap();
+        std::fs::write(
+            &p,
+            "\u{feff}{\"autoFormat\":\"wrong\", \"topLevelH2\":true, \"other\":42}",
+        )
+        .unwrap();
         assert_eq!(read(&p).top_level_h2, Some(true));
         write(&p, "syncOnSave", Some(true)).unwrap();
         write(&p, "topLevelH2", None::<bool>).unwrap();

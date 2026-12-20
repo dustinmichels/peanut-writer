@@ -166,7 +166,11 @@ impl Render for CrossRefDialog {
                             .flex_1()
                             .truncate()
                             .text_color(t.muted)
-                            .child(if cap.is_empty() { "No caption".into() } else { cap })
+                            .child(if cap.is_empty() {
+                                "No caption".into()
+                            } else {
+                                cap
+                            })
                     }
                 })
                 .when(!x.label.is_empty(), |d| {

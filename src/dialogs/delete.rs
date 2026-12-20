@@ -72,8 +72,16 @@ impl Render for DeleteBlockDialog {
         if n > 0 {
             body = body.child(div().text_color(t.danger).child(format!(
                 "The text refers to it {}. {} will point to nothing:",
-                if n == 1 { "once".to_string() } else { format!("{n} times") },
-                if n == 1 { "That reference" } else { "Those references" }
+                if n == 1 {
+                    "once".to_string()
+                } else {
+                    format!("{n} times")
+                },
+                if n == 1 {
+                    "That reference"
+                } else {
+                    "Those references"
+                }
             )));
             for (i, (r, e, text)) in self.mentions.iter().enumerate() {
                 let at = r.start;
@@ -88,7 +96,11 @@ impl Render for DeleteBlockDialog {
                 );
             }
         } else if self.labelled {
-            body = body.child(div().text_color(t.muted).child("Nothing in the text refers to it."));
+            body = body.child(
+                div()
+                    .text_color(t.muted)
+                    .child("Nothing in the text refers to it."),
+            );
         }
         modal(
             "delete-block-dialog",

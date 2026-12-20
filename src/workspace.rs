@@ -8,17 +8,17 @@ use std::{
 
 use editor::{BlockStyle, Editor, EditorEvent};
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, KeyBinding, MouseButton,
-    PromptLevel, SharedString, Subscription, Window, actions, div, prelude::*, px,
+    App, Context, Entity, FocusHandle, Focusable, KeyBinding, MouseButton, PromptLevel,
+    SharedString, Subscription, Window, actions, div, prelude::*, px,
 };
 use render::TemplateInfo;
 use theme::{UI_FONT, WRITING_FONT, theme};
 
 use crate::{
     document::{self, Stamp},
+    preview::{Preview, PreviewEvent},
     settings_dialog::{SettingsDialog, SettingsEvent},
     stats_dialog::{StatsDialog, StatsEvent},
-    preview::{Preview, PreviewEvent},
     text_field::{TextField, TextFieldEvent},
     ui::{big_button, button, group, icon, modal, peanut, ribbon_button, row, stack, tooltip},
 };
@@ -205,8 +205,12 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
         w.show_package_contents(cx)
     }),
     ("Settings…", "⌘,", |w, win, cx| w.open_settings(win, cx)),
-    ("Peanut Controller", "", |w, win, cx| w.open_peanut_controller(win, cx)),
-    ("Check for Updates…", "", |_, _, cx| crate::updater::check(cx)),
+    ("Peanut Controller", "", |w, win, cx| {
+        w.open_peanut_controller(win, cx)
+    }),
+    ("Check for Updates…", "", |_, _, cx| {
+        crate::updater::check(cx)
+    }),
     ("Unused Pictures…", "", |w, win, cx| {
         w.open_cleanup(crate::cleanup::CleanupTab::Pictures, win, cx)
     }),
@@ -283,22 +287,42 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
     ("Insert Picture Grid…", "", |w, win, cx| {
         w.choose_pictures(true, win, cx)
     }),
-    ("Insert Table…", "", |w, win, cx| w.new_table(3, 3, win, cx)),
-    ("Paste Table…", "", |w, win, cx| w.open_paste_table(win, cx)),
-    ("Insert Equation…", "", |w, win, cx| w.new_equation(win, cx)),
+    ("Insert Table…", "", |w, win, cx| {
+        w.new_table(3, 3, win, cx)
+    }),
+    ("Paste Table…", "", |w, win, cx| {
+        w.open_paste_table(win, cx)
+    }),
+    ("Insert Equation…", "", |w, win, cx| {
+        w.new_equation(win, cx)
+    }),
     ("Insert Cross-reference…", "", |w, win, cx| {
         w.open_crossref_dialog(win, cx)
     }),
-    ("Footnote…", "⌥⌘F", |w, win, cx| w.open_footnote_dialog(win, cx)),
+    ("Footnote…", "⌥⌘F", |w, win, cx| {
+        w.open_footnote_dialog(win, cx)
+    }),
     ("All Footnotes", "", |w, win, cx| w.open_all_notes(win, cx)),
-    ("Citation…", "", |w, win, cx| w.open_citation_dialog(win, cx)),
+    ("Citation…", "", |w, win, cx| {
+        w.open_citation_dialog(win, cx)
+    }),
     ("All Sources", "", |w, win, cx| w.toggle_references(win, cx)),
-    ("Citation Style…", "", |w, win, cx| w.open_style_dialog(win, cx)),
-    ("Insert Reference List", "", |w, win, cx| w.insert_reference_list(win, cx)),
-    ("Sync Zotero", "", |w, win, cx| w.toggle_zotero_sync(win, cx)),
-    ("Update Sources from Zotero", "", |w, _, cx| w.update_sources(cx)),
+    ("Citation Style…", "", |w, win, cx| {
+        w.open_style_dialog(win, cx)
+    }),
+    ("Insert Reference List", "", |w, win, cx| {
+        w.insert_reference_list(win, cx)
+    }),
+    ("Sync Zotero", "", |w, win, cx| {
+        w.toggle_zotero_sync(win, cx)
+    }),
+    ("Update Sources from Zotero", "", |w, _, cx| {
+        w.update_sources(cx)
+    }),
     ("Set Up Zotero…", "", |w, win, cx| w.zotero_setup(win, cx)),
-    ("Insert Divider", "", |w, _, cx| { w.insert_block("---", cx); }),
+    ("Insert Divider", "", |w, _, cx| {
+        w.insert_block("---", cx);
+    }),
     ("Insert Table of Contents", "", |w, win, cx| {
         w.insert_item("toc", win, cx)
     }),
@@ -329,9 +353,15 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
     ("Go to Heading…", "⌘P", |w, win, cx| {
         w.open_palette_with(true, win, cx)
     }),
-    ("Focus Outline", "⌥⌘O", |w, win, cx| w.focus_outline(win, cx)),
-    ("Fold Outline Level", "⌥⌘[", |w, _, cx| w.fold_outline(-1, cx)),
-    ("Unfold Outline Level", "⌥⌘]", |w, _, cx| w.fold_outline(1, cx)),
+    ("Focus Outline", "⌥⌘O", |w, win, cx| {
+        w.focus_outline(win, cx)
+    }),
+    ("Fold Outline Level", "⌥⌘[", |w, _, cx| {
+        w.fold_outline(-1, cx)
+    }),
+    ("Unfold Outline Level", "⌥⌘]", |w, _, cx| {
+        w.fold_outline(1, cx)
+    }),
     ("Keyboard Shortcuts", "⌥⌘/", |w, _, cx| {
         w.show_help(Help::Shortcuts, cx)
     }),
@@ -358,15 +388,27 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
     }),
     ("Properties…", "", |w, win, cx| w.open_properties(win, cx)),
     ("Indent Paragraphs", "", |w, _, cx| w.toggle_indent(cx)),
-    ("Change Template (See All Templates)…", "", |w, win, cx| w.open_templates_dialog(win, cx)),
-    ("Customize Template", "", |w, win, cx| w.toggle_customize(win, cx)),
+    (
+        "Change Template (See All Templates)…",
+        "",
+        |w, win, cx| w.open_templates_dialog(win, cx),
+    ),
+    ("Customize Template", "", |w, win, cx| {
+        w.toggle_customize(win, cx)
+    }),
     ("Template Studio", "", |w, win, cx| w.toggle_studio(win, cx)),
-    ("Save as Template…", "", |w, win, cx| w.save_as_template(win, cx)),
+    ("Save as Template…", "", |w, win, cx| {
+        w.save_as_template(win, cx)
+    }),
     ("Manage Templates…", "", |w, win, cx| {
         w.open_manage_templates(win, cx);
     }),
-    ("Import Template…", "", |w, win, cx| w.import_template(win, cx)),
-    ("Open Templates Folder", "", |w, _, cx| w.open_templates_folder(cx)),
+    ("Import Template…", "", |w, win, cx| {
+        w.import_template(win, cx)
+    }),
+    ("Open Templates Folder", "", |w, _, cx| {
+        w.open_templates_folder(cx)
+    }),
 ];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -581,8 +623,9 @@ impl Workspace {
             extras: extras::Extras::new(cx),
             _subs: subs,
         };
-        this._subs
-            .push(cx.observe_window_appearance(window, |_, window, cx| apply_appearance(window, cx)));
+        this._subs.push(
+            cx.observe_window_appearance(window, |_, window, cx| apply_appearance(window, cx)),
+        );
         apply_appearance(window, cx);
         this.note_files();
         this.init_cites(window, cx);
@@ -659,8 +702,10 @@ impl Workspace {
             })
             .collect();
         let field = cx.new(|cx| TextField::new("Filter by name or folder", cx));
-        let sub = cx.subscribe_in(&field, window, |this, _, e: &TextFieldEvent, window, cx| {
-            match e {
+        let sub = cx.subscribe_in(
+            &field,
+            window,
+            |this, _, e: &TextFieldEvent, window, cx| match e {
                 TextFieldEvent::Cancel => this.close_recent(window, cx),
                 TextFieldEvent::Submit { .. } => {
                     if let Some(&i) = this.recent_shown(cx).first() {
@@ -670,8 +715,8 @@ impl Workspace {
                     }
                 }
                 _ => cx.notify(),
-            }
-        });
+            },
+        );
         field.focus_handle(cx).focus(window, cx);
         self.start = false;
         self.recent = Some(RecentDialog {
@@ -856,7 +901,10 @@ impl Workspace {
                 self.confirm_delete_block(range.clone(), broken.clone(), window, cx)
             }
             EditorEvent::NeedsFolder => {
-                self.flash("Save the document first: pictures go in its images folder".into(), cx);
+                self.flash(
+                    "Save the document first: pictures go in its images folder".into(),
+                    cx,
+                );
                 self.save_as(window, cx);
             }
             EditorEvent::LinkClicked { range, .. } => self.edit_link(range.clone(), window, cx),
@@ -866,9 +914,11 @@ impl Workspace {
             EditorEvent::EditCrossRef(r) => self.edit_crossref(r.clone(), window, cx),
             EditorEvent::EditFootnote(r) => self.edit_footnote(r.clone(), window, cx),
             EditorEvent::EditCitation(r) => self.edit_citation(r.clone(), window, cx),
-            EditorEvent::CiteAction { key, locator, action } => {
-                self.cite_action(key.clone(), locator.clone(), *action, window, cx)
-            }
+            EditorEvent::CiteAction {
+                key,
+                locator,
+                action,
+            } => self.cite_action(key.clone(), locator.clone(), *action, window, cx),
         }
         cx.notify();
     }
@@ -956,7 +1006,10 @@ impl Workspace {
 
     /// Increase / Decrease All Heading Levels; says why when a heading would pass `#` or `######`.
     fn shift_headings(&mut self, delta: i8, cx: &mut Context<Self>) {
-        if !self.editor.update(cx, |e, cx| e.shift_heading_levels(delta, cx)) {
+        if !self
+            .editor
+            .update(cx, |e, cx| e.shift_heading_levels(delta, cx))
+        {
             let why = if delta > 0 {
                 "a heading is already at level 6"
             } else {
@@ -986,7 +1039,12 @@ impl Workspace {
                 self.collapsed = !ribbon;
             }
             None => {
-                self.hidden_panes = Some((self.show_outline, self.show_versions, self.show_preview, !self.collapsed));
+                self.hidden_panes = Some((
+                    self.show_outline,
+                    self.show_versions,
+                    self.show_preview,
+                    !self.collapsed,
+                ));
                 self.show_outline = false;
                 self.show_versions = false;
                 self.show_preview = false;
@@ -1033,16 +1091,23 @@ impl Workspace {
         let debounce = self.count_words.is_some();
         self.count_words = Some(cx.spawn(async move |this, cx| {
             if debounce {
-                cx.background_executor().timer(Duration::from_millis(150)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(150))
+                    .await;
             }
-            let Ok(text) = this.update(cx, |this, cx| this.editor.read(cx).text().to_owned()) else {
+            let Ok(text) = this.update(cx, |this, cx| this.editor.read(cx).text().to_owned())
+            else {
                 return;
             };
-            let words = cx.background_executor().spawn(async move { render::word_count(&text) }).await;
+            let words = cx
+                .background_executor()
+                .spawn(async move { render::word_count(&text) })
+                .await;
             this.update(cx, |this, cx| {
                 this.words = words;
                 cx.notify();
-            }).ok();
+            })
+            .ok();
         }));
     }
 
@@ -1057,7 +1122,8 @@ impl Workspace {
                 if this.dirty && !this.asking_reload {
                     this.save(window, cx);
                 }
-            }).ok();
+            })
+            .ok();
         }));
     }
 
@@ -1099,9 +1165,17 @@ impl Workspace {
         .detach();
     }
 
-    fn save_then_sync(&mut self, set: &crate::settings::Settings, window: &mut Window, cx: &mut Context<Self>) {
+    fn save_then_sync(
+        &mut self,
+        set: &crate::settings::Settings,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(path) = self.path.clone() {
-            if self.write_to(&path, window, cx) && set.sync_on_save == Some(true) && self.unsynced(cx) {
+            if self.write_to(&path, window, cx)
+                && set.sync_on_save == Some(true)
+                && self.unsynced(cx)
+            {
                 self.sync_saved(cx);
             }
         } else {
@@ -1147,18 +1221,22 @@ impl Workspace {
     fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let md = self.path.clone();
         let dialog = cx.new(|cx| SettingsDialog::new(md, window, cx));
-        let sub = cx.subscribe_in(&dialog, window, |this, _, e: &SettingsEvent, window, cx| match e {
-            SettingsEvent::Changed => {
-                this.refresh_settings();
-                this.sync_peanut(cx);
-                apply_appearance(window, cx);
-            }
-            SettingsEvent::Close => {
-                this.settings = None;
-                this.editor.focus_handle(cx).focus(window, cx);
-                cx.notify();
-            }
-        });
+        let sub = cx.subscribe_in(
+            &dialog,
+            window,
+            |this, _, e: &SettingsEvent, window, cx| match e {
+                SettingsEvent::Changed => {
+                    this.refresh_settings();
+                    this.sync_peanut(cx);
+                    apply_appearance(window, cx);
+                }
+                SettingsEvent::Close => {
+                    this.settings = None;
+                    this.editor.focus_handle(cx).focus(window, cx);
+                    cx.notify();
+                }
+            },
+        );
         self.settings = Some((dialog, sub));
         cx.notify();
     }
@@ -1196,13 +1274,21 @@ impl Workspace {
             let Ok(Ok(Some(chosen))) = rx.await else {
                 return;
             };
-            this.update_in(cx, |this, window, cx| this.save_into_package(&chosen, after, window, cx))
-                .ok();
+            this.update_in(cx, |this, window, cx| {
+                this.save_into_package(&chosen, after, window, cx)
+            })
+            .ok();
         })
         .detach();
     }
 
-    fn save_into_package(&mut self, chosen: &Path, after: AfterSave, window: &mut Window, cx: &mut Context<Self>) {
+    fn save_into_package(
+        &mut self,
+        chosen: &Path,
+        after: AfterSave,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mut md = document::package_for(chosen);
         // Its own package under another spelling: saved as itself.
         if let Some(own) = &self.path
@@ -1214,7 +1300,10 @@ impl Workspace {
         if self.path.as_ref() != Some(&md) {
             if crate::window_with(&md, Some(window.window_handle()), cx).is_some() {
                 let name = document::name(&md);
-                self.flash(format!("“{name}” is open in another window: close it there first"), cx);
+                self.flash(
+                    format!("“{name}” is open in another window: close it there first"),
+                    cx,
+                );
                 return;
             }
             if md.parent().is_some_and(Path::exists) {
@@ -1227,8 +1316,10 @@ impl Workspace {
                 );
                 cx.spawn_in(window, async move |this, cx| {
                     if rx.await.ok() == Some(0) {
-                        this.update_in(cx, |this, window, cx| this.save_copy(&md, after, window, cx))
-                            .ok();
+                        this.update_in(cx, |this, window, cx| {
+                            this.save_copy(&md, after, window, cx)
+                        })
+                        .ok();
                     }
                 })
                 .detach();
@@ -1238,7 +1329,13 @@ impl Workspace {
         self.save_copy(&md, after, window, cx);
     }
 
-    fn save_copy(&mut self, md: &Path, after: AfterSave, window: &mut Window, cx: &mut Context<Self>) {
+    fn save_copy(
+        &mut self,
+        md: &Path,
+        after: AfterSave,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let old = self.path.clone();
         if !self.write_to(md, window, cx) {
             return;
@@ -1254,7 +1351,9 @@ impl Workspace {
             }
             AfterSave::Sync => self.sync_saved(cx),
             AfterSave::Stay => {
-                if crate::settings::effective(Some(md)).sync_on_save == Some(true) && self.unsynced(cx) {
+                if crate::settings::effective(Some(md)).sync_on_save == Some(true)
+                    && self.unsynced(cx)
+                {
                     self.sync_saved(cx);
                 }
             }
@@ -1270,7 +1369,10 @@ impl Workspace {
                 return false;
             }
             if document::stamp(path) != self.seen {
-                self.flash("Can't read the original file. Use Save As to keep your edits.".into(), cx);
+                self.flash(
+                    "Can't read the original file. Use Save As to keep your edits.".into(),
+                    cx,
+                );
                 return false;
             }
         }
@@ -1352,8 +1454,10 @@ impl Workspace {
         );
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(path))) = rx.await else { return };
-            this.update(cx, |this, cx| this.write_exports(vec![(format, path)], true, cx))
-                .ok();
+            this.update(cx, |this, cx| {
+                this.write_exports(vec![(format, path)], true, cx)
+            })
+            .ok();
         })
         .detach();
     }
@@ -1365,7 +1469,11 @@ impl Workspace {
             return;
         };
         self.export_open = false;
-        self.write_exports(vec![(Format::Html, out.join(format!("{}.html", self.name)))], true, cx);
+        self.write_exports(
+            vec![(Format::Html, out.join(format!("{}.html", self.name)))],
+            true,
+            cx,
+        );
     }
 
     /// The document's peanOUT folder, made if need be; `None` while untitled.
@@ -1381,7 +1489,12 @@ impl Workspace {
     }
 
     /// Writes each (format, path) in the background, then says so with Show in Finder / Open.
-    fn write_exports(&mut self, jobs: Vec<(Format, PathBuf)>, offer_open: bool, cx: &mut Context<Self>) {
+    fn write_exports(
+        &mut self,
+        jobs: Vec<(Format, PathBuf)>,
+        offer_open: bool,
+        cx: &mut Context<Self>,
+    ) {
         let engine = self.preview.read(cx).engine();
         let req = self.request(cx);
         let sync_path = self.path.clone().filter(|_| !offer_open);
@@ -1393,11 +1506,13 @@ impl Workspace {
                 .background_executor()
                 .spawn(async move {
                     let mut engine = engine.lock().unwrap();
-                    jobs.iter().try_for_each(|(f, p)| match f {
-                        Format::Pdf => engine.export_pdf(&req, p),
-                        Format::Docx => engine.export_docx(&req, p),
-                        Format::Html => engine.export_html(&req, p),
-                    }).map(|()| req.markdown)
+                    jobs.iter()
+                        .try_for_each(|(f, p)| match f {
+                            Format::Pdf => engine.export_pdf(&req, p),
+                            Format::Docx => engine.export_docx(&req, p),
+                            Format::Html => engine.export_html(&req, p),
+                        })
+                        .map(|()| req.markdown)
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -1468,7 +1583,9 @@ impl Workspace {
         // An export's message stays longer: it has buttons.
         let secs = if self.toast_file.is_some() { 10 } else { 4 };
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_secs(secs)).await;
+            cx.background_executor()
+                .timer(Duration::from_secs(secs))
+                .await;
             this.update(cx, |this, cx| {
                 if this.message.as_deref() == Some(message.as_str()) {
                     this.message = None;
@@ -1485,24 +1602,31 @@ impl Workspace {
     /// the window may close now. A saved document gets a last backup.
     pub fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.exports_pending != 0 {
-            self.flash("Export still in progress. Close again after it finishes.".into(), cx);
+            self.flash(
+                "Export still in progress. Close again after it finishes.".into(),
+                cx,
+            );
             return false;
         }
         if let Some(path) = self.path.clone() {
             if self.dirty && !self.write_to(&path, window, cx) {
                 return false;
             }
-            if crate::settings::effective(Some(&path)).sync_on_quit == Some(true) && self.unsynced(cx) {
+            if crate::settings::effective(Some(&path)).sync_on_quit == Some(true)
+                && self.unsynced(cx)
+            {
                 // Written before the window goes, which would drop a background export.
                 let engine = self.preview.read(cx).engine();
                 let req = self.request(cx);
                 let out = path.with_file_name("peanOUT");
                 let name = self.name.clone();
-                let done = std::fs::create_dir_all(&out).map_err(|e| e.to_string()).and_then(|()| {
-                    let mut engine = engine.lock().unwrap();
-                    engine.export_pdf(&req, &out.join(format!("{name}.pdf")))?;
-                    engine.export_docx(&req, &out.join(format!("{name}.docx")))
-                });
+                let done = std::fs::create_dir_all(&out)
+                    .map_err(|e| e.to_string())
+                    .and_then(|()| {
+                        let mut engine = engine.lock().unwrap();
+                        engine.export_pdf(&req, &out.join(format!("{name}.pdf")))?;
+                        engine.export_docx(&req, &out.join(format!("{name}.docx")))
+                    });
                 if let Err(e) = done {
                     eprintln!("pw: can't sync {}: {e}", path.display());
                 }
@@ -1620,7 +1744,11 @@ impl Workspace {
     }
 
     fn open_palette_with(&mut self, goto: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let placeholder = if goto { "Go to a heading" } else { "Search commands and headings" };
+        let placeholder = if goto {
+            "Go to a heading"
+        } else {
+            "Search commands and headings"
+        };
         let field = cx.new(|cx| TextField::new(placeholder, cx));
         let sub = cx.subscribe_in(&field, window, |this, _, e: &TextFieldEvent, window, cx| {
             let matches = this.palette_matches(cx);
@@ -1656,7 +1784,13 @@ impl Workspace {
         match entry {
             Entry::Cmd(i) => (COMMANDS[i].2)(self, window, cx),
             Entry::Goto(i) => {
-                if let Some(line) = self.preview.read(cx).outline.get(i).map(|h| h.line.saturating_sub(1) as usize) {
+                if let Some(line) = self
+                    .preview
+                    .read(cx)
+                    .outline
+                    .get(i)
+                    .map(|h| h.line.saturating_sub(1) as usize)
+                {
                     self.goto_line(line, window, cx);
                 }
             }
@@ -1673,7 +1807,15 @@ impl Workspace {
         match entry {
             Entry::Cmd(i) => (COMMANDS[i].0.into(), COMMANDS[i].1),
             Entry::Goto(i) => (
-                format!("Go to: {}", self.preview.read(cx).outline.get(i).map_or("", |h| h.title.as_str())).into(),
+                format!(
+                    "Go to: {}",
+                    self.preview
+                        .read(cx)
+                        .outline
+                        .get(i)
+                        .map_or("", |h| h.title.as_str())
+                )
+                .into(),
                 "",
             ),
             Entry::Template(i) => (format!("Template: {}", self.templates[i].name).into(), ""),
@@ -1707,7 +1849,8 @@ impl Workspace {
             e.select_range(offset..offset, cx);
             e.scroll_to_line(line as f32, cx);
         });
-        self.preview.update(cx, |p, cx| p.scroll_to_line(line as f32, cx));
+        self.preview
+            .update(cx, |p, cx| p.scroll_to_line(line as f32, cx));
         self.editor.focus_handle(cx).focus(window, cx);
     }
 
@@ -1908,65 +2051,67 @@ impl Workspace {
         let (shown, more) = TABS.split_at(fits.max(1));
         let more_on = more.iter().any(|&(tab, _)| tab == self.tab) && !self.collapsed;
         let more_tab = (!more.is_empty()).then(|| {
+            div()
+                .relative()
+                .child(
                     div()
-                        .relative()
-                        .child(
-                            div()
-                                .id("more-tabs")
-                                .flex()
-                                .items_center()
-                                .gap(px(3.))
-                                .h(px(27.))
-                                .px(px(12.))
-                                .mb(px(-1.))
-                                .rounded_t(px(8.))
-                                .text_size(px(13.5))
-                                .text_color(if more_on { t.roast } else { t.quote })
-                                .cursor_pointer()
-                                .hover(|s| s.bg(t.tab_back))
-                                .child(if more_on {
-                                    TABS.iter().find(|(tab, _)| *tab == self.tab).map_or("More", |(_, l)| l)
-                                } else {
-                                    "More"
-                                })
-                                .child(icon("chevron-down").size(px(12.)))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.more_open = !this.more_open;
+                        .id("more-tabs")
+                        .flex()
+                        .items_center()
+                        .gap(px(3.))
+                        .h(px(27.))
+                        .px(px(12.))
+                        .mb(px(-1.))
+                        .rounded_t(px(8.))
+                        .text_size(px(13.5))
+                        .text_color(if more_on { t.roast } else { t.quote })
+                        .cursor_pointer()
+                        .hover(|s| s.bg(t.tab_back))
+                        .child(if more_on {
+                            TABS.iter()
+                                .find(|(tab, _)| *tab == self.tab)
+                                .map_or("More", |(_, l)| l)
+                        } else {
+                            "More"
+                        })
+                        .child(icon("chevron-down").size(px(12.)))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.more_open = !this.more_open;
+                            cx.notify();
+                        })),
+                )
+                .when(self.more_open, |d| {
+                    d.child(
+                        gpui::deferred(
+                            menu()
+                                .absolute()
+                                .top(px(30.))
+                                .w(px(160.))
+                                .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                                    this.more_open = false;
                                     cx.notify();
-                                })),
-                        )
-                        .when(self.more_open, |d| {
-                            d.child(
-                                gpui::deferred(
-                                    menu()
-                                        .absolute()
-                                        .top(px(30.))
-                                        .w(px(160.))
-                                        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                                }))
+                                .children(more.iter().map(|&(tab, label)| {
+                                    div()
+                                        .id(label)
+                                        .px(px(10.))
+                                        .py(px(6.))
+                                        .rounded(px(6.))
+                                        .cursor_pointer()
+                                        .hover(|d| d.bg(t.hover))
+                                        .child(label)
+                                        .on_click(cx.listener(move |this, _, _, cx| {
                                             this.more_open = false;
+                                            this.collapsed = false;
+                                            this.tab = tab;
+                                            history::on_tab(this, tab, cx);
                                             cx.notify();
                                         }))
-                                        .children(more.iter().map(|&(tab, label)| {
-                                            div()
-                                                .id(label)
-                                                .px(px(10.))
-                                                .py(px(6.))
-                                                .rounded(px(6.))
-                                                .cursor_pointer()
-                                                .hover(|d| d.bg(t.hover))
-                                                .child(label)
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.more_open = false;
-                                                    this.collapsed = false;
-                                                    this.tab = tab;
-                                                    history::on_tab(this, tab, cx);
-                                                    cx.notify();
-                                                }))
-                                        })),
-                                )
-                                .with_priority(1),
-                            )
-                        })
+                                })),
+                        )
+                        .with_priority(1),
+                    )
+                })
         });
         let tabs = div()
             .flex()
@@ -2735,23 +2880,40 @@ impl Workspace {
                         .flex()
                         .gap(px(10.))
                         .child(
-                            action("start-new", "file-plus", "Create New", "Name it and choose where it goes")
-                                .tooltip(tooltip("Create New: name a document and choose where it goes"))
-                                .on_click(cx.listener(|this, _, w, cx| {
-                                    this.close_start(w, cx);
-                                    this.save_as(w, cx);
-                                })),
+                            action(
+                                "start-new",
+                                "file-plus",
+                                "Create New",
+                                "Name it and choose where it goes",
+                            )
+                            .tooltip(tooltip(
+                                "Create New: name a document and choose where it goes",
+                            ))
+                            .on_click(cx.listener(|this, _, w, cx| {
+                                this.close_start(w, cx);
+                                this.save_as(w, cx);
+                            })),
                         )
                         .child(
-                            action("start-open", "folder-open", "Open…", "A document or a Markdown file")
-                                .on_click(cx.listener(|this, _, w, cx| {
-                                    this.close_start(w, cx);
-                                    crate::open_prompt(cx);
-                                })),
+                            action(
+                                "start-open",
+                                "folder-open",
+                                "Open…",
+                                "A document or a Markdown file",
+                            )
+                            .on_click(cx.listener(|this, _, w, cx| {
+                                this.close_start(w, cx);
+                                crate::open_prompt(cx);
+                            })),
                         )
                         .child(
-                            action("start-sample", "book-open", "Open Sample", "The welcome guide, to poke at")
-                                .on_click(cx.listener(|this, _, w, cx| this.open_sample(w, cx))),
+                            action(
+                                "start-sample",
+                                "book-open",
+                                "Open Sample",
+                                "The welcome guide, to poke at",
+                            )
+                            .on_click(cx.listener(|this, _, w, cx| this.open_sample(w, cx))),
                         ),
                 )
                 .when(!recent.is_empty(), |d| {
@@ -2794,7 +2956,9 @@ impl Workspace {
                                         .text_color(t.accent)
                                         .cursor_pointer()
                                         .child(format!("Browse all {all}…"))
-                                        .on_click(cx.listener(|this, _, w, cx| this.open_recent_dialog(w, cx))),
+                                        .on_click(cx.listener(|this, _, w, cx| {
+                                            this.open_recent_dialog(w, cx)
+                                        })),
                                 )
                             }),
                     )
@@ -2807,8 +2971,18 @@ impl Workspace {
                         .pt(px(12.))
                         .border_t_1()
                         .border_color(t.border)
-                        .child(link("docs", "book-open", "Documentation", "https://dustinmichels.github.io/peanut-writer/"))
-                        .child(link("github", "link", "GitHub", "https://github.com/dustinmichels/peanut-writer"))
+                        .child(link(
+                            "docs",
+                            "book-open",
+                            "Documentation",
+                            "https://dustinmichels.github.io/peanut-writer/",
+                        ))
+                        .child(link(
+                            "github",
+                            "link",
+                            "GitHub",
+                            "https://github.com/dustinmichels/peanut-writer",
+                        ))
                         .child(div().flex_1())
                         .child(
                             div()
@@ -2846,14 +3020,22 @@ impl Workspace {
                 .child(label.to_string())
                 .when(on, |e| {
                     e.child(
-                        icon(if d.descending { "chevron-down" } else { "chevron-up" })
-                            .size(px(13.))
-                            .text_color(t.roast),
+                        icon(if d.descending {
+                            "chevron-down"
+                        } else {
+                            "chevron-up"
+                        })
+                        .size(px(13.))
+                        .text_color(t.roast),
                     )
                 })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(d) = &mut this.recent {
-                        d.descending = if d.sort == sort { !d.descending } else { sort != RecentSort::Name && sort != RecentSort::Folder };
+                        d.descending = if d.sort == sort {
+                            !d.descending
+                        } else {
+                            sort != RecentSort::Name && sort != RecentSort::Folder
+                        };
                         d.sort = sort;
                     }
                     cx.notify();
@@ -2890,7 +3072,12 @@ impl Workspace {
                         .text_size(px(12.))
                         .child(header("h-name", "Name", RecentSort::Name, Some(190.)))
                         .child(header("h-folder", "Folder", RecentSort::Folder, None))
-                        .child(header("h-mod", "Last changed", RecentSort::Modified, Some(150.)))
+                        .child(header(
+                            "h-mod",
+                            "Last changed",
+                            RecentSort::Modified,
+                            Some(150.),
+                        ))
                         .child(header("h-size", "Size", RecentSort::Size, Some(64.)))
                         .child(div().w(px(20.)).flex_none()),
                 )
@@ -2920,10 +3107,36 @@ impl Workspace {
                                 .cursor_pointer()
                                 .hover(|e| e.bg(t.hover))
                                 .when(gone, |e| e.opacity(0.5))
-                                .child(div().w(px(190.)).flex_none().truncate().text_color(t.ink).child(r.name.clone()))
-                                .child(div().flex_1().min_w_0().truncate().text_color(t.muted).child(r.folder.clone()))
-                                .child(div().w(px(150.)).flex_none().text_color(t.muted).child(r.modified.map_or("Missing".into(), when)))
-                                .child(div().w(px(64.)).flex_none().text_color(t.muted).child(size_label(r.size)))
+                                .child(
+                                    div()
+                                        .w(px(190.))
+                                        .flex_none()
+                                        .truncate()
+                                        .text_color(t.ink)
+                                        .child(r.name.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_color(t.muted)
+                                        .child(r.folder.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(150.))
+                                        .flex_none()
+                                        .text_color(t.muted)
+                                        .child(r.modified.map_or("Missing".into(), when)),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(64.))
+                                        .flex_none()
+                                        .text_color(t.muted)
+                                        .child(size_label(r.size)),
+                                )
                                 .child(
                                     ribbon_button(
                                         ("recent-forget", i),
@@ -3057,32 +3270,34 @@ impl Workspace {
                                 .flex_1()
                                 .overflow_y_scroll()
                                 .p(px(6.))
-                                .children(matches.into_iter().enumerate().map(|(row_ix, entry)| {
-                                    let (label, keys) = self.entry_label(entry, cx);
-                                    let enabled = self.entry_enabled(entry, cx);
-                                    div()
-                                        .id(("cmd", row_ix))
-                                        .flex()
-                                        .justify_between()
-                                        .px(px(10.))
-                                        .py(px(7.))
-                                        .rounded(px(8.))
-                                        .cursor_pointer()
-                                        .when(!enabled, |d| d.opacity(0.45))
-                                        .when(row_ix == palette.selected, |d| d.bg(t.active))
-                                        .hover(|d| d.bg(t.hover))
-                                        .child(label)
-                                        .child(
-                                            div()
-                                                .text_color(t.muted)
-                                                .text_size(px(12.))
-                                                .child(keys),
-                                        )
-                                        .on_click(cx.listener(move |this, _, w, cx| {
-                                            this.close_palette(w, cx);
-                                            this.run_entry(entry, w, cx);
-                                        }))
-                                })),
+                                .children(matches.into_iter().enumerate().map(
+                                    |(row_ix, entry)| {
+                                        let (label, keys) = self.entry_label(entry, cx);
+                                        let enabled = self.entry_enabled(entry, cx);
+                                        div()
+                                            .id(("cmd", row_ix))
+                                            .flex()
+                                            .justify_between()
+                                            .px(px(10.))
+                                            .py(px(7.))
+                                            .rounded(px(8.))
+                                            .cursor_pointer()
+                                            .when(!enabled, |d| d.opacity(0.45))
+                                            .when(row_ix == palette.selected, |d| d.bg(t.active))
+                                            .hover(|d| d.bg(t.hover))
+                                            .child(label)
+                                            .child(
+                                                div()
+                                                    .text_color(t.muted)
+                                                    .text_size(px(12.))
+                                                    .child(keys),
+                                            )
+                                            .on_click(cx.listener(move |this, _, w, cx| {
+                                                this.close_palette(w, cx);
+                                                this.run_entry(entry, w, cx);
+                                            }))
+                                    },
+                                )),
                         ),
                 ),
         )
@@ -3146,7 +3361,9 @@ impl Workspace {
                         .id("heading-rules")
                         .cursor_pointer()
                         .child(rules)
-                        .tooltip(tooltip("Saving formats headings: click to change it in Settings (⌘,)"))
+                        .tooltip(tooltip(
+                            "Saving formats headings: click to change it in Settings (⌘,)",
+                        ))
                         .on_click(cx.listener(|this, _, w, cx| this.open_settings(w, cx))),
                 )
             })
@@ -3199,8 +3416,14 @@ impl Workspace {
                     div()
                         .flex()
                         .gap(px(4.))
-                        .child(link("toast-reveal", "Show in Finder").on_click(move |_, _, cx| cx.reveal_path(&file)))
-                        .child(link("toast-open", "Open").on_click(move |_, _, cx| cx.open_with_system(&open))),
+                        .child(
+                            link("toast-reveal", "Show in Finder")
+                                .on_click(move |_, _, cx| cx.reveal_path(&file)),
+                        )
+                        .child(
+                            link("toast-open", "Open")
+                                .on_click(move |_, _, cx| cx.open_with_system(&open)),
+                        ),
                 )
             })
             .when_some(self.format_state.clone(), |d, m| {
@@ -3544,7 +3767,12 @@ impl Render for Workspace {
 
 impl Workspace {
     /// Shows `view` as the window's dialog (replacing any other); `sub` is its event subscription.
-    fn set_modal(&mut self, view: impl Into<gpui::AnyView>, sub: Subscription, cx: &mut Context<Self>) {
+    fn set_modal(
+        &mut self,
+        view: impl Into<gpui::AnyView>,
+        sub: Subscription,
+        cx: &mut Context<Self>,
+    ) {
         self.modal = Some((view.into(), sub));
         cx.notify();
     }
@@ -3578,7 +3806,11 @@ impl Workspace {
     ) {
         use crate::dialogs::DialogEvent;
         match event {
-            DialogEvent::Apply { range, text, cursor } => {
+            DialogEvent::Apply {
+                range,
+                text,
+                cursor,
+            } => {
                 let (range, text, cursor) = (range.clone(), text.clone(), *cursor);
                 self.edit(cx, |e, cx| {
                     e.replace_range(range, &text, cx);
@@ -3604,7 +3836,11 @@ impl Workspace {
             DialogEvent::EditTable(table) => self.open_table_dialog(table.clone(), window, cx),
             // A dialog that opened another (Footnote… in a caption) closes after: keep the new one.
             DialogEvent::Close => {
-                if self.modal.as_ref().is_some_and(|(v, _)| v.entity_id() == dialog.entity_id()) {
+                if self
+                    .modal
+                    .as_ref()
+                    .is_some_and(|(v, _)| v.entity_id() == dialog.entity_id())
+                {
                     self.close_modal(window, cx)
                 }
             }
@@ -3752,7 +3988,10 @@ fn apply_appearance(window: &mut Window, cx: &mut App) {
 /// `dir` with `~` for the home folder.
 fn home_relative(dir: &Path) -> String {
     let s = dir.display().to_string();
-    match std::env::var("HOME").ok().and_then(|h| s.strip_prefix(&h).map(str::to_string)) {
+    match std::env::var("HOME")
+        .ok()
+        .and_then(|h| s.strip_prefix(&h).map(str::to_string))
+    {
         Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("~{rest}"),
         _ => s,
     }
@@ -3889,7 +4128,9 @@ mod pipeline_tests {
             ws.read_with(cx, |ws, cx| ws.preview.read(cx).page_count()),
             1
         );
-        ws.update(cx, |ws, cx| ws.edit(cx, |e, cx| e.focus_section(Some(0), cx)));
+        ws.update(cx, |ws, cx| {
+            ws.edit(cx, |e, cx| e.focus_section(Some(0), cx))
+        });
         ws.read_with(cx, |ws, cx| {
             assert!(!ws.preview_text(cx).contains("# Second"));
             assert!(ws.request(cx).markdown.contains("# Second"));

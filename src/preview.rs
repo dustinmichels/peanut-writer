@@ -156,7 +156,9 @@ impl Preview {
         }
         let density = self.wanted_density(window);
         let Some(ix) = visible.chain(keep).find(|i| {
-            self.images.get(i).is_none_or(|r| r.key != self.pages[*i].key || r.density != density)
+            self.images
+                .get(i)
+                .is_none_or(|r| r.key != self.pages[*i].key || r.density != density)
         }) else {
             return;
         };
@@ -164,17 +166,29 @@ impl Preview {
         let key = page.key;
         self.drawing = true;
         cx.spawn_in(window, async move |this, cx| {
-            let image = cx.background_executor().spawn(async move { raster(&page, density) }).await;
+            let image = cx
+                .background_executor()
+                .spawn(async move { raster(&page, density) })
+                .await;
             this.update_in(cx, |this, window, cx| {
                 this.drawing = false;
                 if this.pages.get(ix).is_some_and(|p| p.key == key)
-                    && let Some(old) = this.images.insert(ix, Raster { key, density, image })
+                    && let Some(old) = this.images.insert(
+                        ix,
+                        Raster {
+                            key,
+                            density,
+                            image,
+                        },
+                    )
                 {
                     retire(old.image, window);
                 }
                 cx.notify();
-            }).ok();
-        }).detach();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Screen pixels per pt of the page at this zoom.
@@ -329,7 +343,11 @@ fn interpolate(anchors: &[(f32, f32)], x: f32, inverse: bool) -> f32 {
     }
 }
 
-fn visible_pages(heights: impl Iterator<Item = f32>, top: f32, bottom: f32) -> std::ops::Range<usize> {
+fn visible_pages(
+    heights: impl Iterator<Item = f32>,
+    top: f32,
+    bottom: f32,
+) -> std::ops::Range<usize> {
     let mut y = PAD_TOP;
     let mut range = 0..0;
     for height in heights {
@@ -402,7 +420,11 @@ impl Render for Preview {
                                 this.on_click_page(ix, e, window, cx)
                             }))
                             .when_some(self.images.get(&ix), |d, raster| {
-                                d.child(img(raster.image.clone()).size_full().object_fit(ObjectFit::Fill))
+                                d.child(
+                                    img(raster.image.clone())
+                                        .size_full()
+                                        .object_fit(ObjectFit::Fill),
+                                )
                             })
                     })),
             )
@@ -419,8 +441,14 @@ mod tests {
         let book = || std::iter::repeat_n(800., 350);
         assert_eq!(visible_pages(book(), 0., 900.), 0..2);
         assert_eq!(visible_pages(book(), 830., 840.), 1..1);
-        assert_eq!(visible_pages(book(), 26. + 349. * 818., 350. * 818.), 349..350);
-        assert_eq!(visible_pages([100., 200., 300.].into_iter(), 128., 365.), 1..3);
+        assert_eq!(
+            visible_pages(book(), 26. + 349. * 818., 350. * 818.),
+            349..350
+        );
+        assert_eq!(
+            visible_pages([100., 200., 300.].into_iter(), 128., 365.),
+            1..3
+        );
     }
 
     #[test]

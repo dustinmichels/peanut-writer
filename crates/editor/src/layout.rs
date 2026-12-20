@@ -59,7 +59,10 @@ pub enum BlockInput {
     Collapsed,
     /// A picture alone on its line, at 0 (left), 0.5 (center) or 1 (right), and its caption
     /// as it reads.
-    Picture { align: f32, caption: String },
+    Picture {
+        align: f32,
+        caption: String,
+    },
     /// A figure's pictures (with their width fraction), in columns, and the caption.
     Grid {
         pictures: Vec<Picture>,
@@ -74,9 +77,14 @@ pub enum BlockInput {
         caption: String,
     },
     /// A display equation, typeset.
-    Math { picture: Picture },
+    Math {
+        picture: Picture,
+    },
     /// The table of contents bar.
-    Toc { title: String, depth: u8 },
+    Toc {
+        title: String,
+        depth: u8,
+    },
 }
 
 /// An inline piece (line-relative source range) shown as other text.
@@ -128,9 +136,16 @@ pub enum Widget {
         caption: ShapedLine,
     },
     /// A display equation, centered.
-    Math { picture: Picture, w: f32, h: f32 },
+    Math {
+        picture: Picture,
+        w: f32,
+        h: f32,
+    },
     /// The table of contents bar: its heading and depth.
-    Toc { title: ShapedLine, depth: ShapedLine },
+    Toc {
+        title: ShapedLine,
+        depth: ShapedLine,
+    },
     Card {
         title: WrappedLine,
         title_lh: f32,
@@ -413,8 +428,7 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
     // Lines drawn whole as something else while their Markdown is hidden.
     if hidden || (inp.kind == Kind::Fence && !inp.show_markdown) {
         let avail = inp.width - 24.;
-        let caption_line =
-            |text: &str| shape_line(ts, text.to_string(), 13., UI_FONT, t.muted);
+        let caption_line = |text: &str| shape_line(ts, text.to_string(), 13., UI_FONT, t.muted);
         match &inp.block {
             BlockInput::Collapsed => return self::hidden(),
             BlockInput::Grid {
@@ -481,7 +495,11 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                     }
                 }
                 let total: f32 = natural.iter().sum();
-                let scale = if total > inp.width { inp.width / total } else { 1. };
+                let scale = if total > inp.width {
+                    inp.width / total
+                } else {
+                    1.
+                };
                 let mut cols = vec![0.];
                 for w in &natural {
                     cols.push(cols.last().unwrap() + w * scale);
@@ -530,7 +548,11 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                 return out;
             }
             BlockInput::Toc { title, depth } => {
-                let title = if title.is_empty() { "(no heading)" } else { title };
+                let title = if title.is_empty() {
+                    "(no heading)"
+                } else {
+                    title
+                };
                 out.height = 44.;
                 out.widget = Widget::Toc {
                     title: shape_line(ts, format!("☰  {title}"), 14., UI_FONT, t.roast),
@@ -646,7 +668,11 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                 // The language, small and to the right, on the code's band.
                 let lang = md::fence_of(text).map_or("", |f| f.2.trim_start());
                 let start = text.len() - lang.len();
-                let label = if inp.revealed && lang.is_empty() { "language" } else { lang };
+                let label = if inp.revealed && lang.is_empty() {
+                    "language"
+                } else {
+                    lang
+                };
                 let size = s * 0.68;
                 let run = TextRun {
                     len: label.len(),

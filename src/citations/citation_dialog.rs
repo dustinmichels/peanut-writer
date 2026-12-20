@@ -12,7 +12,8 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle,
-    KeyDownEvent, ScrollHandle, SharedString, StyledText, Subscription, Window, div, prelude::*, px,
+    KeyDownEvent, ScrollHandle, SharedString, StyledText, Subscription, Window, div, prelude::*,
+    px,
 };
 use regex::Regex;
 use theme::{MONO_FONT, UI_FONT, theme};

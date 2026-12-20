@@ -12,23 +12,45 @@ impl AssetSource for Assets {
                 Some(Cow::Borrowed(include_bytes!("../assets/icons/at-sign.svg")))
             }
             "icons/bold.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/bold.svg"))),
-            "icons/circle-check.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/circle-check.svg"))),
+            "icons/circle-check.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/circle-check.svg"
+            ))),
             "icons/circle.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/circle.svg"))),
-            "icons/library.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/library.svg"))),
+            "icons/library.svg" => {
+                Some(Cow::Borrowed(include_bytes!("../assets/icons/library.svg")))
+            }
             "icons/zap.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/zap.svg"))),
             "icons/wrench.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/wrench.svg"))),
-            "icons/book-marked.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/book-marked.svg"))),
-            "icons/notebook-text.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/notebook-text.svg"))),
-            "icons/swatch-book.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/swatch-book.svg"))),
-            "icons/bookmark-plus.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/bookmark-plus.svg"))),
-            "icons/folder-cog.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/folder-cog.svg"))),
-            "icons/layout-grid.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/layout-grid.svg"))),
-            "icons/settings-2.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/settings-2.svg"))),
+            "icons/book-marked.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/book-marked.svg"
+            ))),
+            "icons/notebook-text.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/notebook-text.svg"
+            ))),
+            "icons/swatch-book.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/swatch-book.svg"
+            ))),
+            "icons/bookmark-plus.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/bookmark-plus.svg"
+            ))),
+            "icons/folder-cog.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/folder-cog.svg"
+            ))),
+            "icons/layout-grid.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/layout-grid.svg"
+            ))),
+            "icons/settings-2.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/settings-2.svg"
+            ))),
             "icons/eye.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/eye.svg"))),
-            "icons/eye-off.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/eye-off.svg"))),
+            "icons/eye-off.svg" => {
+                Some(Cow::Borrowed(include_bytes!("../assets/icons/eye-off.svg")))
+            }
             "icons/pencil.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/pencil.svg"))),
             "icons/share.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/share.svg"))),
-            "icons/trash-2.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/trash-2.svg"))),
+            "icons/trash-2.svg" => {
+                Some(Cow::Borrowed(include_bytes!("../assets/icons/trash-2.svg")))
+            }
             "icons/book-open.svg" => Some(Cow::Borrowed(include_bytes!(
                 "../assets/icons/book-open.svg"
             ))),
@@ -136,22 +158,50 @@ impl AssetSource for Assets {
             "icons/x.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/x.svg"))),
             "icons/unlink.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/unlink.svg"))),
             "icons/crop.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/crop.svg"))),
-            "icons/image-plus.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/image-plus.svg"))),
-            "icons/image-up.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/image-up.svg"))),
-            "icons/locate-fixed.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/locate-fixed.svg"))),
-            "icons/align-left.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/align-left.svg"))),
-            "icons/align-center.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/align-center.svg"))),
-            "icons/align-right.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/align-right.svg"))),
-            "icons/chevron-left.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/chevron-left.svg"))),
-            "icons/chevron-right.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/chevron-right.svg"))),
-            "icons/columns-3.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/columns-3.svg"))),
+            "icons/image-plus.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/image-plus.svg"
+            ))),
+            "icons/image-up.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/image-up.svg"
+            ))),
+            "icons/locate-fixed.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/locate-fixed.svg"
+            ))),
+            "icons/align-left.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/align-left.svg"
+            ))),
+            "icons/align-center.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/align-center.svg"
+            ))),
+            "icons/align-right.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/align-right.svg"
+            ))),
+            "icons/chevron-left.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/chevron-left.svg"
+            ))),
+            "icons/chevron-right.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/chevron-right.svg"
+            ))),
+            "icons/columns-3.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/columns-3.svg"
+            ))),
             "icons/rows-3.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/rows-3.svg"))),
-            "icons/arrow-up-to-line.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/arrow-up-to-line.svg"))),
-            "icons/arrow-down-to-line.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/arrow-down-to-line.svg"))),
-            "icons/arrow-left-to-line.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/arrow-left-to-line.svg"))),
-            "icons/arrow-right-to-line.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/arrow-right-to-line.svg"))),
+            "icons/arrow-up-to-line.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/arrow-up-to-line.svg"
+            ))),
+            "icons/arrow-down-to-line.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/arrow-down-to-line.svg"
+            ))),
+            "icons/arrow-left-to-line.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/arrow-left-to-line.svg"
+            ))),
+            "icons/arrow-right-to-line.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/arrow-right-to-line.svg"
+            ))),
             "icons/quote.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/quote.svg"))),
-            "icons/file-up.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/file-up.svg"))),
+            "icons/file-up.svg" => {
+                Some(Cow::Borrowed(include_bytes!("../assets/icons/file-up.svg")))
+            }
             "icons/braces.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/braces.svg"))),
             "icons/external-link.svg" => Some(Cow::Borrowed(include_bytes!(
                 "../assets/icons/external-link.svg"

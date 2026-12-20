@@ -20,7 +20,12 @@ pub fn write(p: &Path, data: &[u8]) -> io::Result<()> {
     let base = p.file_name().unwrap_or_default().to_string_lossy();
     let (tmp, mut f) = loop {
         let tmp = dir.join(format!(".{base}.{}", unique()));
-        match OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp) {
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&tmp)
+        {
             Ok(f) => break (tmp, f),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(failed(p, e)),
@@ -78,7 +83,10 @@ pub(crate) fn replace_document(
         let mut failure = error;
         for (path, before) in changed.into_iter().rev() {
             if let Err(e) = put(path, before.as_deref()) {
-                failure = io::Error::other(format!("{failure}; couldn't restore {}: {e}", path.display()));
+                failure = io::Error::other(format!(
+                    "{failure}; couldn't restore {}: {e}",
+                    path.display()
+                ));
             }
         }
         return Err(failure);
@@ -88,8 +96,15 @@ pub(crate) fn replace_document(
 
 fn unique() -> String {
     static N: AtomicU64 = AtomicU64::new(0);
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
-    format!("{}{}{}", std::process::id(), nanos, N.fetch_add(1, Ordering::Relaxed))
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    format!(
+        "{}{}{}",
+        std::process::id(),
+        nanos,
+        N.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 fn failed(p: &Path, e: io::Error) -> io::Error {
@@ -116,7 +131,10 @@ mod tests {
         fs::set_permissions(&p, Permissions::from_mode(0o600)).unwrap();
         write(&p, b"two").unwrap();
         assert_eq!(fs::read(&p).unwrap(), b"two");
-        assert_eq!(fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(&p).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
         assert_eq!(fs::read_dir(&d).unwrap().count(), 1, "temp file left");
         // A symlink is replaced, not written through.
         let target = d.join("target");

@@ -16,9 +16,9 @@ use widgets::{Doc, Drag, Hot, Popup};
 use element::EditorElement;
 use gpui::{
     App, ClipboardEntry, ClipboardItem, Context, CursorStyle, EventEmitter, ExternalPaths,
-    FocusHandle, Focusable,
-    ImgResourceLoader, KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Pixels, Point, Render, Resource, ScrollEvent, Subscription, Window, actions, div, prelude::*,
+    FocusHandle, Focusable, ImgResourceLoader, KeyBinding, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, Resource, ScrollEvent, Subscription,
+    Window, actions, div, prelude::*,
 };
 use history::{Change, EditKind, History};
 use layout::{Picture, Shaped};
@@ -521,10 +521,19 @@ impl Editor {
 
     /// Replaces a byte range with text as one undo step; the cursor goes after it.
     pub fn replace_range(&mut self, range: Range<usize>, text: &str, cx: &mut Context<Self>) {
-        let r = self.text.floor_char_boundary(range.start.min(self.text.len()))
-            ..self.text.floor_char_boundary(range.end.min(self.text.len()));
+        let r = self
+            .text
+            .floor_char_boundary(range.start.min(self.text.len()))
+            ..self
+                .text
+                .floor_char_boundary(range.end.min(self.text.len()));
         let p = r.start + text.len();
-        self.edit(vec![(r, text.to_string())], Some((p, p)), EditKind::Other, cx);
+        self.edit(
+            vec![(r, text.to_string())],
+            Some((p, p)),
+            EditKind::Other,
+            cx,
+        );
     }
 
     /// Deletes a byte range (as ⌘⌫ would have, once the app confirmed it).
@@ -826,7 +835,11 @@ impl Editor {
                 && let Some((_, title)) = items::callout(&text[m..])
             {
                 let end = (line.end + 1).min(self.text.len());
-                let title = if title.is_empty() { String::new() } else { format!("{title}\n\n") };
+                let title = if title.is_empty() {
+                    String::new()
+                } else {
+                    format!("{title}\n\n")
+                };
                 changes.push((line.start..end, title));
             } else {
                 changes.push((line.start..line.start + m, String::new()));
@@ -856,7 +869,9 @@ impl Editor {
         }
         if delta == 0
             || headings.is_empty()
-            || headings.iter().any(|&(_, n)| !(1..=6).contains(&(n + delta)))
+            || headings
+                .iter()
+                .any(|&(_, n)| !(1..=6).contains(&(n + delta)))
         {
             return false;
         }
@@ -884,14 +899,22 @@ impl Editor {
                 return;
             };
             let other = &self.text[next.start..next.end];
-            (a..next.end, format!("{other}\n{block}"), other.len() as isize + 1)
+            (
+                a..next.end,
+                format!("{other}\n{block}"),
+                other.len() as isize + 1,
+            )
         } else {
             if l0 == 0 {
                 return;
             }
             let other = self.line_text(l0 - 1);
             let start = self.lines[l0 - 1].start;
-            (start..b, format!("{block}\n{other}"), -(other.len() as isize + 1))
+            (
+                start..b,
+                format!("{block}\n{other}"),
+                -(other.len() as isize + 1),
+            )
         };
         let m = |p: usize| (p as isize + shift) as usize;
         let sel = (m(self.anchor), m(self.head));
@@ -935,7 +958,10 @@ impl Editor {
             }
             pos = self.lines[l].end;
         } else if let Some(b) = self.block_at(l)
-            && matches!(b.block, items::Block::Code | items::Block::Math | items::Block::Table { .. })
+            && matches!(
+                b.block,
+                items::Block::Code | items::Block::Math | items::Block::Table { .. }
+            )
         {
             l = b.lines.end - 1;
             pos = self.lines[l].end;
@@ -978,9 +1004,16 @@ impl Editor {
         let to = loop {
             if !matches!(self.lines[l].kind, Kind::Blank | Kind::Meta) {
                 if let Some(b) = self.block_at(l) {
-                    l = if forward { b.lines.end - 1 } else { b.lines.start };
+                    l = if forward {
+                        b.lines.end - 1
+                    } else {
+                        b.lines.start
+                    };
                 } else if forward {
-                    if matches!(self.lines[l].kind, Kind::Para | Kind::Bullet | Kind::Ordered) {
+                    if matches!(
+                        self.lines[l].kind,
+                        Kind::Para | Kind::Bullet | Kind::Ordered
+                    ) {
                         while l + 1 < self.lines.len()
                             && self.lines[l + 1].kind == Kind::Para
                             && self.doc.block_of[l + 1].is_none()
@@ -989,16 +1022,22 @@ impl Editor {
                         }
                     }
                 } else {
-                    while l > 0 && self.lines[l].kind == Kind::Para
-                        && matches!(self.lines[l - 1].kind, Kind::Para | Kind::Bullet | Kind::Ordered)
+                    while l > 0
+                        && self.lines[l].kind == Kind::Para
+                        && matches!(
+                            self.lines[l - 1].kind,
+                            Kind::Para | Kind::Bullet | Kind::Ordered
+                        )
                         && self.doc.block_of[l - 1].is_none()
                     {
                         l -= 1;
                     }
                 }
                 if forward {
-                    let end = if !self.show_markdown && self.lines[l].kind == Kind::Fence
-                        && l > 0 && self.lines[l - 1].kind == Kind::Code
+                    let end = if !self.show_markdown
+                        && self.lines[l].kind == Kind::Fence
+                        && l > 0
+                        && self.lines[l - 1].kind == Kind::Code
                     {
                         self.lines[l - 1].end
                     } else {
@@ -1194,7 +1233,11 @@ impl Editor {
             return;
         }
         let new = &self.text;
-        let mut p = old.bytes().zip(new.bytes()).take_while(|(a, b)| a == b).count();
+        let mut p = old
+            .bytes()
+            .zip(new.bytes())
+            .take_while(|(a, b)| a == b)
+            .count();
         while !old.is_char_boundary(p) {
             p -= 1;
         }
@@ -1243,7 +1286,12 @@ impl Editor {
             a -= 1;
             p = self.lines[l0 - 1].start;
         }
-        self.edit(vec![(a..b, String::new())], Some((p, p)), EditKind::Other, cx);
+        self.edit(
+            vec![(a..b, String::new())],
+            Some((p, p)),
+            EditKind::Other,
+            cx,
+        );
     }
 
     /// Shows only the section of the top-level heading at or above `line` (0-based; the
@@ -1531,13 +1579,20 @@ impl Editor {
         let touches_item = |e: &Self| {
             e.doc.items.iter().any(|i| {
                 let r = e.lines[i.lines.start].start..e.lines[i.lines.end - 1].end;
-                changes.iter().any(|(c, _)| c.start <= r.end && r.start <= c.end)
+                changes
+                    .iter()
+                    .any(|(c, _)| c.start <= r.end && r.start <= c.end)
             })
         };
         if kind == EditKind::Other || !touches_item(self) {
             return self.edit_notes(changes, sel, kind, cx);
         }
-        let before: Vec<_> = self.doc.items.iter().map(|i| (i.kind, i.label.clone())).collect();
+        let before: Vec<_> = self
+            .doc
+            .items
+            .iter()
+            .map(|i| (i.kind, i.label.clone()))
+            .collect();
         self.transact(cx, |e, cx| {
             e.edit_notes(changes, sel, kind, cx);
             let follow = items::follow_labels(&before, &e.doc.items, &e.text);
@@ -1581,7 +1636,9 @@ impl Editor {
                     continue;
                 }
                 if let Some(last) = notes.last_mut()
-                    && e.text[last.end..note.range.start].trim_matches('\n').is_empty()
+                    && e.text[last.end..note.range.start]
+                        .trim_matches('\n')
+                        .is_empty()
                 {
                     last.end = note.range.end;
                 } else {
@@ -2273,7 +2330,10 @@ fn referenced_labels(block: &str, rest: &[&str]) -> Vec<String> {
     let is_label = |c: char| c.is_alphanumeric() || matches!(c, '_' | ':' | '-');
     let mut out: Vec<String> = Vec::new();
     for (i, _) in block.match_indices("{#") {
-        let label: String = block[i + 2..].chars().take_while(|&c| is_label(c)).collect();
+        let label: String = block[i + 2..]
+            .chars()
+            .take_while(|&c| is_label(c))
+            .collect();
         if !["fig:", "tbl:", "eq:"].iter().any(|p| label.starts_with(p)) {
             continue;
         }
@@ -2425,7 +2485,10 @@ impl Editor {
         let Some(b) = self.block_at(self.line_of(self.head)) else {
             return false;
         };
-        if !matches!(b.block, items::Block::Quote | items::Block::Callout(_) | items::Block::Code) {
+        if !matches!(
+            b.block,
+            items::Block::Quote | items::Block::Callout(_) | items::Block::Code
+        ) {
             return false;
         }
         let start = self.lines[b.lines.start].start;
@@ -2464,8 +2527,12 @@ impl Editor {
     }
 
     fn leave_language(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(l) = self.language_field() else { return false };
-        let Some(next) = self.lines.get(l + 1) else { return false };
+        let Some(l) = self.language_field() else {
+            return false;
+        };
+        let Some(next) = self.lines.get(l + 1) else {
+            return false;
+        };
         self.select(next.start, next.start, cx);
         true
     }
@@ -2476,11 +2543,20 @@ impl Editor {
             && self.head == self.lines[l].end - info.len()
         {
             let end = self.block_at(l).unwrap().lines.end - 1;
-            if info.is_empty() && end > l && self.lines[end].kind == Kind::Fence
-                && self.text[self.head..self.lines[end].start].trim().is_empty()
+            if info.is_empty()
+                && end > l
+                && self.lines[end].kind == Kind::Fence
+                && self.text[self.head..self.lines[end].start]
+                    .trim()
+                    .is_empty()
             {
                 let at = self.lines[l].start;
-                self.edit(vec![(at..self.lines[end].end, String::new())], Some((at, at)), EditKind::Other, cx);
+                self.edit(
+                    vec![(at..self.lines[end].end, String::new())],
+                    Some((at, at)),
+                    EditKind::Other,
+                    cx,
+                );
             }
             return;
         }
@@ -2536,8 +2612,7 @@ impl Editor {
     fn delete_forward(&mut self, cx: &mut Context<Self>) {
         if self.anchor == self.head {
             let l = self.line_of(self.head);
-            if self.head == self.lines[l].end && l + 1 < self.lines.len() && self.is_atomic(l + 1)
-            {
+            if self.head == self.lines[l].end && l + 1 < self.lines.len() && self.is_atomic(l + 1) {
                 let r = self.head..self.lines[l + 1].end;
                 return self.edit(
                     vec![(r.clone(), String::new())],
@@ -2595,7 +2670,8 @@ impl Editor {
             }
         }
         let text = item.text();
-        if pictures.is_empty() && files.is_empty()
+        if pictures.is_empty()
+            && files.is_empty()
             && let Some(t) = &text
         {
             let path = t.trim();
@@ -2637,9 +2713,9 @@ impl Editor {
         let col = p - line.start;
         let pre = md::prefix_len(text, line.kind);
         let (_, spans) = md::inline(text, pre..text.len());
-        let sp = spans.iter().find(|sp| {
-            sp.flags & md::LINK != 0 && sp.outer.start <= col && col < sp.outer.end
-        })?;
+        let sp = spans
+            .iter()
+            .find(|sp| sp.flags & md::LINK != 0 && sp.outer.start <= col && col < sp.outer.end)?;
         let o = &sp.outer;
         let label = &text[o.start + sp.open..o.end - sp.close];
         let url = &text[o.end - sp.close + 2..o.end - 1];
@@ -2856,7 +2932,11 @@ impl gpui::EntityInputHandler for Editor {
             && !matches!(line.kind, Kind::Code | Kind::Meta | Kind::Math)
         {
             let at = line.start + 3;
-            let trail = if line.end == self.text.len() { "\n" } else { "" };
+            let trail = if line.end == self.text.len() {
+                "\n"
+            } else {
+                ""
+            };
             let fence = text.repeat(3);
             return self.edit(
                 vec![(r, format!("{text}\n\n{fence}{trail}"))],
@@ -2865,7 +2945,10 @@ impl gpui::EntityInputHandler for Editor {
                 cx,
             );
         }
-        if text.contains('`') && self.language_field().is_some() && self.line_text(l).trim_start().starts_with('`') {
+        if text.contains('`')
+            && self.language_field().is_some()
+            && self.line_text(l).trim_start().starts_with('`')
+        {
             let clean = text.replace('`', "");
             if !clean.is_empty() {
                 let at = r.start + clean.len();
@@ -3016,14 +3099,20 @@ impl Render for Editor {
             }))
             .on_action(cx.listener(|e, _: &PreviousBlock, _, cx| e.jump_block(false, false, cx)))
             .on_action(cx.listener(|e, _: &NextBlock, _, cx| e.jump_block(true, false, cx)))
-            .on_action(cx.listener(|e, _: &SelectPreviousBlock, _, cx| e.jump_block(false, true, cx)))
+            .on_action(
+                cx.listener(|e, _: &SelectPreviousBlock, _, cx| e.jump_block(false, true, cx)),
+            )
             .on_action(cx.listener(|e, _: &SelectNextBlock, _, cx| e.jump_block(true, true, cx)))
-            .on_action(cx.listener(|e, _: &PreviousHeading, _, cx| e.jump_heading(false, false, cx)))
+            .on_action(
+                cx.listener(|e, _: &PreviousHeading, _, cx| e.jump_heading(false, false, cx)),
+            )
             .on_action(cx.listener(|e, _: &NextHeading, _, cx| e.jump_heading(true, false, cx)))
             .on_action(
                 cx.listener(|e, _: &SelectPreviousHeading, _, cx| e.jump_heading(false, true, cx)),
             )
-            .on_action(cx.listener(|e, _: &SelectNextHeading, _, cx| e.jump_heading(true, true, cx)))
+            .on_action(
+                cx.listener(|e, _: &SelectNextHeading, _, cx| e.jump_heading(true, true, cx)),
+            )
             .on_action(cx.listener(|e, _: &MoveLineUp, _, cx| e.move_lines(false, cx)))
             .on_action(cx.listener(|e, _: &MoveLineDown, _, cx| e.move_lines(true, cx)))
             .on_action(cx.listener(|e, _: &CopyLineUp, _, cx| e.copy_lines(false, cx)))
@@ -3318,7 +3407,9 @@ mod tests {
         cx.simulate_keystrokes("cmd-up cmd-up");
         assert_eq!(head(cx), at("H\n"));
         cx.simulate_keystrokes("cmd-shift-down");
-        editor.read_with(cx, |e, _| assert_eq!((e.anchor, e.head), (at("H\n"), at("Sub"))));
+        editor.read_with(cx, |e, _| {
+            assert_eq!((e.anchor, e.head), (at("H\n"), at("Sub")))
+        });
     }
 
     #[gpui::test]
@@ -3382,10 +3473,15 @@ mod tests {
         editor.update(cx, |e, cx| e.select_range(3..3, cx));
         cx.simulate_keystrokes("alt-cmd-4");
         assert_eq!(state(&editor, cx).0, "#### Part\n\n###### Deepest\n");
-        editor.read_with(cx, |e, _| assert_eq!(e.block_style(), BlockStyle::Heading(4)));
+        editor.read_with(cx, |e, _| {
+            assert_eq!(e.block_style(), BlockStyle::Heading(4))
+        });
     }
 
-    fn events(editor: &gpui::Entity<Editor>, cx: &mut Tcx) -> Rc<std::cell::RefCell<Vec<EditorEvent>>> {
+    fn events(
+        editor: &gpui::Entity<Editor>,
+        cx: &mut Tcx,
+    ) -> Rc<std::cell::RefCell<Vec<EditorEvent>>> {
         let log = Rc::new(std::cell::RefCell::new(Vec::new()));
         let l = log.clone();
         cx.update(|_, cx| {
@@ -3404,8 +3500,18 @@ mod tests {
         let (editor, cx) = open(cx, "As shown ");
         editor.update(cx, |e, cx| {
             e.set_bib_entries(vec![
-                ("smith2021".into(), "Smith & Doe".into(), "2021".into(), "Peanuts".into()),
-                ("lee2019".into(), "Lee".into(), "2019".into(), "Shells".into()),
+                (
+                    "smith2021".into(),
+                    "Smith & Doe".into(),
+                    "2021".into(),
+                    "Peanuts".into(),
+                ),
+                (
+                    "lee2019".into(),
+                    "Lee".into(),
+                    "2019".into(),
+                    "Shells".into(),
+                ),
             ]);
             e.select_range(9..9, cx);
         });
@@ -3443,9 +3549,8 @@ mod tests {
     fn slash_menu(cx: &mut gpui::TestAppContext) {
         let (editor, cx) = open(cx, "Text ");
         let log = events(&editor, cx);
-        let open = |cx: &mut Tcx| {
-            editor.read_with(cx, |e, _| e.popup_items().map(|i| i[0].id.clone()))
-        };
+        let open =
+            |cx: &mut Tcx| editor.read_with(cx, |e, _| e.popup_items().map(|i| i[0].id.clone()));
         editor.update(cx, |e, cx| e.select_range(5..5, cx));
         cx.simulate_input("/pag");
         assert_eq!(open(cx).as_deref(), Some("pageBreak"));
@@ -3459,7 +3564,10 @@ mod tests {
         cx.simulate_input("/pic");
         cx.simulate_keystrokes("down tab");
         assert_eq!(state(&editor, cx).0, "");
-        assert_eq!(log.borrow().last(), Some(&EditorEvent::SlashCommand("pictureGrid")));
+        assert_eq!(
+            log.borrow().last(),
+            Some(&EditorEvent::SlashCommand("pictureGrid"))
+        );
         // Esc closes it, keeping the /; not inside words or code.
         cx.simulate_input("/");
         assert!(open(cx).is_some());
@@ -3510,10 +3618,16 @@ mod tests {
             e.select_range(10..10, cx)
         });
         cx.simulate_input("x");
-        assert_eq!(state(&editor, cx), ("\\pagebreak\n\nx\n![](x.png)".into(), 13, 13));
+        assert_eq!(
+            state(&editor, cx),
+            ("\\pagebreak\n\nx\n![](x.png)".into(), 13, 13)
+        );
         editor.update(cx, |e, cx| e.select_range(14..14, cx));
         editor.update(cx, |e, cx| e.insert_text("pasted", cx));
-        assert_eq!(state(&editor, cx).0, "\\pagebreak\n\nx\npasted\n\n![](x.png)");
+        assert_eq!(
+            state(&editor, cx).0,
+            "\\pagebreak\n\nx\npasted\n\n![](x.png)"
+        );
     }
 
     #[gpui::test]
@@ -3558,7 +3672,10 @@ mod tests {
         assert_eq!(log.borrow().last(), Some(&ev));
         editor.update(cx, |e, cx| e.delete_range(0..23, cx));
         assert_eq!(state(&editor, cx).0, "See @fig:a.");
-        assert_eq!(referenced_labels("{#tbl:x}", &["@tbl:xy"]), Vec::<String>::new());
+        assert_eq!(
+            referenced_labels("{#tbl:x}", &["@tbl:xy"]),
+            Vec::<String>::new()
+        );
     }
 
     #[gpui::test]
@@ -3592,11 +3709,24 @@ mod tests {
     fn stores_pictures() {
         let dir = std::env::temp_dir().join(format!("pw-editor-test-{}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
-        assert_eq!(store_image(&dir, "My Pic.PNG", b"1").unwrap(), "images/My-Pic.png");
-        assert_eq!(store_image(&dir, "My Pic.png", b"1").unwrap(), "images/My-Pic.png");
-        assert_eq!(store_image(&dir, "My Pic.png", b"2").unwrap(), "images/My-Pic-2.png");
+        assert_eq!(
+            store_image(&dir, "My Pic.PNG", b"1").unwrap(),
+            "images/My-Pic.png"
+        );
+        assert_eq!(
+            store_image(&dir, "My Pic.png", b"1").unwrap(),
+            "images/My-Pic.png"
+        );
+        assert_eq!(
+            store_image(&dir, "My Pic.png", b"2").unwrap(),
+            "images/My-Pic-2.png"
+        );
         assert!(store_image(&dir, "notes.txt", b"1").is_err());
-        assert!(store_image(&dir, "image.png", b"1").unwrap().starts_with("images/image-"));
+        assert!(
+            store_image(&dir, "image.png", b"1")
+                .unwrap()
+                .starts_with("images/image-")
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 

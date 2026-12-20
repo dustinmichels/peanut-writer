@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     Bounds, Context, Entity, EventEmitter, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, ScrollHandle,
-    RenderImage, SharedString, Subscription, Window, canvas, div, img, prelude::*, px,
+    MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, RenderImage, ScrollHandle, SharedString,
+    Subscription, Window, canvas, div, img, prelude::*, px,
 };
 use image::{Frame, ImageBuffer};
 use render::templates::{self, Custom, Region, Template, Theme};
@@ -22,7 +22,9 @@ use serde_json::Value;
 use theme::{UI_FONT, theme};
 
 use super::inspector::{self, Guide};
-use super::widgets::{ColorEvent, ColorField, FontEvent, FontPicker, btn, checkbox, chips, heading, row, slider};
+use super::widgets::{
+    ColorEvent, ColorField, FontEvent, FontPicker, btn, checkbox, chips, heading, row, slider,
+};
 use crate::ui::{icon, tooltip};
 
 pub enum StudioEvent {
@@ -42,7 +44,9 @@ pub enum StudioEvent {
 enum Kind {
     /// min, max, step, unit.
     Num(f64, f64, f64, &'static str),
-    Color { optional: bool },
+    Color {
+        optional: bool,
+    },
     Bool,
     Choice(&'static [(&'static str, &'static str)]),
     Bullet,
@@ -54,121 +58,261 @@ enum Kind {
 struct Field(&'static str, &'static str, Kind);
 
 const ALIGNS: &[(&str, &str)] = &[("left", "Left"), ("center", "Center"), ("right", "Right")];
-const CASES: &[(&str, &str)] = &[("none", "As typed"), ("upper", "All caps"), ("smallcaps", "Small caps")];
-const WEIGHTS: &[(&str, &str)] = &[("regular", "Regular"), ("medium", "Medium"), ("bold", "Bold")];
+const CASES: &[(&str, &str)] = &[
+    ("none", "As typed"),
+    ("upper", "All caps"),
+    ("smallcaps", "Small caps"),
+];
+const WEIGHTS: &[(&str, &str)] = &[
+    ("regular", "Regular"),
+    ("medium", "Medium"),
+    ("bold", "Bold"),
+];
 const RULES: &[(&str, &str)] = &[("none", "None"), ("below", "Below"), ("above", "Above")];
-const PAGE_NUMBERS: &[(&str, &str)] =
-    &[("none", "None"), ("1", "1"), ("page", "Page 1"), ("of", "1 of 9"), ("dash", "– 1 –")];
+const PAGE_NUMBERS: &[(&str, &str)] = &[
+    ("none", "None"),
+    ("1", "1"),
+    ("page", "Page 1"),
+    ("of", "1 of 9"),
+    ("dash", "– 1 –"),
+];
 const QUOTES: &[(&str, &str)] = &[("bar", "Bar"), ("indent", "Indent"), ("box", "Box")];
-const TABLES: &[(&str, &str)] = &[("ruled", "Ruled"), ("grid", "Grid"), ("lines", "Lines"), ("minimal", "Minimal")];
-const LABELS: &[(&str, &str)] = &[("plain", "Plain"), ("bold", "Bold"), ("smallcaps", "Small caps"), ("accent", "Accent")];
+const TABLES: &[(&str, &str)] = &[
+    ("ruled", "Ruled"),
+    ("grid", "Grid"),
+    ("lines", "Lines"),
+    ("minimal", "Minimal"),
+];
+const LABELS: &[(&str, &str)] = &[
+    ("plain", "Plain"),
+    ("bold", "Bold"),
+    ("smallcaps", "Small caps"),
+    ("accent", "Accent"),
+];
 const PAPERS: &[(&str, &str)] = &[("letter", "Letter"), ("a4", "A4")];
-const ICONS: &[(&str, &str)] =
-    &[("none", "None"), ("peanut", "🥜"), ("§", "§"), ("❧", "❧"), ("◆", "◆"), ("▸", "▸"), ("★", "★"), ("✦", "✦")];
-const NUMBERINGS: &[(&str, &str)] =
-    &[("none", "None"), ("1.1", "1.1"), ("I.1", "I.1"), ("I.A.1", "I.A.1"), ("A.1", "A.1")];
+const ICONS: &[(&str, &str)] = &[
+    ("none", "None"),
+    ("peanut", "🥜"),
+    ("§", "§"),
+    ("❧", "❧"),
+    ("◆", "◆"),
+    ("▸", "▸"),
+    ("★", "★"),
+    ("✦", "✦"),
+];
+const NUMBERINGS: &[(&str, &str)] = &[
+    ("none", "None"),
+    ("1.1", "1.1"),
+    ("I.1", "I.1"),
+    ("I.A.1", "I.A.1"),
+    ("A.1", "A.1"),
+];
 
 const MARGIN: Kind = Kind::Num(0.25, 3., 0.05, "in");
 
 /// The sections, with their settings.
 const SECTIONS: &[(&str, &str, &[Field])] = &[
-    ("page", "Page", &[
-        Field("paper", "Paper", Kind::Choice(PAPERS)),
-        Field("marginTop", "Top margin", MARGIN),
-        Field("marginBottom", "Bottom margin", MARGIN),
-        Field("marginLeft", "Left margin", MARGIN),
-        Field("marginRight", "Right margin", MARGIN),
-        Field("columns", "Columns", Kind::Num(1., 3., 1., "")),
-        Field("columnGap", "Column gap", Kind::Num(0., 1.5, 0.05, "in")),
-    ]),
-    ("header", "Header & footer", &[
-        Field("headerAlign", "Header alignment", Kind::Choice(ALIGNS)),
-        Field("headerSize", "Header size", Kind::Num(6., 24., 0.5, "pt")),
-        Field("headerColor", "Header color", Kind::Color { optional: false }),
-        Field("headerItalic", "Header italic", Kind::Bool),
-        Field("headerRule", "Rule under header", Kind::Bool),
-        Field("pageNumbers", "Page numbers", Kind::Choice(PAGE_NUMBERS)),
-        Field("pageNumberAlign", "Page number alignment", Kind::Choice(ALIGNS)),
-    ]),
-    ("text", "Text", &[
-        Field("bodyFont", "Body font", Kind::Font),
-        Field("headingFont", "Heading font", Kind::Font),
-        Field("monoFont", "Code font", Kind::Font),
-        Field("fontSize", "Size", Kind::Num(6., 24., 0.5, "pt")),
-        Field("textColor", "Color", Kind::Color { optional: false }),
-        Field("accentColor", "Accent", Kind::Color { optional: false }),
-        Field("lineSpacing", "Line spacing", Kind::Num(0.8, 3., 0.05, "×")),
-        Field("paragraphSpacing", "Paragraph spacing", Kind::Num(0., 48., 1., "pt")),
-        Field("firstLineIndent", "First-line indent", Kind::Num(0., 6., 0.25, "em")),
-        Field("justify", "Justify", Kind::Bool),
-        Field("hyphenate", "Hyphenate", Kind::Bool),
-    ]),
-    ("title", "Title block", &[
-        Field("titleSize", "Title size", Kind::Num(8., 96., 1., "pt")),
-        Field("titleColor", "Title color", Kind::Color { optional: false }),
-        Field("titleBold", "Title bold", Kind::Bool),
-        Field("titleCase", "Title case", Kind::Choice(CASES)),
-        Field("titleAlign", "Alignment", Kind::Choice(ALIGNS)),
-        Field("titleRule", "Rule below", Kind::Bool),
-        Field("subtitleSize", "Subtitle size", Kind::Num(6., 72., 0.5, "pt")),
-        Field("subtitleColor", "Subtitle color", Kind::Color { optional: false }),
-        Field("subtitleItalic", "Subtitle italic", Kind::Bool),
-        Field("bylineSize", "Byline size", Kind::Num(6., 36., 0.5, "pt")),
-        Field("bylineColor", "Byline color", Kind::Color { optional: false }),
-        Field("bylineCase", "Byline case", Kind::Choice(CASES)),
-        Field("titleSpaceBelow", "Space below", Kind::Num(0., 144., 1., "pt")),
-    ]),
-    ("headings", "Headings", &[
-        Field("headings.size", "Size", Kind::Num(6., 96., 0.5, "pt")),
-        Field("headings.weight", "Weight", Kind::Choice(WEIGHTS)),
-        Field("headings.italic", "Italic", Kind::Bool),
-        Field("headings.color", "Color", Kind::Color { optional: false }),
-        Field("headings.case", "Case", Kind::Choice(CASES)),
-        Field("headings.align", "Alignment", Kind::Choice(ALIGNS)),
-        Field("headings.spaceAbove", "Space above", Kind::Num(0., 96., 1., "pt")),
-        Field("headings.spaceBelow", "Space below", Kind::Num(0., 96., 1., "pt")),
-        Field("headings.rule", "Rule", Kind::Choice(RULES)),
-        Field("headingNumbers", "Numbers", Kind::Choice(NUMBERINGS)),
-        Field("headingIcon", "Icon", Kind::Choice(ICONS)),
-        Field("chapterBreak", "Level 1 starts a page", Kind::Bool),
-    ]),
-    ("lists", "Lists", &[
-        Field("bullets.0", "Level 1 bullet", Kind::Bullet),
-        Field("bullets.1", "Level 2 bullet", Kind::Bullet),
-        Field("bullets.2", "Level 3 bullet", Kind::Bullet),
-        Field("bulletColor", "Bullet color", Kind::Color { optional: true }),
-        Field("listIndent", "Indent", Kind::Num(0., 6., 0.1, "em")),
-    ]),
-    ("links", "Links & quotes", &[
-        Field("linkColor", "Link color", Kind::Color { optional: true }),
-        Field("linkUnderline", "Underline links", Kind::Bool),
-        Field("quoteStyle", "Quote style", Kind::Choice(QUOTES)),
-        Field("quoteColor", "Quote color", Kind::Color { optional: false }),
-        Field("quoteItalic", "Quote italic", Kind::Bool),
-    ]),
-    ("code", "Code", &[
-        Field("codeFill", "Background", Kind::Color { optional: true }),
-        Field("codeSize", "Size", Kind::Num(0.5, 1.5, 0.01, "em")),
-        Field("codeRadius", "Corners", Kind::Num(0., 12., 0.5, "pt")),
-    ]),
-    ("tables", "Tables", &[
-        Field("tableStyle", "Style", Kind::Choice(TABLES)),
-        Field("tableRuleColor", "Rule color", Kind::Color { optional: false }),
-        Field("tableSize", "Text size", Kind::Num(0.5, 1.5, 0.01, "em")),
-        Field("tableHeaderFill", "Header fill", Kind::Color { optional: true }),
-        Field("tableHeaderColor", "Header text", Kind::Color { optional: true }),
-        Field("tableHeaderBold", "Header bold", Kind::Bool),
-        Field("tableStripeFill", "Stripes", Kind::Color { optional: true }),
-    ]),
-    ("captions", "Captions & footnotes", &[
-        Field("captionSize", "Caption size", Kind::Num(6., 36., 0.5, "pt")),
-        Field("captionColor", "Caption color", Kind::Color { optional: false }),
-        Field("captionItalic", "Caption italic", Kind::Bool),
-        Field("captionLabel", "Label", Kind::Choice(LABELS)),
-        Field("captionAlign", "Alignment", Kind::Choice(ALIGNS)),
-        Field("tableCaptionTop", "Table captions on top", Kind::Bool),
-        Field("footnoteSize", "Footnote size", Kind::Num(5., 24., 0.5, "pt")),
-    ]),
+    (
+        "page",
+        "Page",
+        &[
+            Field("paper", "Paper", Kind::Choice(PAPERS)),
+            Field("marginTop", "Top margin", MARGIN),
+            Field("marginBottom", "Bottom margin", MARGIN),
+            Field("marginLeft", "Left margin", MARGIN),
+            Field("marginRight", "Right margin", MARGIN),
+            Field("columns", "Columns", Kind::Num(1., 3., 1., "")),
+            Field("columnGap", "Column gap", Kind::Num(0., 1.5, 0.05, "in")),
+        ],
+    ),
+    (
+        "header",
+        "Header & footer",
+        &[
+            Field("headerAlign", "Header alignment", Kind::Choice(ALIGNS)),
+            Field("headerSize", "Header size", Kind::Num(6., 24., 0.5, "pt")),
+            Field(
+                "headerColor",
+                "Header color",
+                Kind::Color { optional: false },
+            ),
+            Field("headerItalic", "Header italic", Kind::Bool),
+            Field("headerRule", "Rule under header", Kind::Bool),
+            Field("pageNumbers", "Page numbers", Kind::Choice(PAGE_NUMBERS)),
+            Field(
+                "pageNumberAlign",
+                "Page number alignment",
+                Kind::Choice(ALIGNS),
+            ),
+        ],
+    ),
+    (
+        "text",
+        "Text",
+        &[
+            Field("bodyFont", "Body font", Kind::Font),
+            Field("headingFont", "Heading font", Kind::Font),
+            Field("monoFont", "Code font", Kind::Font),
+            Field("fontSize", "Size", Kind::Num(6., 24., 0.5, "pt")),
+            Field("textColor", "Color", Kind::Color { optional: false }),
+            Field("accentColor", "Accent", Kind::Color { optional: false }),
+            Field("lineSpacing", "Line spacing", Kind::Num(0.8, 3., 0.05, "×")),
+            Field(
+                "paragraphSpacing",
+                "Paragraph spacing",
+                Kind::Num(0., 48., 1., "pt"),
+            ),
+            Field(
+                "firstLineIndent",
+                "First-line indent",
+                Kind::Num(0., 6., 0.25, "em"),
+            ),
+            Field("justify", "Justify", Kind::Bool),
+            Field("hyphenate", "Hyphenate", Kind::Bool),
+        ],
+    ),
+    (
+        "title",
+        "Title block",
+        &[
+            Field("titleSize", "Title size", Kind::Num(8., 96., 1., "pt")),
+            Field("titleColor", "Title color", Kind::Color { optional: false }),
+            Field("titleBold", "Title bold", Kind::Bool),
+            Field("titleCase", "Title case", Kind::Choice(CASES)),
+            Field("titleAlign", "Alignment", Kind::Choice(ALIGNS)),
+            Field("titleRule", "Rule below", Kind::Bool),
+            Field(
+                "subtitleSize",
+                "Subtitle size",
+                Kind::Num(6., 72., 0.5, "pt"),
+            ),
+            Field(
+                "subtitleColor",
+                "Subtitle color",
+                Kind::Color { optional: false },
+            ),
+            Field("subtitleItalic", "Subtitle italic", Kind::Bool),
+            Field("bylineSize", "Byline size", Kind::Num(6., 36., 0.5, "pt")),
+            Field(
+                "bylineColor",
+                "Byline color",
+                Kind::Color { optional: false },
+            ),
+            Field("bylineCase", "Byline case", Kind::Choice(CASES)),
+            Field(
+                "titleSpaceBelow",
+                "Space below",
+                Kind::Num(0., 144., 1., "pt"),
+            ),
+        ],
+    ),
+    (
+        "headings",
+        "Headings",
+        &[
+            Field("headings.size", "Size", Kind::Num(6., 96., 0.5, "pt")),
+            Field("headings.weight", "Weight", Kind::Choice(WEIGHTS)),
+            Field("headings.italic", "Italic", Kind::Bool),
+            Field("headings.color", "Color", Kind::Color { optional: false }),
+            Field("headings.case", "Case", Kind::Choice(CASES)),
+            Field("headings.align", "Alignment", Kind::Choice(ALIGNS)),
+            Field(
+                "headings.spaceAbove",
+                "Space above",
+                Kind::Num(0., 96., 1., "pt"),
+            ),
+            Field(
+                "headings.spaceBelow",
+                "Space below",
+                Kind::Num(0., 96., 1., "pt"),
+            ),
+            Field("headings.rule", "Rule", Kind::Choice(RULES)),
+            Field("headingNumbers", "Numbers", Kind::Choice(NUMBERINGS)),
+            Field("headingIcon", "Icon", Kind::Choice(ICONS)),
+            Field("chapterBreak", "Level 1 starts a page", Kind::Bool),
+        ],
+    ),
+    (
+        "lists",
+        "Lists",
+        &[
+            Field("bullets.0", "Level 1 bullet", Kind::Bullet),
+            Field("bullets.1", "Level 2 bullet", Kind::Bullet),
+            Field("bullets.2", "Level 3 bullet", Kind::Bullet),
+            Field(
+                "bulletColor",
+                "Bullet color",
+                Kind::Color { optional: true },
+            ),
+            Field("listIndent", "Indent", Kind::Num(0., 6., 0.1, "em")),
+        ],
+    ),
+    (
+        "links",
+        "Links & quotes",
+        &[
+            Field("linkColor", "Link color", Kind::Color { optional: true }),
+            Field("linkUnderline", "Underline links", Kind::Bool),
+            Field("quoteStyle", "Quote style", Kind::Choice(QUOTES)),
+            Field("quoteColor", "Quote color", Kind::Color { optional: false }),
+            Field("quoteItalic", "Quote italic", Kind::Bool),
+        ],
+    ),
+    (
+        "code",
+        "Code",
+        &[
+            Field("codeFill", "Background", Kind::Color { optional: true }),
+            Field("codeSize", "Size", Kind::Num(0.5, 1.5, 0.01, "em")),
+            Field("codeRadius", "Corners", Kind::Num(0., 12., 0.5, "pt")),
+        ],
+    ),
+    (
+        "tables",
+        "Tables",
+        &[
+            Field("tableStyle", "Style", Kind::Choice(TABLES)),
+            Field(
+                "tableRuleColor",
+                "Rule color",
+                Kind::Color { optional: false },
+            ),
+            Field("tableSize", "Text size", Kind::Num(0.5, 1.5, 0.01, "em")),
+            Field(
+                "tableHeaderFill",
+                "Header fill",
+                Kind::Color { optional: true },
+            ),
+            Field(
+                "tableHeaderColor",
+                "Header text",
+                Kind::Color { optional: true },
+            ),
+            Field("tableHeaderBold", "Header bold", Kind::Bool),
+            Field("tableStripeFill", "Stripes", Kind::Color { optional: true }),
+        ],
+    ),
+    (
+        "captions",
+        "Captions & footnotes",
+        &[
+            Field("captionSize", "Caption size", Kind::Num(6., 36., 0.5, "pt")),
+            Field(
+                "captionColor",
+                "Caption color",
+                Kind::Color { optional: false },
+            ),
+            Field("captionItalic", "Caption italic", Kind::Bool),
+            Field("captionLabel", "Label", Kind::Choice(LABELS)),
+            Field("captionAlign", "Alignment", Kind::Choice(ALIGNS)),
+            Field("tableCaptionTop", "Table captions on top", Kind::Bool),
+            Field(
+                "footnoteSize",
+                "Footnote size",
+                Kind::Num(5., 24., 0.5, "pt"),
+            ),
+        ],
+    ),
 ];
 
 /// The section a picked element's settings are in.
@@ -194,7 +338,9 @@ fn region_label(r: &Region) -> String {
         "toc" => "Contents".into(),
         k => {
             let mut c = k.chars();
-            c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
+            c.next().map_or(String::new(), |f| {
+                f.to_uppercase().collect::<String>() + c.as_str()
+            })
         }
     }
 }
@@ -236,17 +382,25 @@ struct Drag {
 
 impl Guide {
     fn field(self) -> &'static Field {
-        SECTIONS.iter().flat_map(|s| s.2).find(|f| f.0 == self.key).unwrap()
+        SECTIONS
+            .iter()
+            .flat_map(|s| s.2)
+            .find(|f| f.0 == self.key)
+            .unwrap()
     }
 
     fn adjust(self, value: f64, steps: f64) -> f64 {
-        let Kind::Num(min, max, step, _) = self.field().2 else { unreachable!() };
+        let Kind::Num(min, max, step, _) = self.field().2 else {
+            unreachable!()
+        };
         let value = value + steps * step;
         ((value.clamp(min, max) / step).round() * step * 100.).round() / 100.
     }
 
     fn label(self, value: f64) -> String {
-        let Field(_, label, Kind::Num(_, _, _, unit)) = self.field() else { unreachable!() };
+        let Field(_, label, Kind::Num(_, _, _, unit)) = self.field() else {
+            unreachable!()
+        };
         format!("{label}: {value} {unit}")
     }
 }
@@ -354,7 +508,8 @@ impl TemplateStudio {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let keep = existing.filter(|c| base == templates::CUSTOM_ID || templates::get(base).id == c.base);
+        let keep =
+            existing.filter(|c| base == templates::CUSTOM_ID || templates::get(base).id == c.base);
         let mut custom = keep.unwrap_or_else(|| Custom::new(base));
         if custom.theme.is_none() {
             custom.theme = Some(templates::theme_of(&custom.template()));
@@ -401,7 +556,13 @@ impl TemplateStudio {
         &self.custom
     }
 
-    pub(crate) fn saved_as(&mut self, md: PathBuf, markdown: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn saved_as(
+        &mut self,
+        md: PathBuf,
+        markdown: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.base_dir = md.parent().map(std::path::Path::to_path_buf);
         self.md = Some(md);
         self.markdown = markdown;
@@ -411,7 +572,10 @@ impl TemplateStudio {
     }
 
     fn theme(&self) -> &Theme {
-        self.custom.theme.as_ref().expect("Template Studio's custom has a theme")
+        self.custom
+            .theme
+            .as_ref()
+            .expect("Template Studio's custom has a theme")
     }
 
     // --- Drawing the pages ----------------------------------------------------------------
@@ -423,9 +587,21 @@ impl TemplateStudio {
         }
         self.in_flight = true;
         let req = Request {
-            markdown: if self.sample { SAMPLE.to_string() } else { self.markdown.clone() },
-            base_dir: if self.sample { None } else { self.base_dir.clone() },
-            bibliography: if self.sample { None } else { self.md.as_ref().map(|p| p.with_extension("bib")) },
+            markdown: if self.sample {
+                SAMPLE.to_string()
+            } else {
+                self.markdown.clone()
+            },
+            base_dir: if self.sample {
+                None
+            } else {
+                self.base_dir.clone()
+            },
+            bibliography: if self.sample {
+                None
+            } else {
+                self.md.as_ref().map(|p| p.with_extension("bib"))
+            },
             template: Some(templates::CUSTOM_ID.into()),
             custom: Some(self.custom.clone()),
         };
@@ -442,11 +618,17 @@ impl TemplateStudio {
                             .into_iter()
                             .map(|page| {
                                 let (w, h, bgra) = render::rasterize(&page, density);
-                                let buffer = ImageBuffer::from_raw(w, h, bgra).expect("w*h*4 bytes");
+                                let buffer =
+                                    ImageBuffer::from_raw(w, h, bgra).expect("w*h*4 bytes");
                                 let image = Arc::new(RenderImage::new([Frame::new(buffer)]));
                                 let regions = templates::regions(&page);
                                 let elements = inspector::elements(&regions);
-                                PageView { page, image, regions, elements }
+                                PageView {
+                                    page,
+                                    image,
+                                    regions,
+                                    elements,
+                                }
                             })
                             .collect::<Vec<_>>(),
                     )
@@ -460,9 +642,22 @@ impl TemplateStudio {
                         this.page = this.page.min(this.pages.len().saturating_sub(1));
                         if let Some((ix, r)) = this.selection.take() {
                             // Reflow can move a selected paragraph onto another page.
-                            let found = |p: &PageView| p.elements.iter().position(|v| inspector::same_element(v, &r));
-                            let next = this.pages.get(ix).and_then(found).map(|j| (ix, j))
-                                .or_else(|| this.pages.iter().enumerate().find_map(|(i, p)| found(p).map(|j| (i, j))));
+                            let found = |p: &PageView| {
+                                p.elements
+                                    .iter()
+                                    .position(|v| inspector::same_element(v, &r))
+                            };
+                            let next =
+                                this.pages
+                                    .get(ix)
+                                    .and_then(found)
+                                    .map(|j| (ix, j))
+                                    .or_else(|| {
+                                        this.pages
+                                            .iter()
+                                            .enumerate()
+                                            .find_map(|(i, p)| found(p).map(|j| (i, j)))
+                                    });
                             if let Some((i, j)) = next {
                                 this.page = i;
                                 this.selection = Some((i, this.pages[i].elements[j].clone()));
@@ -487,14 +682,18 @@ impl TemplateStudio {
     }
 
     fn click_page(&mut self, ix: usize, e: &MouseDownEvent, cx: &mut Context<Self>) {
-        let (Some(b), Some(p)) = (self.page_bounds.borrow().get(ix).copied(), self.pages.get(ix)) else {
+        let (Some(b), Some(p)) = (
+            self.page_bounds.borrow().get(ix).copied(),
+            self.pages.get(ix),
+        ) else {
             return;
         };
         let scale = f32::from(b.size.width) / p.page.width_pt;
         let x = f32::from(e.position.x - b.origin.x) / scale;
         let y = f32::from(e.position.y - b.origin.y) / scale;
         let hit = templates::region_at(&p.regions, x, y)
-            .and_then(|r| p.elements.iter().find(|v| inspector::same_element(v, r))).cloned();
+            .and_then(|r| p.elements.iter().find(|v| inspector::same_element(v, r)))
+            .cloned();
         self.page = ix;
         self.select(hit, cx);
     }
@@ -513,8 +712,19 @@ impl TemplateStudio {
 
     fn guides(&self, i: usize, reads: Option<&[String]>) -> Vec<Guide> {
         let p = &self.pages[i];
-        let selected = self.selection.as_ref().filter(|(ix, _)| *ix == i).map(|(_, r)| r);
-        inspector::guides(self.theme(), reads, p.page.width_pt, p.page.height_pt, &p.regions, selected)
+        let selected = self
+            .selection
+            .as_ref()
+            .filter(|(ix, _)| *ix == i)
+            .map(|(_, r)| r);
+        inspector::guides(
+            self.theme(),
+            reads,
+            p.page.width_pt,
+            p.page.height_pt,
+            &p.regions,
+            selected,
+        )
     }
 
     fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -527,17 +737,28 @@ impl TemplateStudio {
             cx.notify();
             return;
         }
-        let Some(page) = self.pages.get(self.page) else { return };
+        let Some(page) = self.pages.get(self.page) else {
+            return;
+        };
         if self.drag.is_some() {
             return;
         }
         if key == "tab" || self.guide.is_some() {
-            let guides = self.guides(self.page, templates::studio_reads(&self.template).as_deref());
+            let guides = self.guides(
+                self.page,
+                templates::studio_reads(&self.template).as_deref(),
+            );
             let i = self.guide.unwrap_or(0);
             if key == "tab" {
                 let n = guides.len() + 1;
                 let at = self.guide.map_or(0, |i| i + 1);
-                self.guide = ((at + if e.keystroke.modifiers.shift { n - 1 } else { 1 }) % n).checked_sub(1);
+                self.guide =
+                    ((at + if e.keystroke.modifiers.shift {
+                        n - 1
+                    } else {
+                        1
+                    }) % n)
+                        .checked_sub(1);
                 cx.stop_propagation();
                 cx.notify();
                 return;
@@ -550,13 +771,21 @@ impl TemplateStudio {
                     "end" => f64::INFINITY,
                     _ => return,
                 };
-                self.set(pointer(g.key, g.level), g.adjust(g.value, by).into(), window, cx);
+                self.set(
+                    pointer(g.key, g.level),
+                    g.adjust(g.value, by).into(),
+                    window,
+                    cx,
+                );
                 cx.stop_propagation();
                 return;
             }
         }
         let elements = &page.elements;
-        let at = self.selection.as_ref().and_then(|(_, r)| elements.iter().position(|v| v == r));
+        let at = self
+            .selection
+            .as_ref()
+            .and_then(|(_, r)| elements.iter().position(|v| v == r));
         let n = elements.len();
         let (mut page, mut ix) = (self.page, at.unwrap_or(0));
         match key {
@@ -566,7 +795,9 @@ impl TemplateStudio {
                 if at == Some(0) {
                     page = (page + self.pages.len() - 1) % self.pages.len();
                 }
-                ix = at.and_then(|i| i.checked_sub(1)).unwrap_or_else(|| self.pages[page].elements.len().saturating_sub(1));
+                ix = at
+                    .and_then(|i| i.checked_sub(1))
+                    .unwrap_or_else(|| self.pages[page].elements.len().saturating_sub(1));
             }
             "down" | "right" => {
                 if at.is_some_and(|i| i + 1 == n) || n == 0 {
@@ -587,10 +818,19 @@ impl TemplateStudio {
 
     fn move_guide(&mut self, e: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
         let Some(drag) = &mut self.drag else { return };
-        let Some(p) = self.pages.get(self.page) else { return };
+        let Some(p) = self.pages.get(self.page) else {
+            return;
+        };
         let g = drag.guide;
-        let pos = if g.vertical { e.position.x } else { e.position.y };
-        let v = g.adjust(g.dragged(f32::from(pos - drag.origin), PAGE_WIDTH / p.page.width_pt), 0.);
+        let pos = if g.vertical {
+            e.position.x
+        } else {
+            e.position.y
+        };
+        let v = g.adjust(
+            g.dragged(f32::from(pos - drag.origin), PAGE_WIDTH / p.page.width_pt),
+            0.,
+        );
         if v != drag.value {
             drag.value = v;
             cx.notify();
@@ -611,37 +851,80 @@ impl TemplateStudio {
         cx.notify();
     }
 
-    fn handle(&self, i: usize, j: usize, g: Guide, scale: f32, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn handle(
+        &self,
+        i: usize,
+        j: usize,
+        g: Guide,
+        scale: f32,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let t = theme();
         let active = self.page == i && self.guide == Some(j);
-        let value = if active { self.drag.as_ref().map_or(g.value, |d| d.value) } else { g.value };
+        let value = if active {
+            self.drag.as_ref().map_or(g.value, |d| d.value)
+        } else {
+            g.value
+        };
         let pos = px(g.position(value) * scale - 4.);
         let start = px(g.start * scale);
         let len = px(g.length * scale);
         div()
             .id(SharedString::from(format!("guide-{i}-{j}")))
             .absolute()
-            .when(g.vertical, |d| d.left(pos).top(start).w(px(9.)).h(len).cursor_col_resize())
-            .when(!g.vertical, |d| d.left(start).top(pos).w(len).h(px(9.)).cursor_row_resize())
-            .child(div().absolute().border_dashed().border_color(if active { t.accent } else { t.muted.opacity(0.6) })
-                .when(g.vertical, |d| d.left(px(4.)).h_full().border_l_1())
-                .when(!g.vertical, |d| d.top(px(4.)).w_full().border_t_1()))
-            .when(active, |d| d.child(div().absolute().top(px(6.)).left(px(6.)).bg(t.surface)
-                .px(px(4.)).text_color(t.ink).text_size(px(11.)).whitespace_nowrap().child(g.label(value))))
+            .when(g.vertical, |d| {
+                d.left(pos).top(start).w(px(9.)).h(len).cursor_col_resize()
+            })
+            .when(!g.vertical, |d| {
+                d.left(start).top(pos).w(len).h(px(9.)).cursor_row_resize()
+            })
+            .child(
+                div()
+                    .absolute()
+                    .border_dashed()
+                    .border_color(if active {
+                        t.accent
+                    } else {
+                        t.muted.opacity(0.6)
+                    })
+                    .when(g.vertical, |d| d.left(px(4.)).h_full().border_l_1())
+                    .when(!g.vertical, |d| d.top(px(4.)).w_full().border_t_1()),
+            )
+            .when(active, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top(px(6.))
+                        .left(px(6.))
+                        .bg(t.surface)
+                        .px(px(4.))
+                        .text_color(t.ink)
+                        .text_size(px(11.))
+                        .whitespace_nowrap()
+                        .child(g.label(value)),
+                )
+            })
             .tooltip(tooltip(g.label(value)))
-            .on_mouse_down(MouseButton::Left, cx.listener(move |this, e: &MouseDownEvent, window, cx| {
-                this.focus.focus(window, cx);
-                this.page = i;
-                this.guide = Some(j);
-                this.drag = Some(Drag {
-                    guide: g,
-                    value: g.value,
-                    origin: if g.vertical { e.position.x } else { e.position.y },
-                    down: e.clone(),
-                });
-                cx.stop_propagation();
-                cx.notify();
-            }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                    this.focus.focus(window, cx);
+                    this.page = i;
+                    this.guide = Some(j);
+                    this.drag = Some(Drag {
+                        guide: g,
+                        value: g.value,
+                        origin: if g.vertical {
+                            e.position.x
+                        } else {
+                            e.position.y
+                        },
+                        down: e.clone(),
+                    });
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
     }
 
     // --- Changing the theme ---------------------------------------------------------------
@@ -672,12 +955,16 @@ impl TemplateStudio {
     fn set(&mut self, ptr: String, v: Value, window: &mut Window, cx: &mut Context<Self>) {
         let before = self.theme().clone();
         let mut json = serde_json::to_value(&before).unwrap_or_default();
-        let Some(slot) = json.pointer_mut(&ptr) else { return };
+        let Some(slot) = json.pointer_mut(&ptr) else {
+            return;
+        };
         if *slot == v {
             return;
         }
         *slot = v;
-        let Ok(th) = serde_json::from_value::<Theme>(json) else { return };
+        let Ok(th) = serde_json::from_value::<Theme>(json) else {
+            return;
+        };
         let same_gesture = self
             .last_edit
             .as_ref()
@@ -696,7 +983,11 @@ impl TemplateStudio {
 
     fn travel(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
         let current = self.custom.theme.clone().expect("a theme");
-        let (from, to) = if back { (&mut self.undo, &mut self.redo) } else { (&mut self.redo, &mut self.undo) };
+        let (from, to) = if back {
+            (&mut self.undo, &mut self.redo)
+        } else {
+            (&mut self.redo, &mut self.undo)
+        };
         let Some(th) = from.pop() else { return };
         to.push(current);
         self.last_edit = None;
@@ -727,9 +1018,11 @@ impl TemplateStudio {
                         this.undo.clear();
                         this.redo.clear();
                         this.apply(th, window, cx);
-                    }).ok();
+                    })
+                    .ok();
                 }
-            }).detach();
+            })
+            .detach();
             cx.notify();
             return;
         }
@@ -766,69 +1059,116 @@ impl TemplateStudio {
             p.update(cx, |p, cx| p.set(&v, &v, cx));
         }
         for (ptr, f) in &self.colors {
-            let v = json.pointer(ptr).and_then(Value::as_str).unwrap_or_default().to_string();
+            let v = json
+                .pointer(ptr)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
             f.update(cx, |f, cx| f.set(&v, "", cx));
         }
     }
 
     // --- Controls -------------------------------------------------------------------------
 
-    fn font(&mut self, key: &'static str, value: &str, window: &mut Window, cx: &mut Context<Self>) -> Entity<FontPicker> {
+    fn font(
+        &mut self,
+        key: &'static str,
+        value: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<FontPicker> {
         if let Some(p) = self.fonts.get(key) {
             return p.clone();
         }
         let p = cx.new(|cx| FontPicker::new(value, value, cx));
-        self._subs.push(cx.subscribe_in(&p, window, move |this, _, e: &FontEvent, window, cx| {
-            let FontEvent::Picked(v) = e;
-            // Every font of a theme needs a name: "the template's" keeps it.
-            if !v.is_empty() {
-                this.set(format!("/{key}"), Value::String(v.clone()), window, cx);
-            }
-        }));
+        self._subs.push(
+            cx.subscribe_in(&p, window, move |this, _, e: &FontEvent, window, cx| {
+                let FontEvent::Picked(v) = e;
+                // Every font of a theme needs a name: "the template's" keeps it.
+                if !v.is_empty() {
+                    this.set(format!("/{key}"), Value::String(v.clone()), window, cx);
+                }
+            }),
+        );
         self.fonts.insert(key, p.clone());
         p
     }
 
-    fn color(&mut self, ptr: &str, value: &str, optional: bool, window: &mut Window, cx: &mut Context<Self>) -> Entity<ColorField> {
+    fn color(
+        &mut self,
+        ptr: &str,
+        value: &str,
+        optional: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<ColorField> {
         if let Some(f) = self.colors.get(ptr) {
             return f.clone();
         }
         let f = cx.new(|cx| ColorField::new(value, "", cx));
         let p = ptr.to_string();
-        self._subs.push(cx.subscribe_in(&f, window, move |this, _, e: &ColorEvent, window, cx| {
-            let ColorEvent::Changed(v) = e;
-            if optional || !v.is_empty() {
-                this.set(p.clone(), Value::String(v.clone()), window, cx);
-            }
-        }));
+        self._subs.push(
+            cx.subscribe_in(&f, window, move |this, _, e: &ColorEvent, window, cx| {
+                let ColorEvent::Changed(v) = e;
+                if optional || !v.is_empty() {
+                    this.set(p.clone(), Value::String(v.clone()), window, cx);
+                }
+            }),
+        );
         self.colors.insert(ptr.to_string(), f.clone());
         f
     }
 
-    fn control(&mut self, f: &Field, json: &Value, window: &mut Window, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn control(
+        &mut self,
+        f: &Field,
+        json: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
         let ptr = pointer(f.0, self.level);
         let value = json.pointer(&ptr).cloned().unwrap_or(Value::Null);
         let view = cx.entity().downgrade();
         let setter = {
             let ptr = ptr.clone();
             move |v: Value, window: &mut Window, cx: &mut gpui::App| {
-                view.update(cx, |this, cx| this.set(ptr.clone(), v, window, cx)).ok();
+                view.update(cx, |this, cx| this.set(ptr.clone(), v, window, cx))
+                    .ok();
             }
         };
         match f.2 {
             Kind::Num(min, max, step, unit) => {
                 let int = f.0 == "columns";
-                slider(&ptr, value.as_f64().unwrap_or(min), (min, max, step), unit, Rc::new(move |v, w, cx| {
-                    setter(if int { Value::from(v as i64) } else { Value::from(v) }, w, cx)
-                }))
+                slider(
+                    &ptr,
+                    value.as_f64().unwrap_or(min),
+                    (min, max, step),
+                    unit,
+                    Rc::new(move |v, w, cx| {
+                        setter(
+                            if int {
+                                Value::from(v as i64)
+                            } else {
+                                Value::from(v)
+                            },
+                            w,
+                            cx,
+                        )
+                    }),
+                )
                 .into_any_element()
             }
-            Kind::Bool => {
-                checkbox(&ptr, value.as_bool().unwrap_or(false), Rc::new(move |on, w, cx| setter(Value::Bool(on), w, cx))).into_any_element()
-            }
+            Kind::Bool => checkbox(
+                &ptr,
+                value.as_bool().unwrap_or(false),
+                Rc::new(move |on, w, cx| setter(Value::Bool(on), w, cx)),
+            )
+            .into_any_element(),
             Kind::Choice(opts) => chips(
                 &ptr,
-                opts.iter().map(|(v, l)| (v.to_string(), l.to_string())).collect(),
+                opts.iter()
+                    .map(|(v, l)| (v.to_string(), l.to_string()))
+                    .collect(),
                 value.as_str().unwrap_or_default(),
                 Rc::new(move |v, w, cx| setter(Value::String(v.into()), w, cx)),
             )
@@ -840,8 +1180,18 @@ impl TemplateStudio {
                 Rc::new(move |v, w, cx| setter(Value::String(v.into()), w, cx)),
             )
             .into_any_element(),
-            Kind::Color { optional } => self.color(&ptr, value.as_str().unwrap_or_default(), optional, window, cx).into_any_element(),
-            Kind::Font => self.font(f.0, value.as_str().unwrap_or_default(), window, cx).into_any_element(),
+            Kind::Color { optional } => self
+                .color(
+                    &ptr,
+                    value.as_str().unwrap_or_default(),
+                    optional,
+                    window,
+                    cx,
+                )
+                .into_any_element(),
+            Kind::Font => self
+                .font(f.0, value.as_str().unwrap_or_default(), window, cx)
+                .into_any_element(),
         }
     }
 }
@@ -854,31 +1204,40 @@ impl Render for TemplateStudio {
         // any template).
         let reads = templates::studio_reads(&self.template);
         let has = |key: &str| inspector::reads(reads.as_deref(), key);
-        let shown: Vec<&(&str, &str, &[Field])> =
-            SECTIONS.iter().filter(|s| s.0 == "page" || s.2.iter().any(|f| has(f.0))).collect();
+        let shown: Vec<&(&str, &str, &[Field])> = SECTIONS
+            .iter()
+            .filter(|s| s.0 == "page" || s.2.iter().any(|f| has(f.0)))
+            .collect();
         if !shown.iter().any(|s| s.0 == self.section) {
             self.section = "page";
         }
         let section = *SECTIONS.iter().find(|s| s.0 == self.section).unwrap();
 
-        let nav = div().flex().flex_wrap().gap(px(4.)).children(shown.iter().map(|&&(id, label, _)| {
-            let on = id == self.section;
-            div()
-                .id(SharedString::from(format!("section-{id}")))
-                .px(px(9.))
-                .py(px(3.))
-                .rounded(px(6.))
-                .cursor_pointer()
-                .when(on, |d| d.bg(t.active).text_color(t.roast))
-                .hover(|s| s.bg(t.hover))
-                .child(label)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.section = id;
-                    this.select(None, cx);
-                    cx.notify();
-                }))
-        }));
-        let picked = self.selection.as_ref().map_or("Whole document".to_string(), |(_, r)| region_label(r));
+        let nav = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(4.))
+            .children(shown.iter().map(|&&(id, label, _)| {
+                let on = id == self.section;
+                div()
+                    .id(SharedString::from(format!("section-{id}")))
+                    .px(px(9.))
+                    .py(px(3.))
+                    .rounded(px(6.))
+                    .cursor_pointer()
+                    .when(on, |d| d.bg(t.active).text_color(t.roast))
+                    .hover(|s| s.bg(t.hover))
+                    .child(label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.section = id;
+                        this.select(None, cx);
+                        cx.notify();
+                    }))
+            }));
+        let picked = self
+            .selection
+            .as_ref()
+            .map_or("Whole document".to_string(), |(_, r)| region_label(r));
         let mut settings = div().flex().flex_col().child(heading(section.1));
         if section.0 == "headings" {
             let level = self.level;
@@ -886,7 +1245,9 @@ impl Render for TemplateStudio {
                 "Level",
                 chips(
                     "heading-level",
-                    (1..=self.theme().headings.len()).map(|l| (l.to_string(), format!("Heading {l}"))).collect(),
+                    (1..=self.theme().headings.len())
+                        .map(|l| (l.to_string(), format!("Heading {l}")))
+                        .collect(),
                     &(level + 1).to_string(),
                     {
                         let view = cx.entity().downgrade();
@@ -910,12 +1271,20 @@ impl Render for TemplateStudio {
         }
 
         let base = templates::get(&self.custom.base);
-        let updatable = (base.is_user() && base.theme.is_some()).then(|| (base.id.clone(), base.name.clone()));
+        let updatable =
+            (base.is_user() && base.theme.is_some()).then(|| (base.id.clone(), base.name.clone()));
         let header = div()
             .flex()
             .items_center()
             .gap(px(6.))
-            .child(div().flex_1().text_size(px(17.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(t.roast).child("Template Studio"))
+            .child(
+                div()
+                    .flex_1()
+                    .text_size(px(17.))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(t.roast)
+                    .child("Template Studio"),
+            )
             .child(
                 crate::ui::button("studio-undo", "undo-2")
                     .when(self.undo.is_empty(), |d| d.opacity(0.4))
@@ -936,26 +1305,29 @@ impl Render for TemplateStudio {
                         cx.notify();
                     })),
             );
-        let start_list = self.start_open.then(|| {
-            div()
-                .id("studio-start-list")
-                .max_h(px(240.))
-                .overflow_y_scroll()
-                .rounded(px(6.))
-                .border_1()
-                .border_color(t.border)
-                .children(templates::list().into_iter().map(|tp| {
-                    let id = tp.id.clone();
-                    div()
-                        .id(SharedString::from(format!("start-{id}")))
-                        .px(px(8.))
-                        .py(px(3.))
-                        .cursor_pointer()
-                        .hover(|s| s.bg(t.hover))
-                        .child(tp.name)
-                        .on_click(cx.listener(move |this, _, window, cx| this.start_from(&id, window, cx)))
-                }))
-        });
+        let start_list =
+            self.start_open.then(|| {
+                div()
+                    .id("studio-start-list")
+                    .max_h(px(240.))
+                    .overflow_y_scroll()
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(t.border)
+                    .children(templates::list().into_iter().map(|tp| {
+                        let id = tp.id.clone();
+                        div()
+                            .id(SharedString::from(format!("start-{id}")))
+                            .px(px(8.))
+                            .py(px(3.))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(t.hover))
+                            .child(tp.name)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.start_from(&id, window, cx)
+                            }))
+                    }))
+            });
 
         let pane = div()
             .w(px(400.))
@@ -988,8 +1360,18 @@ impl Render for TemplateStudio {
                     )
                     .child(nav),
             )
-            .child(div().id("studio-settings").flex_1().overflow_y_scroll().px(px(16.)).pb(px(12.)).child(settings))
-            .when_some(self.error.clone(), |d, e| d.child(div().px(px(16.)).text_color(t.danger).child(e)))
+            .child(
+                div()
+                    .id("studio-settings")
+                    .flex_1()
+                    .overflow_y_scroll()
+                    .px(px(16.))
+                    .pb(px(12.))
+                    .child(settings),
+            )
+            .when_some(self.error.clone(), |d, e| {
+                d.child(div().px(px(16.)).text_color(t.danger).child(e))
+            })
             .child(
                 div()
                     .flex()
@@ -1010,19 +1392,29 @@ impl Render for TemplateStudio {
                         d.child(
                             btn("studio-update", &format!("Update “{name}”"), false)
                                 .tooltip(tooltip("Update: give the template this look"))
-                                .on_click(cx.listener(move |this, _, _, cx| this.update_template(id.clone(), cx))),
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.update_template(id.clone(), cx)
+                                })),
                         )
                     })
                     .child(
-                        btn("studio-save", "Save as Template", false)
-                            .on_click(cx.listener(|this, _, _, cx| cx.emit(StudioEvent::SaveAsTemplate(this.custom.clone())))),
+                        btn("studio-save", "Save as Template", false).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                cx.emit(StudioEvent::SaveAsTemplate(this.custom.clone()))
+                            },
+                        )),
                     )
-                    .child(btn("studio-done", "Done", true).on_click(cx.listener(|_, _, _, cx| cx.emit(StudioEvent::Done)))),
+                    .child(
+                        btn("studio-done", "Done", true)
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(StudioEvent::Done))),
+                    ),
             );
 
         // The pages, each click picking the element under it.
         let bounds = self.page_bounds.clone();
-        bounds.borrow_mut().resize(self.pages.len(), Bounds::default());
+        bounds
+            .borrow_mut()
+            .resize(self.pages.len(), Bounds::default());
         let pages = div()
             .id("studio-pages")
             .track_focus(&self.focus)
@@ -1042,30 +1434,35 @@ impl Render for TemplateStudio {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .child(checkbox(
-                        "studio-sample",
-                        self.sample,
-                        {
-                            let view = cx.entity().downgrade();
-                            Rc::new(move |on, window, cx| {
-                                view.update(cx, |this, cx| {
-                                    this.sample = on;
-                                    this.page = 0;
-                                    this.scroll.scroll_to_item(0);
-                                    this.select(None, cx);
-                                    this.focus.focus(window, cx);
-                                    this.draw(window, cx);
-                                })
-                                .ok();
+                    .child(checkbox("studio-sample", self.sample, {
+                        let view = cx.entity().downgrade();
+                        Rc::new(move |on, window, cx| {
+                            view.update(cx, |this, cx| {
+                                this.sample = on;
+                                this.page = 0;
+                                this.scroll.scroll_to_item(0);
+                                this.select(None, cx);
+                                this.focus.focus(window, cx);
+                                this.draw(window, cx);
                             })
-                        },
-                    ))
+                            .ok();
+                        })
+                    }))
                     .child(div().text_color(t.muted).child("Sample text"))
-                    .child(div().text_size(px(11.)).text_color(t.muted).child("Tab: guides · Arrow keys: inspect or adjust")),
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(t.muted)
+                            .child("Tab: guides · Arrow keys: inspect or adjust"),
+                    ),
             )
             .children(self.pages.iter().enumerate().map(|(i, p)| {
                 let scale = PAGE_WIDTH / p.page.width_pt;
-                let sel = self.selection.as_ref().filter(|(ix, _)| *ix == i).map(|(_, r)| r.clone());
+                let sel = self
+                    .selection
+                    .as_ref()
+                    .filter(|(ix, _)| *ix == i)
+                    .map(|(_, r)| r.clone());
                 let b = bounds.clone();
                 div()
                     .relative()
@@ -1077,11 +1474,14 @@ impl Render for TemplateStudio {
                     .cursor_pointer()
                     .child(img(p.image.clone()).size_full().object_fit(ObjectFit::Fill))
                     .child(
-                        canvas(move |bounds, _, _| {
-                            if let Some(slot) = b.borrow_mut().get_mut(i) {
-                                *slot = bounds;
-                            }
-                        }, |_, _, _, _| {})
+                        canvas(
+                            move |bounds, _, _| {
+                                if let Some(slot) = b.borrow_mut().get_mut(i) {
+                                    *slot = bounds;
+                                }
+                            },
+                            |_, _, _, _| {},
+                        )
                         .absolute()
                         .inset_0(),
                     )
@@ -1098,12 +1498,19 @@ impl Render for TemplateStudio {
                                 .border_color(t.accent),
                         )
                     })
-                    .children(self.guides(i, reads.as_deref()).into_iter().enumerate()
-                        .map(|(j, g)| self.handle(i, j, g, scale, cx)))
-                    .on_mouse_down(MouseButton::Left, cx.listener(move |this, e: &MouseDownEvent, window, cx| {
-                        this.focus.focus(window, cx);
-                        this.click_page(i, e, cx);
-                    }))
+                    .children(
+                        self.guides(i, reads.as_deref())
+                            .into_iter()
+                            .enumerate()
+                            .map(|(j, g)| self.handle(i, j, g, scale, cx)),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                            this.focus.focus(window, cx);
+                            this.click_page(i, e, cx);
+                        }),
+                    )
             }));
 
         div()

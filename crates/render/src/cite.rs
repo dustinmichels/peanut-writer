@@ -217,7 +217,11 @@ mod tests {
         let cases: [(&str, [&str; 3], &[&str]); 2] = [
             (
                 "",
-                ["(Smith & Doe, 2020, p. 4)", "(Lee, 2019; Smith & Doe, 2020)", "[nope?]"],
+                [
+                    "(Smith & Doe, 2020, p. 4)",
+                    "(Lee, 2019; Smith & Doe, 2020)",
+                    "[nope?]",
+                ],
                 &[
                     "Lee, A. (2019). Shells. Acme.",
                     "Smith, J., & Doe, A. (2020). Peanuts. Nut Journal.",
@@ -242,7 +246,9 @@ mod tests {
             };
             let mut d = doc::parse(&req.markdown, None);
             engine.use_bib(&req, &mut d);
-            let c = engine.citations(&d).unwrap_or_else(|e| panic!("{style:?}: {e}"));
+            let c = engine
+                .citations(&d)
+                .unwrap_or_else(|e| panic!("{style:?}: {e}"));
             let cites: Vec<String> = c.cites.iter().map(|x| doc::plain_text(x)).collect();
             let list: Vec<String> = c.entries.iter().map(|x| doc::plain_text(x)).collect();
             assert_eq!(cites, want_cites, "{style:?}");

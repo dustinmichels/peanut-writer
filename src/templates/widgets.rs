@@ -5,8 +5,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, Context, DragMoveEvent, Entity, EventEmitter, Focusable, Hsla, SharedString, Stateful, Subscription,
-    Window, div, prelude::*, px, rgb,
+    App, Context, DragMoveEvent, Entity, EventEmitter, Focusable, Hsla, SharedString, Stateful,
+    Subscription, Window, div, prelude::*, px, rgb,
 };
 use theme::{UI_FONT, theme};
 
@@ -31,8 +31,16 @@ pub fn btn(id: impl Into<SharedString>, label: &str, primary: bool) -> Stateful<
         .rounded(px(7.))
         .border_1()
         .cursor_pointer()
-        .when(primary, |d| d.bg(t.accent).border_color(t.accent).text_color(gpui::white()))
-        .when(!primary, |d| d.border_color(t.border_strong).text_color(t.ink).hover(|s| s.bg(t.hover)))
+        .when(primary, |d| {
+            d.bg(t.accent)
+                .border_color(t.accent)
+                .text_color(gpui::white())
+        })
+        .when(!primary, |d| {
+            d.border_color(t.border_strong)
+                .text_color(t.ink)
+                .hover(|s| s.bg(t.hover))
+        })
         .child(label.to_string())
 }
 
@@ -58,33 +66,46 @@ pub fn row(label: &str, control: impl IntoElement) -> Div {
         .items_center()
         .gap(px(10.))
         .py(px(4.))
-        .child(div().w(px(130.)).flex_none().text_color(t.muted).child(label.to_string()))
+        .child(
+            div()
+                .w(px(130.))
+                .flex_none()
+                .text_color(t.muted)
+                .child(label.to_string()),
+        )
         .child(div().flex_1().min_w_0().child(control))
 }
 
 /// One of `options` (value, label), as a row of chips.
 pub fn chips(id: &str, options: Vec<(String, String)>, current: &str, on_pick: OnPick) -> Div {
     let t = theme();
-    div().flex().flex_wrap().gap(px(4.)).children(options.into_iter().map(|(v, label)| {
-        let on = v == current;
-        let pick = on_pick.clone();
-        div()
-            .id(SharedString::from(format!("{id}-{v}")))
-            .px(px(9.))
-            .py(px(2.))
-            .rounded(px(6.))
-            .border_1()
-            .border_color(if on { t.accent } else { t.border })
-            .when(on, |d| d.bg(t.active).text_color(t.roast))
-            .cursor_pointer()
-            .child(label)
-            .on_click(move |_, w, cx| pick(&v, w, cx))
-    }))
+    div()
+        .flex()
+        .flex_wrap()
+        .gap(px(4.))
+        .children(options.into_iter().map(|(v, label)| {
+            let on = v == current;
+            let pick = on_pick.clone();
+            div()
+                .id(SharedString::from(format!("{id}-{v}")))
+                .px(px(9.))
+                .py(px(2.))
+                .rounded(px(6.))
+                .border_1()
+                .border_color(if on { t.accent } else { t.border })
+                .when(on, |d| d.bg(t.active).text_color(t.roast))
+                .cursor_pointer()
+                .child(label)
+                .on_click(move |_, w, cx| pick(&v, w, cx))
+        }))
 }
 
 /// `options` as (value, label) pairs from plain values.
 pub fn plain(values: &[&str]) -> Vec<(String, String)> {
-    values.iter().map(|v| (v.to_string(), v.to_string())).collect()
+    values
+        .iter()
+        .map(|v| (v.to_string(), v.to_string()))
+        .collect()
 }
 
 /// An RRGGBB color; transparent for none.
@@ -107,7 +128,10 @@ pub fn checkbox(id: &str, on: bool, on_toggle: OnToggle) -> impl IntoElement {
         .rounded(px(4.))
         .border_1()
         .border_color(if on { t.accent } else { t.border_strong })
-        .when(on, |d| d.bg(t.accent).child(icon("check").size(px(13.)).text_color(gpui::white())))
+        .when(on, |d| {
+            d.bg(t.accent)
+                .child(icon("check").size(px(13.)).text_color(gpui::white()))
+        })
         .cursor_pointer()
         .on_click(move |_, w, cx| on_toggle(!on, w, cx))
 }
@@ -124,7 +148,13 @@ impl Render for NoDragImage {
 }
 
 /// A slider from `min` to `max` in `step`s, dragged along its track or nudged with − and +.
-pub fn slider(id: &str, value: f64, (min, max, step): (f64, f64, f64), unit: &str, on_change: OnNumber) -> impl IntoElement {
+pub fn slider(
+    id: &str,
+    value: f64,
+    (min, max, step): (f64, f64, f64),
+    unit: &str,
+    on_change: OnNumber,
+) -> impl IntoElement {
     let t = theme();
     let id: SharedString = id.to_string().into();
     let snap = move |v: f64| ((v.clamp(min, max) / step).round() * step * 100.).round() / 100.;
@@ -140,7 +170,11 @@ pub fn slider(id: &str, value: f64, (min, max, step): (f64, f64, f64), unit: &st
             .child(label)
             .on_click(move |_, w, cx| f(snap(value + by), w, cx))
     };
-    let shown = if step < 1. { format!("{value:.2}") } else { format!("{value}") };
+    let shown = if step < 1. {
+        format!("{value:.2}")
+    } else {
+        format!("{value}")
+    };
     div()
         .flex()
         .items_center()
@@ -153,7 +187,16 @@ pub fn slider(id: &str, value: f64, (min, max, step): (f64, f64, f64), unit: &st
                 .flex_1()
                 .h(px(18.))
                 .cursor_pointer()
-                .child(div().absolute().top(px(8.)).left_0().right_0().h(px(3.)).rounded(px(2.)).bg(t.border_strong))
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(8.))
+                        .left_0()
+                        .right_0()
+                        .h(px(3.))
+                        .rounded(px(2.))
+                        .bg(t.border_strong),
+                )
                 .child(
                     div()
                         .absolute()
@@ -176,13 +219,16 @@ pub fn slider(id: &str, value: f64, (min, max, step): (f64, f64, f64), unit: &st
                         .border_2()
                         .border_color(t.accent),
                 )
-                .on_drag(SliderDrag(id.clone()), |_, _, _, cx| cx.new(|_| NoDragImage))
+                .on_drag(SliderDrag(id.clone()), |_, _, _, cx| {
+                    cx.new(|_| NoDragImage)
+                })
                 .on_drag_move::<SliderDrag>(move |e: &DragMoveEvent<SliderDrag>, w, cx| {
                     if e.drag(cx).0 != drag_id {
                         return;
                     }
                     let b = e.bounds;
-                    let f = f64::from((e.event.position.x - b.origin.x) / b.size.width).clamp(0., 1.);
+                    let f =
+                        f64::from((e.event.position.x - b.origin.x) / b.size.width).clamp(0., 1.);
                     let v = snap(min + f * (max - min));
                     if v != value {
                         drag(v, w, cx);
@@ -190,7 +236,12 @@ pub fn slider(id: &str, value: f64, (min, max, step): (f64, f64, f64), unit: &st
                 }),
         )
         .child(nudge(format!("{id}-inc").into(), "+", step, inc))
-        .child(div().w(px(64.)).text_color(t.muted).child(format!("{shown} {unit}")))
+        .child(
+            div()
+                .w(px(64.))
+                .text_color(t.muted)
+                .child(format!("{shown} {unit}")),
+        )
 }
 
 // --- Color field ----------------------------------------------------------------------------
@@ -202,8 +253,8 @@ pub enum ColorEvent {
 
 /// Colors offered beside the hex field.
 const SWATCHES: &[&str] = &[
-    "000000", "1F2933", "4B5563", "6B7280", "AA0000", "B45309", "2F6F8F", "0F4761", "1A7F37", "8250DF", "F3F4F6",
-    "FFFFFF",
+    "000000", "1F2933", "4B5563", "6B7280", "AA0000", "B45309", "2F6F8F", "0F4761", "1A7F37",
+    "8250DF", "F3F4F6", "FFFFFF",
 ];
 
 /// A color: preset swatches, an RRGGBB field, and ↺ back to the template's.
@@ -225,7 +276,12 @@ impl ColorField {
         });
         let sub = cx.subscribe(&field, |this, f, e: &TextFieldEvent, cx| {
             if let TextFieldEvent::Changed | TextFieldEvent::Submit { .. } = e {
-                let v = f.read(cx).text().trim().trim_start_matches('#').to_uppercase();
+                let v = f
+                    .read(cx)
+                    .text()
+                    .trim()
+                    .trim_start_matches('#')
+                    .to_uppercase();
                 if v.is_empty() || (v.len() == 6 && v.bytes().all(|b| b.is_ascii_hexdigit())) {
                     cx.emit(ColorEvent::Changed(v));
                 }
@@ -233,7 +289,11 @@ impl ColorField {
                 let _ = this;
             }
         });
-        Self { field, inherited: inherited.into(), _sub: sub }
+        Self {
+            field,
+            inherited: inherited.into(),
+            _sub: sub,
+        }
     }
 
     pub fn set(&mut self, value: &str, inherited: &str, cx: &mut Context<Self>) {
@@ -254,14 +314,31 @@ impl ColorField {
 impl Render for ColorField {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme();
-        let own = self.field.read(cx).text().trim().trim_start_matches('#').to_uppercase();
-        let shown = if own.is_empty() { &self.inherited } else { &own };
+        let own = self
+            .field
+            .read(cx)
+            .text()
+            .trim()
+            .trim_start_matches('#')
+            .to_uppercase();
+        let shown = if own.is_empty() {
+            &self.inherited
+        } else {
+            &own
+        };
         div()
             .flex()
             .flex_wrap()
             .items_center()
             .gap(px(6.))
-            .child(div().size(px(20.)).rounded(px(4.)).border_1().border_color(t.border_strong).bg(color(shown)))
+            .child(
+                div()
+                    .size(px(20.))
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(t.border_strong)
+                    .bg(color(shown)),
+            )
             .child(
                 div()
                     .w(px(78.))
@@ -275,29 +352,32 @@ impl Render for ColorField {
                     .bg(t.field)
                     .child(self.field.clone()),
             )
-            .child(div().flex().flex_wrap().gap(px(2.)).children(SWATCHES.iter().map(|&s| {
-                div()
-                    .id(SharedString::from(format!("swatch-{s}")))
-                    .size(px(14.))
-                    .rounded(px(3.))
-                    .border_1()
-                    .border_color(if shown == s { t.accent } else { t.border })
-                    .bg(color(s))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| this.pick(s, cx)))
-            })))
             .child(
                 div()
-                    .id("color-reset")
-                    .w(px(16.))
-                    .text_color(t.muted)
-                    .when(!own.is_empty(), |d| {
-                        d.cursor_pointer()
-                            .child("↺")
-                            .tooltip(tooltip("Reset: go back to the template's value"))
-                            .on_click(cx.listener(|this, _, _, cx| this.pick("", cx)))
-                    }),
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(2.))
+                    .children(SWATCHES.iter().map(|&s| {
+                        div()
+                            .id(SharedString::from(format!("swatch-{s}")))
+                            .size(px(14.))
+                            .rounded(px(3.))
+                            .border_1()
+                            .border_color(if shown == s { t.accent } else { t.border })
+                            .bg(color(s))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| this.pick(s, cx)))
+                    })),
             )
+            .child(div().id("color-reset").w(px(16.)).text_color(t.muted).when(
+                !own.is_empty(),
+                |d| {
+                    d.cursor_pointer()
+                        .child("↺")
+                        .tooltip(tooltip("Reset: go back to the template's value"))
+                        .on_click(cx.listener(|this, _, _, cx| this.pick("", cx)))
+                },
+            ))
     }
 }
 
@@ -374,10 +454,18 @@ impl FontPicker {
             out.push(String::new());
         }
         // A chosen font Typst can't find is still offered, so it shows as chosen.
-        if !self.value.is_empty() && !fonts.contains(&self.value) && self.value.to_lowercase().contains(&q) {
+        if !self.value.is_empty()
+            && !fonts.contains(&self.value)
+            && self.value.to_lowercase().contains(&q)
+        {
             out.push(self.value.clone());
         }
-        out.extend(fonts.iter().filter(|f| f.to_lowercase().contains(&q)).cloned());
+        out.extend(
+            fonts
+                .iter()
+                .filter(|f| f.to_lowercase().contains(&q))
+                .cloned(),
+        );
         out
     }
 }
@@ -387,12 +475,24 @@ impl Render for FontPicker {
         let t = theme();
         let drawable = self
             .drawable
-            .get_or_insert_with(|| Arc::new(window.text_system().all_font_names().into_iter().collect()))
+            .get_or_insert_with(|| {
+                Arc::new(window.text_system().all_font_names().into_iter().collect())
+            })
             .clone();
         let label = |v: &str, inherited: &str| {
-            if v.is_empty() { format!("Template's ({inherited})") } else { v.to_string() }
+            if v.is_empty() {
+                format!("Template's ({inherited})")
+            } else {
+                v.to_string()
+            }
         };
-        let font_of = |v: &str| if v.is_empty() { self.inherited.clone() } else { v.to_string() };
+        let font_of = |v: &str| {
+            if v.is_empty() {
+                self.inherited.clone()
+            } else {
+                v.to_string()
+            }
+        };
         let current = font_of(&self.value);
         let button = div()
             .id("font-button")
@@ -408,7 +508,9 @@ impl Render for FontPicker {
             .cursor_pointer()
             .child(
                 div()
-                    .when(drawable.contains(&current), |d| d.font_family(SharedString::from(current.clone())))
+                    .when(drawable.contains(&current), |d| {
+                        d.font_family(SharedString::from(current.clone()))
+                    })
                     .child(label(&self.value, &self.inherited)),
             )
             .child(icon("chevron-down"))
@@ -420,7 +522,12 @@ impl Render for FontPicker {
                 }
                 cx.notify();
             }));
-        let mut root = div().flex().flex_col().gap(px(4.)).font_family(UI_FONT).child(button);
+        let mut root = div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .font_family(UI_FONT)
+            .child(button);
         if self.open {
             let choices = self.choices(cx);
             let listed = super::typst_fonts(cx).is_some();
@@ -432,13 +539,24 @@ impl Render for FontPicker {
                     .border_1()
                     .border_color(t.border)
                     .bg(t.surface)
-                    .child(div().h(px(28.)).px(px(8.)).flex().items_center().border_b_1().border_color(t.border).child(self.search.clone()))
+                    .child(
+                        div()
+                            .h(px(28.))
+                            .px(px(8.))
+                            .flex()
+                            .items_center()
+                            .border_b_1()
+                            .border_color(t.border)
+                            .child(self.search.clone()),
+                    )
                     .child(
                         div()
                             .id("font-list")
                             .max_h(px(260.))
                             .overflow_y_scroll()
-                            .when(!listed, |d| d.child(div().p(px(8.)).text_color(t.muted).child("Listing fonts…")))
+                            .when(!listed, |d| {
+                                d.child(div().p(px(8.)).text_color(t.muted).child("Listing fonts…"))
+                            })
                             .children(choices.into_iter().enumerate().map(|(i, v)| {
                                 let f = font_of(&v);
                                 let can = drawable.contains(&f);
@@ -456,11 +574,22 @@ impl Render for FontPicker {
                                     .child(
                                         div()
                                             .text_size(px(15.))
-                                            .when(can, |d| d.font_family(SharedString::from(f.clone())))
+                                            .when(can, |d| {
+                                                d.font_family(SharedString::from(f.clone()))
+                                            })
                                             .child(label(&v, &self.inherited)),
                                     )
-                                    .when(!can, |d| d.child(div().text_size(px(11.)).text_color(t.muted).child("No preview")))
-                                    .on_click(cx.listener(move |this, _, _, cx| this.pick(v.clone(), cx)))
+                                    .when(!can, |d| {
+                                        d.child(
+                                            div()
+                                                .text_size(px(11.))
+                                                .text_color(t.muted)
+                                                .child("No preview"),
+                                        )
+                                    })
+                                    .on_click(
+                                        cx.listener(move |this, _, _, cx| this.pick(v.clone(), cx)),
+                                    )
                             })),
                     ),
             );

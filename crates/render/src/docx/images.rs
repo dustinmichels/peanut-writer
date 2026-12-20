@@ -88,7 +88,9 @@ impl Writer<'_> {
         if let Some(&i) = self.cache.get(path) {
             return i;
         }
-        let p = std::fs::read(path).ok().and_then(|d| decode_pic(upright(d)));
+        let p = std::fs::read(path)
+            .ok()
+            .and_then(|d| decode_pic(upright(d)));
         self.keep(path.to_string(), p)
     }
 
@@ -109,7 +111,13 @@ impl Writer<'_> {
     /// A figure's image as a run: `width_pt` wide (0 for its natural size at
     /// 96 dpi), shrunk to fit the width there is (see avail_w) and most of
     /// the page height, with the figure's border.
-    pub(super) fn picture(&mut self, path: &str, mut width_pt: f64, alt: &str, border: &str) -> String {
+    pub(super) fn picture(
+        &mut self,
+        path: &str,
+        mut width_pt: f64,
+        alt: &str,
+        border: &str,
+    ) -> String {
         let (max_w, max_h) = (self.avail_w() as f64 / 20.0, self.text_height_pt() * 0.85);
         let p = match self.native(path) {
             Some(p) => {
@@ -218,10 +226,7 @@ impl Writer<'_> {
 /// height (or viewBox, as pixels).
 pub(super) fn svg_size(path: &str) -> Option<(f64, f64)> {
     let p = Path::new(path);
-    if !p
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("svg"))
-    {
+    if !p.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")) {
         return None;
     }
     let text = std::fs::read_to_string(p).ok()?;
@@ -377,10 +382,18 @@ fn tiff_orientation(t: &[u8]) -> u8 {
     };
     let u16_at = |i: usize| {
         let b = [t[i], t[i + 1]];
-        if le { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) }
+        if le {
+            u16::from_le_bytes(b)
+        } else {
+            u16::from_be_bytes(b)
+        }
     };
     let b = [t[4], t[5], t[6], t[7]];
-    let ifd = if le { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) } as usize;
+    let ifd = if le {
+        u32::from_le_bytes(b)
+    } else {
+        u32::from_be_bytes(b)
+    } as usize;
     if ifd < 8 || ifd + 2 > t.len() {
         return 1;
     }

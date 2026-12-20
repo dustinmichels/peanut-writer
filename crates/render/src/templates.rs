@@ -67,7 +67,10 @@ const SAMPLES: &[(&str, &str)] = &[
     ("bicycle", include_str!("../samples/bicycle.md")),
     ("broadsheet", include_str!("../samples/broadsheet.md")),
     ("classic", include_str!("../samples/classic.md")),
-    ("concert-program", include_str!("../samples/concert-program.md")),
+    (
+        "concert-program",
+        include_str!("../samples/concert-program.md"),
+    ),
     ("elegant", include_str!("../samples/elegant.md")),
     ("field-guide", include_str!("../samples/field-guide.md")),
     ("manuscript", include_str!("../samples/manuscript.md")),
@@ -156,7 +159,11 @@ impl Template {
             return Ok(STUDIO_TYP.to_string());
         }
         if self.builtin {
-            let id = if self.base.is_empty() { &self.id } else { &self.base };
+            let id = if self.base.is_empty() {
+                &self.id
+            } else {
+                &self.base
+            };
             return BUILTIN
                 .iter()
                 .find(|b| b.0 == id)
@@ -291,7 +298,11 @@ impl Style {
     /// Tidies the style (colors upper case, without "#"; fonts on one line) and reports what's
     /// wrong with it.
     pub fn check(&mut self) -> Result<(), String> {
-        for f in [&mut self.body_font, &mut self.heading_font, &mut self.mono_font] {
+        for f in [
+            &mut self.body_font,
+            &mut self.heading_font,
+            &mut self.mono_font,
+        ] {
             tidy_font(f);
         }
         if self.font_size != 0.0 && !(6.0..=72.0).contains(&self.font_size) {
@@ -325,7 +336,11 @@ impl Style {
         };
         one_of(&self.bullet, "a bullet", BULLETS)?;
         one_of(&self.heading_icon, "a heading icon", HEADING_ICONS)?;
-        one_of(&self.heading_numbers, "a heading numbering", HEADING_NUMBERS)?;
+        one_of(
+            &self.heading_numbers,
+            "a heading numbering",
+            HEADING_NUMBERS,
+        )?;
         one_of(&self.footer, "a footer", FOOTERS)
     }
 }
@@ -601,12 +616,20 @@ pub const CAPTION_LABELS: &[&str] = &["plain", "bold", "smallcaps", "accent"];
 
 fn headings_or_default<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<HeadingStyle>, D::Error> {
     let v = Option::<Vec<HeadingStyle>>::deserialize(d)?.unwrap_or_default();
-    Ok(if v.is_empty() { Theme::default().headings } else { v })
+    Ok(if v.is_empty() {
+        Theme::default().headings
+    } else {
+        v
+    })
 }
 
 fn bullets_or_default<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
     let v = Option::<Vec<String>>::deserialize(d)?.unwrap_or_default();
-    Ok(if v.is_empty() { Theme::default().bullets } else { v })
+    Ok(if v.is_empty() {
+        Theme::default().bullets
+    } else {
+        v
+    })
 }
 
 /// A plain, readable look.
@@ -734,7 +757,11 @@ impl Theme {
         one_of(e, "page numbers", &self.page_numbers, PAGE_NUMBER_STYLES);
         one_of(e, "page number alignment", &self.page_number_align, ALIGNS);
 
-        for f in [&mut self.body_font, &mut self.heading_font, &mut self.mono_font] {
+        for f in [
+            &mut self.body_font,
+            &mut self.heading_font,
+            &mut self.mono_font,
+        ] {
             tidy_font(f);
         }
         if self.body_font.is_empty() || self.heading_font.is_empty() || self.mono_font.is_empty() {
@@ -756,7 +783,13 @@ impl Theme {
         num(e, "byline size", self.byline_size, 6.0, 36.0);
         color(e, "byline color", &mut self.byline_color, false);
         one_of(e, "byline case", &self.byline_case, CASES);
-        num(e, "space below the title", self.title_space_below, 0.0, 144.0);
+        num(
+            e,
+            "space below the title",
+            self.title_space_below,
+            0.0,
+            144.0,
+        );
 
         if self.headings.is_empty() || self.headings.len() > 6 {
             e.push("headings: give 1 to 6 levels".into());
@@ -811,7 +844,13 @@ impl Theme {
     /// The theme as Word styles: as close as Word's one margin, heading color and weight, and
     /// bullet come.
     pub fn docx(&self) -> DocxStyle {
-        let none = |v: &str| if v == "none" { String::new() } else { v.to_string() };
+        let none = |v: &str| {
+            if v == "none" {
+                String::new()
+            } else {
+                v.to_string()
+            }
+        };
         let first = self.headings.first().cloned().unwrap_or_default();
         DocxStyle {
             paper: self.paper.clone(),
@@ -834,7 +873,11 @@ impl Theme {
             title_size: self.title_size,
             title_color: self.title_color.clone(),
             // Word's title is left or centered.
-            title_align: if self.title_align == "right" { "left".into() } else { self.title_align.clone() },
+            title_align: if self.title_align == "right" {
+                "left".into()
+            } else {
+                self.title_align.clone()
+            },
             entry_tabs: false,
             title_rule: self.title_rule,
             caption_size: self.caption_size,
@@ -869,7 +912,12 @@ pub fn theme_of(t: &Template) -> Theme {
         th.paper = "a4".into();
     }
     let m = or_f(d.margin, 1.0).clamp(0.25, 3.0);
-    (th.margin_top, th.margin_bottom, th.margin_left, th.margin_right) = (m, m, m, m);
+    (
+        th.margin_top,
+        th.margin_bottom,
+        th.margin_left,
+        th.margin_right,
+    ) = (m, m, m, m);
     th.columns = d.columns.clamp(1, 3);
     th.body_font = or(&d.body_font, &th.body_font);
     th.heading_font = or(&d.heading_font, &th.heading_font);
@@ -965,7 +1013,13 @@ fn merge(base: &Value, over: &Value) -> Value {
             Value::Array(
                 o.iter()
                     .enumerate()
-                    .map(|(i, v)| merge(b.and_then(|b| b.get(i).or(b.last())).unwrap_or(&Value::Null), v))
+                    .map(|(i, v)| {
+                        merge(
+                            b.and_then(|b| b.get(i).or(b.last()))
+                                .unwrap_or(&Value::Null),
+                            v,
+                        )
+                    })
                     .collect(),
             )
         }
@@ -1007,7 +1061,10 @@ pub fn user_dir() -> Option<PathBuf> {
 
 /// The built-in templates, then the user's, by name.
 pub fn list() -> Vec<Template> {
-    let mut out: Vec<Template> = BUILTIN.iter().filter_map(|b| load_builtin(b.0).ok()).collect();
+    let mut out: Vec<Template> = BUILTIN
+        .iter()
+        .filter_map(|b| load_builtin(b.0).ok())
+        .collect();
     let Some(dir) = user_dir() else { return out };
     let Ok(entries) = std::fs::read_dir(&dir) else {
         return out;
@@ -1066,7 +1123,10 @@ pub fn problem(id: &str) -> Option<String> {
             used.name
         ));
     }
-    Some(format!("there's no template \"{id}\", so {} is used", used.name))
+    Some(format!(
+        "there's no template \"{id}\", so {} is used",
+        used.name
+    ))
 }
 
 /// Whether `id` names a folder right inside the templates folder.
@@ -1094,7 +1154,10 @@ fn modified_ms(p: &Path) -> u64 {
 }
 
 fn file_name(p: &Path) -> String {
-    p.file_name().unwrap_or_default().to_string_lossy().into_owned()
+    p.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn load_user(dir: &Path) -> Result<Template, String> {
@@ -1132,7 +1195,8 @@ fn decode(json: &str) -> Result<Template, String> {
         borders: Vec<Border>,
     }
     let err = |e: String| format!("template.json: {e}");
-    let m: Meta = serde_json::from_str(json.trim_start_matches('\u{feff}')).map_err(|e| err(e.to_string()))?;
+    let m: Meta = serde_json::from_str(json.trim_start_matches('\u{feff}'))
+        .map_err(|e| err(e.to_string()))?;
     let mut t = Template {
         name: m.name,
         description: m.description,
@@ -1146,7 +1210,9 @@ fn decode(json: &str) -> Result<Template, String> {
     };
     t.style.check().map_err(err)?;
     if let (Some(studio), None) = (&t.studio, &t.theme) {
-        studio_theme(studio, &Style::default()).and_then(|mut th| th.check()).map_err(err)?;
+        studio_theme(studio, &Style::default())
+            .and_then(|mut th| th.check())
+            .map_err(err)?;
     }
     if let Some(th) = &mut t.theme {
         th.check().map_err(err)?;
@@ -1294,7 +1360,11 @@ pub fn import(p: &Path) -> Result<PathBuf, String> {
     }
     t.name = t.name.trim().to_string();
     if t.name.is_empty() {
-        t.name = if base.is_empty() { "Imported template".into() } else { base.clone() };
+        t.name = if base.is_empty() {
+            "Imported template".into()
+        } else {
+            base.clone()
+        };
     }
     create(&base, &src, &t)
 }
@@ -1409,7 +1479,12 @@ pub fn sample_png(
     if let Some(p) = path
         && let Some(dir) = p.parent()
     {
-        let prefix = file_name(&p).split('-').next().unwrap_or_default().to_string() + "-";
+        let prefix = file_name(&p)
+            .split('-')
+            .next()
+            .unwrap_or_default()
+            .to_string()
+            + "-";
         if let Ok(old) = std::fs::read_dir(dir) {
             for e in old.flatten() {
                 if file_name(&e.path()).starts_with(&prefix) {
@@ -1451,7 +1526,12 @@ fn preview_path(t: &Template, src: &str, sample: &str, pixels_per_pt: f32) -> Op
 
 /// The font families Typst can use (the system's and its own), by name.
 pub fn fonts(engine: &Engine) -> Vec<String> {
-    let mut names: Vec<String> = engine.world.book().families().map(|(n, _)| n.to_string()).collect();
+    let mut names: Vec<String> = engine
+        .world
+        .book()
+        .families()
+        .map(|(n, _)| n.to_string())
+        .collect();
     names.sort_by_key(|n| n.to_lowercase());
     names.dedup();
     names
@@ -1480,9 +1560,13 @@ pub fn regions(page: &Page) -> Vec<Region> {
         for (pos, item) in frame.items() {
             match item {
                 FrameItem::Link(Destination::Url(url), size) => {
-                    let Some(rest) = url.strip_prefix("peanut-region:") else { continue };
+                    let Some(rest) = url.strip_prefix("peanut-region:") else {
+                        continue;
+                    };
                     let mut parts = rest.splitn(3, ':');
-                    let (Some(kind), Some(level), Some(line)) = (parts.next(), parts.next(), parts.next()) else {
+                    let (Some(kind), Some(level), Some(line)) =
+                        (parts.next(), parts.next(), parts.next())
+                    else {
                         continue;
                     };
                     let at = pos.transform(ts);
@@ -1497,7 +1581,9 @@ pub fn regions(page: &Page) -> Vec<Region> {
                     });
                 }
                 FrameItem::Group(g) => {
-                    let ts = ts.pre_concat(Transform::translate(pos.x, pos.y)).pre_concat(g.transform);
+                    let ts = ts
+                        .pre_concat(Transform::translate(pos.x, pos.y))
+                        .pre_concat(g.transform);
                     walk(&g.frame, ts, out);
                 }
                 _ => {}
@@ -1513,7 +1599,9 @@ pub fn regions(page: &Page) -> Vec<Region> {
 pub fn region_at(regions: &[Region], x: f32, y: f32) -> Option<&Region> {
     regions
         .iter()
-        .filter(|r| r.w > 0. && r.h > 0. && x >= r.x && y >= r.y && x <= r.x + r.w && y <= r.y + r.h)
+        .filter(|r| {
+            r.w > 0. && r.h > 0. && x >= r.x && y >= r.y && x <= r.x + r.w && y <= r.y + r.h
+        })
         .min_by(|a, b| (a.w * a.h).total_cmp(&(b.w * b.h)))
 }
 

@@ -114,8 +114,14 @@ impl CustomizePane {
     /// Gives the document at `md` (None while untitled) its own template based on `base`, the
     /// one it uses, with nothing changed yet, or keeps `existing` when `base` is it (`custom`)
     /// or its base. Read [`Self::custom`] after: the document should name `custom`.
-    pub fn new(md: Option<PathBuf>, base: &str, existing: Option<Custom>, cx: &mut Context<Self>) -> Self {
-        let keep = existing.filter(|c| base == templates::CUSTOM_ID || templates::get(base).id == c.base);
+    pub fn new(
+        md: Option<PathBuf>,
+        base: &str,
+        existing: Option<Custom>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let keep =
+            existing.filter(|c| base == templates::CUSTOM_ID || templates::get(base).id == c.base);
         let fresh = keep.is_none();
         let mut custom = keep.unwrap_or_else(|| Custom::new(base));
         let error = if fresh {
@@ -126,7 +132,11 @@ impl CustomizePane {
         let base_t = templates::get(&custom.base);
         let mut subs = Vec::new();
         let mut fonts = Vec::new();
-        for (k, label) in [(FontKey::Body, "Body"), (FontKey::Heading, "Headings and title"), (FontKey::Mono, "Code")] {
+        for (k, label) in [
+            (FontKey::Body, "Body"),
+            (FontKey::Heading, "Headings and title"),
+            (FontKey::Mono, "Code"),
+        ] {
             let value = font_mut(&mut custom.style, k);
             let picker = cx.new(|cx| FontPicker::new(value, base_font(&base_t.docx, k), cx));
             subs.push(cx.subscribe(&picker, move |this, _, e: &FontEvent, cx| {
@@ -204,7 +214,9 @@ impl CustomizePane {
 
     fn remove(&mut self, cx: &mut Context<Self>) {
         match super::remove_custom(self.md.as_deref()) {
-            Ok(()) => cx.emit(CustomizeEvent::Removed(templates::get(&self.custom.base).id)),
+            Ok(()) => cx.emit(CustomizeEvent::Removed(
+                templates::get(&self.custom.base).id,
+            )),
             Err(e) => {
                 self.error = Some(format!("Couldn't remove the customization: {e}"));
                 cx.notify();
@@ -213,7 +225,14 @@ impl CustomizePane {
     }
 
     /// A choice that keeps the base's look when it's the base's own value.
-    fn look(&self, id: &str, options: Vec<(String, String)>, current: String, set: fn(&mut Style, String), cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn look(
+        &self,
+        id: &str,
+        options: Vec<(String, String)>,
+        current: String,
+        set: fn(&mut Style, String),
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let view = cx.entity().downgrade();
         chips(
             id,
@@ -221,7 +240,8 @@ impl CustomizePane {
             &current,
             Rc::new(move |v, _, cx| {
                 let v = v.to_string();
-                view.update(cx, |this, cx| this.change(|s| set(s, v), cx)).ok();
+                view.update(cx, |this, cx| this.change(|s| set(s, v), cx))
+                    .ok();
             }),
         )
     }
@@ -233,19 +253,47 @@ impl Render for CustomizePane {
         let d = &self.base.docx;
         let s = &self.custom.style;
         let opts = |base: String, list: Vec<(String, String)>| {
-            std::iter::once((String::new(), format!("Template's ({base})"))).chain(list).collect::<Vec<_>>()
+            std::iter::once((String::new(), format!("Template's ({base})")))
+                .chain(list)
+                .collect::<Vec<_>>()
         };
-        let sizes = opts(format!("{} pt", d.font_size), SIZES.iter().map(|v| (v.to_string(), format!("{v} pt"))).collect());
+        let sizes = opts(
+            format!("{} pt", d.font_size),
+            SIZES
+                .iter()
+                .map(|v| (v.to_string(), format!("{v} pt")))
+                .collect(),
+        );
         let spacing = opts(
-            if d.line_spacing == 0.0 { "1".into() } else { d.line_spacing.to_string() },
-            vec![("1".into(), "Single".into()), ("1.5".into(), "1.5".into()), ("2".into(), "Double".into())],
+            if d.line_spacing == 0.0 {
+                "1".into()
+            } else {
+                d.line_spacing.to_string()
+            },
+            vec![
+                ("1".into(), "Single".into()),
+                ("1.5".into(), "1.5".into()),
+                ("2".into(), "Double".into()),
+            ],
         );
         let base_bullet = d.bullet.clone();
         let bullets = opts(
-            if base_bullet.is_empty() { "• ◦ ▪".into() } else { base_bullet.clone() },
-            templates::BULLETS.iter().filter(|b| **b != base_bullet).map(|b| (b.to_string(), b.to_string())).collect(),
+            if base_bullet.is_empty() {
+                "• ◦ ▪".into()
+            } else {
+                base_bullet.clone()
+            },
+            templates::BULLETS
+                .iter()
+                .filter(|b| **b != base_bullet)
+                .map(|b| (b.to_string(), b.to_string()))
+                .collect(),
         );
-        let base_icon = if d.heading_icon.is_empty() { "none".to_string() } else { d.heading_icon.clone() };
+        let base_icon = if d.heading_icon.is_empty() {
+            "none".to_string()
+        } else {
+            d.heading_icon.clone()
+        };
         let icon_label = |i: &str| match i {
             "none" => "None".to_string(),
             "peanut" => "🥜 Peanut".to_string(),
@@ -253,10 +301,18 @@ impl Render for CustomizePane {
         };
         let icons = opts(
             icon_label(&base_icon),
-            templates::HEADING_ICONS.iter().filter(|i| **i != base_icon).map(|i| (i.to_string(), icon_label(i))).collect(),
+            templates::HEADING_ICONS
+                .iter()
+                .filter(|i| **i != base_icon)
+                .map(|i| (i.to_string(), icon_label(i)))
+                .collect(),
         );
         let numberings = opts(
-            if d.numbered_headings { "1, 1.1, 1.1.1".into() } else { "none".into() },
+            if d.numbered_headings {
+                "1, 1.1, 1.1.1".into()
+            } else {
+                "none".into()
+            },
             vec![
                 ("none".into(), "None".into()),
                 ("1.1".into(), "1, 1.1, 1.1.1".into()),
@@ -266,11 +322,30 @@ impl Render for CustomizePane {
             ],
         );
         let footers = opts(
-            if d.page_numbers { "page number".into() } else { "none".into() },
-            vec![("page".into(), "Page number".into()), ("none".into(), "None".into())],
+            if d.page_numbers {
+                "page number".into()
+            } else {
+                "none".into()
+            },
+            vec![
+                ("page".into(), "Page number".into()),
+                ("none".into(), "None".into()),
+            ],
         );
-        let num = |v: f64| if v == 0.0 { String::new() } else { v.to_string() };
-        let same = |v: &str, base: &str| if v == base { String::new() } else { v.to_string() };
+        let num = |v: f64| {
+            if v == 0.0 {
+                String::new()
+            } else {
+                v.to_string()
+            }
+        };
+        let same = |v: &str, base: &str| {
+            if v == base {
+                String::new()
+            } else {
+                v.to_string()
+            }
+        };
 
         let mut body = div().flex().flex_col().gap(px(2.));
         body = body.child(heading("Template")).child(row(
@@ -309,18 +384,24 @@ impl Render for CustomizePane {
                             .rounded(px(6.))
                             .border_1()
                             .border_color(t.border)
-                            .children(self.templates.iter().filter(|tp| tp.theme.is_none()).map(|tp| {
-                                let id = tp.id.clone();
-                                div()
-                                    .id(SharedString::from(format!("base-{id}")))
-                                    .px(px(8.))
-                                    .py(px(3.))
-                                    .cursor_pointer()
-                                    .when(tp.id == self.custom.base, |d| d.bg(t.active))
-                                    .hover(|s| s.bg(t.hover))
-                                    .child(tp.name.clone())
-                                    .on_click(cx.listener(move |this, _, _, cx| this.set_base(&id, cx)))
-                            })),
+                            .children(self.templates.iter().filter(|tp| tp.theme.is_none()).map(
+                                |tp| {
+                                    let id = tp.id.clone();
+                                    div()
+                                        .id(SharedString::from(format!("base-{id}")))
+                                        .px(px(8.))
+                                        .py(px(3.))
+                                        .cursor_pointer()
+                                        .when(tp.id == self.custom.base, |d| d.bg(t.active))
+                                        .hover(|s| s.bg(t.hover))
+                                        .child(tp.name.clone())
+                                        .on_click(
+                                            cx.listener(move |this, _, _, cx| {
+                                                this.set_base(&id, cx)
+                                            }),
+                                        )
+                                },
+                            )),
                     )
                 }),
         ));
@@ -329,13 +410,61 @@ impl Render for CustomizePane {
             body = body.child(row(label, picker.clone()));
         }
         body = body
-            .child(row("Body size", self.look("size", sizes, num(s.font_size), |s, v| s.font_size = v.parse().unwrap_or(0.0), cx)))
+            .child(row(
+                "Body size",
+                self.look(
+                    "size",
+                    sizes,
+                    num(s.font_size),
+                    |s, v| s.font_size = v.parse().unwrap_or(0.0),
+                    cx,
+                ),
+            ))
             .child(heading("Layout"))
-            .child(row("Line spacing", self.look("spacing", spacing, num(s.line_spacing), |s, v| s.line_spacing = v.parse().unwrap_or(0.0), cx)))
-            .child(row("Bullets", self.look("bullet", bullets, same(&s.bullet, &base_bullet), |s, v| s.bullet = v, cx)))
-            .child(row("Heading icon", self.look("icon", icons, same(&s.heading_icon, &base_icon), |s, v| s.heading_icon = v, cx)))
-            .child(row("Heading numbers", self.look("numbers", numberings, s.heading_numbers.clone(), |s, v| s.heading_numbers = v, cx)))
-            .child(row("Footer", self.look("footer", footers, s.footer.clone(), |s, v| s.footer = v, cx)))
+            .child(row(
+                "Line spacing",
+                self.look(
+                    "spacing",
+                    spacing,
+                    num(s.line_spacing),
+                    |s, v| s.line_spacing = v.parse().unwrap_or(0.0),
+                    cx,
+                ),
+            ))
+            .child(row(
+                "Bullets",
+                self.look(
+                    "bullet",
+                    bullets,
+                    same(&s.bullet, &base_bullet),
+                    |s, v| s.bullet = v,
+                    cx,
+                ),
+            ))
+            .child(row(
+                "Heading icon",
+                self.look(
+                    "icon",
+                    icons,
+                    same(&s.heading_icon, &base_icon),
+                    |s, v| s.heading_icon = v,
+                    cx,
+                ),
+            ))
+            .child(row(
+                "Heading numbers",
+                self.look(
+                    "numbers",
+                    numberings,
+                    s.heading_numbers.clone(),
+                    |s, v| s.heading_numbers = v,
+                    cx,
+                ),
+            ))
+            .child(row(
+                "Footer",
+                self.look("footer", footers, s.footer.clone(), |s, v| s.footer = v, cx),
+            ))
             .child(heading("Colors"));
         for (_, label, field) in &self.colors {
             body = body.child(row(label, field.clone()));
@@ -345,7 +474,9 @@ impl Render for CustomizePane {
                 "Changes are for this document only. Kept beside the document, in {}.template.json.",
                 crate::document::name(md)
             ),
-            None => "Changes are for this document only. Kept with the document once it's saved.".into(),
+            None => {
+                "Changes are for this document only. Kept with the document once it's saved.".into()
+            }
         };
         div()
             .size_full()
@@ -434,14 +565,24 @@ impl SaveTemplateDialog {
         let base = templates::get(&custom.base).name;
         let name = cx.new(|cx| TextField::new(&format!("My {base}"), cx));
         let description = cx.new(|cx| TextField::new("Optional", cx));
-        let on = |this: &mut Self, _: Entity<TextField>, e: &TextFieldEvent, cx: &mut Context<Self>| match e {
+        let on = |this: &mut Self,
+                  _: Entity<TextField>,
+                  e: &TextFieldEvent,
+                  cx: &mut Context<Self>| match e {
             TextFieldEvent::Submit { .. } => this.submit(cx),
             TextFieldEvent::Cancel => cx.emit(SaveTemplateEvent::Close),
             _ => cx.notify(),
         };
         let subs = vec![cx.subscribe(&name, on), cx.subscribe(&description, on)];
         name.focus_handle(cx).focus(window, cx);
-        Self { focus: cx.focus_handle(), custom, name, description, error: None, _subs: subs }
+        Self {
+            focus: cx.focus_handle(),
+            custom,
+            name,
+            description,
+            error: None,
+            _subs: subs,
+        }
     }
 
     fn submit(&mut self, cx: &mut Context<Self>) {
@@ -463,9 +604,23 @@ impl Render for SaveTemplateDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme();
         let field = |label: &str, f: Entity<TextField>| {
-            div().flex().flex_col().gap(px(4.)).child(label.to_string()).child(
-                div().h(px(30.)).px(px(8.)).flex().items_center().rounded(px(6.)).border_1().border_color(t.border).bg(t.field).child(f),
-            )
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(label.to_string())
+                .child(
+                    div()
+                        .h(px(30.))
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(6.))
+                        .border_1()
+                        .border_color(t.border)
+                        .bg(t.field)
+                        .child(f),
+                )
         };
         let can = !self.name.read(cx).text().trim().is_empty();
         modal(

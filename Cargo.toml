@@ -28,7 +28,12 @@ ureq = "3"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSSpellChecker"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray", "NSRange"] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "NSString",
+  "NSArray",
+  "NSRange",
+] }
 
 [package]
 name = "peanut-writer"

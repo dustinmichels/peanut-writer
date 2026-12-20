@@ -102,7 +102,14 @@ pub struct Xf([f32; 6]);
 impl Xf {
     /// His units onto the window: feet at `origin`, y up.
     pub fn units(origin: Point<Pixels>, scale: f32) -> Xf {
-        Xf([scale, 0., 0., -scale, f32::from(origin.x), f32::from(origin.y)])
+        Xf([
+            scale,
+            0.,
+            0.,
+            -scale,
+            f32::from(origin.x),
+            f32::from(origin.y),
+        ])
     }
     fn then(self, o: Xf) -> Xf {
         // self ∘ o: apply o first.
@@ -218,7 +225,11 @@ fn radius(y: f32) -> f32 {
         return 0.;
     }
     let n = PROFILE.len() - 1;
-    let k = PROFILE.iter().rposition(|c| c.0 <= v).unwrap_or(0).min(n - 1);
+    let k = PROFILE
+        .iter()
+        .rposition(|c| c.0 <= v)
+        .unwrap_or(0)
+        .min(n - 1);
     let p = |i: usize| PROFILE[i.min(n)].1;
     let (p0, p1, p2, p3) = (p(k.saturating_sub(1)), p(k), p(k + 1), p(k + 2));
     let t = (v - PROFILE[k].0) / (PROFILE[k + 1].0 - PROFILE[k].0);
@@ -255,10 +266,7 @@ pub fn mouth(pose: &Pose) -> (f32, f32) {
 
 /// Paint him in the stage whose top left is `origin`.
 pub fn paint(w: &mut Window, origin: Point<Pixels>, pose: &Pose) {
-    let base = Xf::units(
-        point(origin.x + px(STAGE_W / 2.), origin.y + px(ABOVE)),
-        S,
-    );
+    let base = Xf::units(point(origin.x + px(STAGE_W / 2.), origin.y + px(ABOVE)), S);
     let body = body_xf(&base, pose);
 
     // A soft contact shadow on the ledge.
@@ -303,7 +311,10 @@ pub fn paint(w: &mut Window, origin: Point<Pixels>, pose: &Pose) {
         // A corduroy rib.
         stroke(
             w,
-            &[leg.p(hip.0 + 0.02, hip.1 - 0.15), leg.p(ankle.0 + 0.02, ankle.1 + 0.05)],
+            &[
+                leg.p(hip.0 + 0.02, hip.1 - 0.15),
+                leg.p(ankle.0 + 0.02, ankle.1 + 0.05),
+            ],
             0.8,
             hexa(0x5e3f2c, 0.35),
         );
@@ -330,9 +341,12 @@ pub fn paint(w: &mut Window, origin: Point<Pixels>, pose: &Pose) {
     let pts: Vec<_> = outline
         .iter()
         .map(|&(r, y)| body.p(r + if y > 2.9 { lean_tuft } else { 0. }, y))
-        .chain(outline.iter().rev().map(|&(r, y)| {
-            body.p(-r + if y > 2.9 { lean_tuft } else { 0. }, y)
-        }))
+        .chain(
+            outline
+                .iter()
+                .rev()
+                .map(|&(r, y)| body.p(-r + if y > 2.9 { lean_tuft } else { 0. }, y)),
+        )
         .collect();
     fill(
         w,
@@ -414,7 +428,13 @@ pub fn paint(w: &mut Window, origin: Point<Pixels>, pose: &Pose) {
             let open = (1. - pose.blink).max(0.12);
             fill(
                 w,
-                &ellipse(&body, (ex, 2.48 + up), 0.105 * (0.35 + 0.65 * f), 0.115 * open, 0.),
+                &ellipse(
+                    &body,
+                    (ex, 2.48 + up),
+                    0.105 * (0.35 + 0.65 * f),
+                    0.115 * open,
+                    0.,
+                ),
                 hex(0x1e1611),
             );
             if pose.blink < 0.5 {
@@ -433,7 +453,12 @@ pub fn paint(w: &mut Window, origin: Point<Pixels>, pose: &Pose) {
     });
     if smile[1].1 > 0.1 {
         let ctrl = (smile[1].0.0, smile[1].0.1 - 0.09);
-        stroke(w, &quad(&body, smile[0].0, ctrl, smile[2].0), 1.2, hex(0x1e1611));
+        stroke(
+            w,
+            &quad(&body, smile[0].0, ctrl, smile[2].0),
+            1.2,
+            hex(0x1e1611),
+        );
     }
 
     if let Some([l, r]) = pose.arms {
@@ -499,14 +524,24 @@ fn paint_hat(w: &mut Window, body: &Xf, pose: &Pose) {
                     linear_color_stop(hex(0x6b3818), 1.),
                 ),
             );
-            let band = [(-0.5, y + 0.1), (-0.49, y + 0.22), (0.49, y + 0.22), (0.5, y + 0.1)]
-                .map(|(a, b)| x.p(a, b));
+            let band = [
+                (-0.5, y + 0.1),
+                (-0.49, y + 0.22),
+                (0.49, y + 0.22),
+                (0.5, y + 0.1),
+            ]
+            .map(|(a, b)| x.p(a, b));
             fill(w, &band, hex(0x241309));
-            fill(w, &ellipse(&x, (0.3, y + 0.16), 0.06, 0.06, 0.), hex(0xdeb841));
+            fill(
+                w,
+                &ellipse(&x, (0.3, y + 0.16), 0.06, 0.06, 0.),
+                hex(0xdeb841),
+            );
             stroke(w, &brim, 0.7, hexa(0x3c1e0b, 0.6));
         }
         Hat::Birthday => {
-            let cone = [(-0.42, y - 0.05), (0.08, y + 0.95), (0.42, y - 0.05)].map(|(a, b)| x.p(a, b));
+            let cone =
+                [(-0.42, y - 0.05), (0.08, y + 0.95), (0.42, y - 0.05)].map(|(a, b)| x.p(a, b));
             let mut light = pose.party;
             light.l = (light.l + 0.12).min(0.9);
             fill(
@@ -518,15 +553,29 @@ fn paint_hat(w: &mut Window, body: &Xf, pose: &Pose) {
                     linear_color_stop(pose.party, 1.),
                 ),
             );
-            for (i, &(a, b)) in [(-0.15, 0.2), (0.15, 0.35), (-0.02, 0.55), (0.12, 0.72), (0.2, 0.12)]
-                .iter()
-                .enumerate()
+            for (i, &(a, b)) in [
+                (-0.15, 0.2),
+                (0.15, 0.35),
+                (-0.02, 0.55),
+                (0.12, 0.72),
+                (0.2, 0.12),
+            ]
+            .iter()
+            .enumerate()
             {
                 let dots = [0xff4081, 0x00c49f, 0xffc300, 0x9d4edd, 0x00b4d8];
                 fill(w, &ellipse(&x, (a, y + b), 0.05, 0.05, 0.), hex(dots[i]));
             }
-            fill(w, &ellipse(&x, (0., y - 0.04), 0.46, 0.1, 0.), hex(0x00a8e8));
-            fill(w, &ellipse(&x, (0.08, y + 0.98), 0.13, 0.13, 0.), hex(0x8a5ff2));
+            fill(
+                w,
+                &ellipse(&x, (0., y - 0.04), 0.46, 0.1, 0.),
+                hex(0x00a8e8),
+            );
+            fill(
+                w,
+                &ellipse(&x, (0.08, y + 0.98), 0.13, 0.13, 0.),
+                hex(0x8a5ff2),
+            );
         }
         Hat::Headphones => {
             let shell = hex(0xd8473f);
@@ -545,7 +594,11 @@ fn paint_hat(w: &mut Window, body: &Xf, pose: &Pose) {
                 let rx = 0.09 + 0.1 * f.abs();
                 fill(w, &ellipse(body, (cx, cup_y), rx, 0.24, 0.), shell);
                 if f.abs() > 0.3 {
-                    fill(w, &ellipse(body, (cx, cup_y), rx * 0.5, 0.13, 0.), hexa(0x2b2522, 0.6));
+                    fill(
+                        w,
+                        &ellipse(body, (cx, cup_y), rx * 0.5, 0.13, 0.),
+                        hexa(0x2b2522, 0.6),
+                    );
                 }
             }
         }

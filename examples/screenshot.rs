@@ -111,7 +111,12 @@ fn main() -> anyhow::Result<()> {
                             cx,
                         );
                         window.dispatch_event(
-                            PlatformInput::MouseUp(MouseUpEvent { button, position, modifiers, click_count }),
+                            PlatformInput::MouseUp(MouseUpEvent {
+                                button,
+                                position,
+                                modifiers,
+                                click_count,
+                            }),
                             cx,
                         );
                     })?;

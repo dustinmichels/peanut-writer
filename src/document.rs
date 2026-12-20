@@ -107,7 +107,11 @@ pub fn package_for(chosen: &Path) -> PathBuf {
     let lower = base.to_lowercase();
     let base = [".md", ".markdown", ".peanut"]
         .iter()
-        .find_map(|ext| lower.ends_with(ext).then(|| &base[..base.len() - ext.len()]))
+        .find_map(|ext| {
+            lower
+                .ends_with(ext)
+                .then(|| &base[..base.len() - ext.len()])
+        })
         .unwrap_or(&base);
     let name = safe_file_name(base);
     chosen
@@ -150,7 +154,10 @@ pub(crate) fn copy_pictures(markdown: &str, from: &Path, to: &Path) -> io::Resul
         let Ok(rel) = src.strip_prefix(from) else {
             continue;
         };
-        if rel.components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
+        if rel
+            .components()
+            .any(|c| !matches!(c, std::path::Component::Normal(_)))
+        {
             continue;
         }
         let dst = to.join(rel);
@@ -163,7 +170,12 @@ pub(crate) fn copy_pictures(markdown: &str, from: &Path, to: &Path) -> io::Resul
             parent.push(part);
             match std::fs::symlink_metadata(&parent) {
                 Ok(m) if m.is_dir() => {}
-                Ok(_) => return Err(io::Error::other(format!("{} isn't a folder", parent.display()))),
+                Ok(_) => {
+                    return Err(io::Error::other(format!(
+                        "{} isn't a folder",
+                        parent.display()
+                    )));
+                }
                 Err(e) if e.kind() == io::ErrorKind::NotFound => std::fs::create_dir(&parent)?,
                 Err(e) => return Err(e),
             }
@@ -176,7 +188,12 @@ pub(crate) fn copy_pictures(markdown: &str, from: &Path, to: &Path) -> io::Resul
 /// The sidecars Save As brings along to the new document (a replaced document's are removed).
 pub const CARRIED: [&str; 3] = ["bib", "settings.json", "template.json"];
 
-pub fn save_as(from: Option<&Path>, base_dir: Option<&Path>, to: &Path, text: &str) -> io::Result<()> {
+pub fn save_as(
+    from: Option<&Path>,
+    base_dir: Option<&Path>,
+    to: &Path,
+    text: &str,
+) -> io::Result<()> {
     let dir = to.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(dir)?;
     let mut sidecars = Vec::new();
@@ -196,7 +213,11 @@ pub fn save_as(from: Option<&Path>, base_dir: Option<&Path>, to: &Path, text: &s
 /// Gives `content` the core properties it lacks: a title (the document's name in title case),
 /// `author` and `today`. One already given, even hidden, is kept.
 pub fn fill_properties(content: &str, name: &str, author: &str, today: &str) -> String {
-    let nl = if content.starts_with("---\r\n") { "\r\n" } else { "\n" };
+    let nl = if content.starts_with("---\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
     // Stop at the closing fence: autosave shouldn't split and rejoin the entire body.
     let mut lines = Vec::new();
     let mut tail = None;
@@ -226,7 +247,11 @@ pub fn fill_properties(content: &str, name: &str, author: &str, today: &str) -> 
     };
     let title = render::mdfmt::title_case(name);
     let mut changed = false;
-    for (key, value) in [("title", title.as_str()), ("author", author), ("date", today)] {
+    for (key, value) in [
+        ("title", title.as_str()),
+        ("author", author),
+        ("date", today),
+    ] {
         let (at, set) = key_at(&lines, key);
         let value = value.trim();
         if set || value.is_empty() {

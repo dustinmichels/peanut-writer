@@ -40,9 +40,13 @@ pub enum Block {
     /// A picture alone on its line.
     Picture,
     /// Pictures, one per line, then maybe a `Figure:` caption line (the last line).
-    Grid { caption: bool },
+    Grid {
+        caption: bool,
+    },
     /// Table rows, then maybe a blank line and a `Table:` caption (the last line).
-    Table { caption: bool },
+    Table {
+        caption: bool,
+    },
     /// A display equation, `$$…$$`.
     Math,
     Toc,
@@ -146,7 +150,9 @@ pub fn callout(s: &str) -> Option<(&str, &str)> {
     let rest = s.trim_start_matches([' ', '\t']).strip_prefix("[!")?;
     let (kind, rest) = rest.split_once(']')?;
     let ok = kind.starts_with(|c: char| c.is_ascii_alphabetic())
-        && kind.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-');
+        && kind
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || c == '-');
     if !ok {
         return None;
     }
@@ -211,13 +217,15 @@ pub fn attrs_range(line: &str) -> Option<Range<usize>> {
 /// An attribute's value in a line's `{…}` (`#` for the label, without it).
 pub fn attr<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     let r = attrs_range(line)?;
-    line[r.start + 1..r.end - 1].split_whitespace().find_map(|a| {
-        if key == "#" {
-            a.strip_prefix('#')
-        } else {
-            a.strip_prefix(key)?.strip_prefix('=')
-        }
-    })
+    line[r.start + 1..r.end - 1]
+        .split_whitespace()
+        .find_map(|a| {
+            if key == "#" {
+                a.strip_prefix('#')
+            } else {
+                a.strip_prefix(key)?.strip_prefix('=')
+            }
+        })
 }
 
 /// The line with an attribute set (or, None, removed) in its `{…}`, which comes or goes
@@ -440,7 +448,10 @@ pub fn table_rows(lines: &[&str]) -> (Vec<Vec<String>>, Vec<i8>) {
     let cells = |l: &str| -> Vec<String> {
         let t = l.trim();
         let t = t.strip_prefix('|').unwrap_or(t);
-        let t = t.strip_suffix('|').filter(|x| !x.ends_with('\\')).unwrap_or(t);
+        let t = t
+            .strip_suffix('|')
+            .filter(|x| !x.ends_with('\\'))
+            .unwrap_or(t);
         let mut out = vec![String::new()];
         let mut esc = false;
         for c in t.chars() {
@@ -497,12 +508,21 @@ pub fn follow_labels(
     let mut edits = Vec::new();
     for kind in [ItemKind::Figure, ItemKind::Table, ItemKind::Equation] {
         let a = before.iter().filter(|x| x.0 == kind).map(|x| x.1.as_str());
-        let b: Vec<&str> = after.iter().filter(|x| x.kind == kind).map(|x| x.label.as_str()).collect();
+        let b: Vec<&str> = after
+            .iter()
+            .filter(|x| x.kind == kind)
+            .map(|x| x.label.as_str())
+            .collect();
         if a.clone().count() != b.len() {
             continue;
         }
         for (from, &to) in a.zip(&b) {
-            if !from.is_empty() && !to.is_empty() && from != to && !has.contains(&from) && !had.contains(&to) {
+            if !from.is_empty()
+                && !to.is_empty()
+                && from != to
+                && !has.contains(&from)
+                && !had.contains(&to)
+            {
                 edits.extend(relabel(text, from, to));
             }
         }
@@ -518,7 +538,9 @@ fn relabel(text: &str, from: &str, to: &str) -> Vec<(Range<usize>, String)> {
         .filter(|&(i, _)| !text[..i].chars().next_back().is_some_and(word))
         .filter(|&(i, _)| {
             // Not a longer label: `@fig:a-b` isn't `@fig:a`.
-            let rest = text[i + needle.len()..].chars().take_while(|&c| word(c) || c == ':' || c == '-');
+            let rest = text[i + needle.len()..]
+                .chars()
+                .take_while(|&c| word(c) || c == ':' || c == '-');
             !rest.into_iter().any(word)
         })
         .map(|(i, _)| (i + 1..i + needle.len(), to.to_string()))
@@ -537,7 +559,10 @@ mod tests {
         let (_, a) = scan(before);
         let (_, b) = scan(after);
         let was: Vec<_> = a.iter().map(|x| (x.kind, x.label.clone())).collect();
-        assert_eq!(follow_labels(&was, &b, after), [(28..35, "fig:dog".to_string())]);
+        assert_eq!(
+            follow_labels(&was, &b, after),
+            [(28..35, "fig:dog".to_string())]
+        );
         // A label another figure already had isn't taken over.
         let two = "![A](a.png){#fig:cat}\n\n![B](b.png){#fig:dog}\n\n@fig:cat";
         let (_, a) = scan(two);
@@ -561,7 +586,14 @@ mod tests {
         let (b, items) = scan(doc);
         let got: Vec<_> = items
             .iter()
-            .map(|i| (i.kind.name(), i.number, i.label.as_str(), i.caption.as_str()))
+            .map(|i| {
+                (
+                    i.kind.name(),
+                    i.number,
+                    i.label.as_str(),
+                    i.caption.as_str(),
+                )
+            })
             .collect();
         assert_eq!(
             got,
@@ -572,7 +604,10 @@ mod tests {
                 ("Equation", 1, "eq:y", "y"),
             ]
         );
-        let kinds: Vec<_> = b.iter().map(|b| (b.block.clone(), b.lines.clone())).collect();
+        let kinds: Vec<_> = b
+            .iter()
+            .map(|b| (b.block.clone(), b.lines.clone()))
+            .collect();
         assert_eq!(kinds[2], (Block::Table { caption: true }, 6..11));
         assert_eq!(kinds[5], (Block::Toc, 20..21));
         assert_eq!(kinds[6], (Block::Callout("tip".into()), 22..24));
@@ -593,7 +628,10 @@ mod tests {
             set_attr("![a](b.png){#fig:a align=left}", "align", None),
             "![a](b.png){#fig:a}"
         );
-        assert_eq!(set_attr("![a](b.png){align=left}", "align", None), "![a](b.png)");
+        assert_eq!(
+            set_attr("![a](b.png){align=left}", "align", None),
+            "![a](b.png)"
+        );
         assert_eq!(
             set_attr("Figure: x {#fig:g}", "align", Some("right")),
             "Figure: x {#fig:g align=right}"
@@ -615,7 +653,10 @@ mod tests {
         assert_eq!(n.numbers.get("y"), Some(&2));
         assert_eq!(n.numbers.get("z"), None);
         assert_eq!(n.note("y").unwrap().text, "Why more");
-        assert_eq!(&doc[n.note("y").unwrap().range.clone()], "[^y]: Why\n    more\n");
+        assert_eq!(
+            &doc[n.note("y").unwrap().range.clone()],
+            "[^y]: Why\n    more\n"
+        );
     }
 
     #[test]

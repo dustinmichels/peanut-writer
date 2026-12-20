@@ -4,16 +4,16 @@
 //! [`Engine`] keeps one Typst world alive, so a recompile after an edit
 //! reuses everything the edit didn't touch (Typst's comemo caches).
 
-pub mod doc;
 mod cite;
+pub mod doc;
 pub use cite::Citations;
-mod sample;
 pub mod docx;
 pub mod html;
-pub mod style;
-pub mod mdfmt;
 pub mod items;
+pub mod mdfmt;
 pub mod notes;
+mod sample;
+pub mod style;
 pub mod tables;
 pub mod templates;
 mod world;
@@ -122,7 +122,10 @@ pub struct PageLink {
 pub enum LinkTarget {
     Url(String),
     /// A place in the document: 0-based page, y in pt from its top.
-    Position { page: usize, y_pt: f32 },
+    Position {
+        page: usize,
+        y_pt: f32,
+    },
 }
 
 impl Page {
@@ -176,7 +179,10 @@ pub fn typst_png(src: &str, pixels_per_pt: f64) -> Result<Vec<u8>, String> {
     let mut world = PeanutWorld::new();
     world.set_preview(false);
     let doc = world.compile_src(src).map_err(|ds| {
-        ds.iter().map(|d| d.message.to_string()).collect::<Vec<_>>().join("\n")
+        ds.iter()
+            .map(|d| d.message.to_string())
+            .collect::<Vec<_>>()
+            .join("\n")
     })?;
     let page = doc.pages().first().ok_or("nothing to draw")?;
     let opts = typst_render::RenderOptions {
@@ -315,8 +321,17 @@ impl Engine {
 
     /// One formula drawn as PNG (see `draw_math`), `pixels_per_pt` pixels a point; None for
     /// math mitex can't read.
-    pub fn math_png(&mut self, tex: &str, display: bool, size_pt: f64, pixels_per_pt: f64) -> Option<Vec<u8>> {
-        let page = self.draw_math(&[(tex.to_string(), display)], size_pt).pop().flatten()?;
+    pub fn math_png(
+        &mut self,
+        tex: &str,
+        display: bool,
+        size_pt: f64,
+        pixels_per_pt: f64,
+    ) -> Option<Vec<u8>> {
+        let page = self
+            .draw_math(&[(tex.to_string(), display)], size_pt)
+            .pop()
+            .flatten()?;
         Self::png(&page, pixels_per_pt)
     }
 
@@ -402,7 +417,11 @@ impl Engine {
         // but not columns gets the theme's columns from style.typ's custom-look, around the body.
         let mut style = serde_json::to_value(tpl.typst_style()).unwrap_or_default();
         style["inspector"] = json!(tpl.theme.is_some());
-        style["columns"] = json!(tpl.studio.as_ref().is_some_and(|s| !s.contains_key("columns")));
+        style["columns"] = json!(
+            tpl.studio
+                .as_ref()
+                .is_some_and(|s| !s.contains_key("columns"))
+        );
         let theme = if tpl.theme.is_some() || tpl.studio.is_some() {
             serde_json::to_value(templates::theme_of(&tpl)).unwrap_or_default()
         } else {
@@ -646,11 +665,8 @@ fn walk_frame(frame: &Frame, ts: Transform, f: &mut Found) {
                 if let Some(target) = target {
                     // The corners' bounding box, for a link in a rotated or scaled group.
                     let corners = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)].map(|(a, b)| {
-                        let c = typst::layout::Point::new(
-                            pos.x + size.x * a,
-                            pos.y + size.y * b,
-                        )
-                        .transform(ts);
+                        let c = typst::layout::Point::new(pos.x + size.x * a, pos.y + size.y * b)
+                            .transform(ts);
                         (c.x.to_pt() as f32, c.y.to_pt() as f32)
                     });
                     let min = |g: fn(&(f32, f32)) -> f32| {
@@ -959,8 +975,9 @@ mod tests {
     #[test]
     fn toc_links_point_at_the_headings_pages() {
         let req = Request {
-            markdown: "[TOC]\n\n\\pagebreak\n\n# First\n\nText.\n\n\\pagebreak\n\n# Second\n\nMore.\n"
-                .into(),
+            markdown:
+                "[TOC]\n\n\\pagebreak\n\n# First\n\nText.\n\n\\pagebreak\n\n# Second\n\nMore.\n"
+                    .into(),
             ..Default::default()
         };
         let out = Engine::new()
@@ -977,7 +994,11 @@ mod tests {
         assert!(pages.contains(&1) && pages.contains(&2), "{pages:?}");
         let l = &out.pages[0].links[0];
         assert!(l.w > 0.0 && l.h > 0.0);
-        assert!(out.pages[0].link_at(l.x + l.w / 2.0, l.y + l.h / 2.0).is_some());
+        assert!(
+            out.pages[0]
+                .link_at(l.x + l.w / 2.0, l.y + l.h / 2.0)
+                .is_some()
+        );
     }
 
     #[test]
@@ -1124,12 +1145,14 @@ mod tests {
         let mut world = PeanutWorld::new();
         world.set_file("style.json", b"{}".to_vec());
         world.set_file("theme.json", b"null".to_vec());
-        let doc = world.compile_src(
-            r#"#import "peanut.typ": render
+        let doc = world
+            .compile_src(
+                r#"#import "peanut.typ": render
 #let empty = (type: "paragraph")
 #let last = (type: "paragraph", inlines: ((type: "text", text: "Done"),))
 #render((blocks: (empty,) * 10000 + (last,)))"#,
-        ).unwrap();
+            )
+            .unwrap();
         assert!(format!("{:?}", doc.pages().last().unwrap().frame).contains("Done"));
     }
 

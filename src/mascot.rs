@@ -22,8 +22,8 @@ use std::{
 
 use anyhow::Result;
 use gpui::{
-    AsyncApp, Bounds, Context, EventEmitter, Pixels, SharedString, Task, WeakEntity,
-    Window, canvas, div, point, prelude::*, px,
+    AsyncApp, Bounds, Context, EventEmitter, Pixels, SharedString, Task, WeakEntity, Window,
+    canvas, div, point, prelude::*, px,
 };
 use theme::{UI_FONT, theme};
 
@@ -186,7 +186,11 @@ struct Phrases {
 
 impl Phrases {
     fn new(n: usize) -> Phrases {
-        Phrases { n, left: Vec::new(), last: None }
+        Phrases {
+            n,
+            left: Vec::new(),
+            last: None,
+        }
     }
 
     fn pick(&mut self, rng: &mut Rng) -> usize {
@@ -225,10 +229,20 @@ struct Tween {
 
 impl Tween {
     fn still(v: f32) -> Tween {
-        Tween { from: v, to: v, at: 0., dur: 0., ease: Ease::Linear }
+        Tween {
+            from: v,
+            to: v,
+            at: 0.,
+            dur: 0.,
+            ease: Ease::Linear,
+        }
     }
     fn get(&self, now: f32) -> f32 {
-        let t = if self.dur <= 0. { 1. } else { ((now - self.at) / self.dur).clamp(0., 1.) };
+        let t = if self.dur <= 0. {
+            1.
+        } else {
+            ((now - self.at) / self.dur).clamp(0., 1.)
+        };
         let e = match self.ease {
             Ease::Linear => t,
             Ease::InOut => t * t * (3. - 2. * t),
@@ -238,7 +252,13 @@ impl Tween {
         self.from + (self.to - self.from) * e
     }
     fn go(&mut self, now: f32, to: f32, secs: f32, ease: Ease) {
-        *self = Tween { from: self.get(now), to, at: now, dur: secs, ease };
+        *self = Tween {
+            from: self.get(now),
+            to,
+            at: now,
+            dur: secs,
+            ease,
+        };
     }
     fn moving(&self, now: f32) -> bool {
         now < self.at + self.dur
@@ -496,7 +516,8 @@ impl Peanut {
     fn perch(&mut self, sit: bool) {
         self.perched = sit;
         let now = self.now();
-        self.sit.go(now, sit as u8 as f32, STAND_MS / 1000., Ease::InOut);
+        self.sit
+            .go(now, sit as u8 as f32, STAND_MS / 1000., Ease::InOut);
     }
 
     /// Turn to face where he's headed: away, walking, inspecting or the room.
@@ -559,7 +580,11 @@ impl Peanut {
     }
 
     fn hat_ms(kind: Option<Hat>) -> f32 {
-        if kind == Some(Hat::Cowboy) { PULL_MS } else { 0. }
+        if kind == Some(Hat::Cowboy) {
+            PULL_MS
+        } else {
+            0.
+        }
     }
 
     fn pick_activity(&mut self) -> Trick {
@@ -581,26 +606,34 @@ impl Peanut {
     }
 
     fn schedule(&mut self, cx: &mut Context<Self>) {
-        let ms = self.rng.range(if self.busy { BUSY_PAUSE_MS } else { CHILL_PAUSE_MS });
-        self.activity = Some(cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            pause(cx, ms).await;
-            this.update(cx, |p, cx| {
-                if let Some(t) = p.activity.take() {
-                    t.detach();
-                }
-                let trick = p.pick_activity();
-                p.perform("His own thing", trick, cx);
-            })
-            .ok();
-        }));
+        let ms = self.rng.range(if self.busy {
+            BUSY_PAUSE_MS
+        } else {
+            CHILL_PAUSE_MS
+        });
+        self.activity = Some(
+            cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                pause(cx, ms).await;
+                this.update(cx, |p, cx| {
+                    if let Some(t) = p.activity.take() {
+                        t.detach();
+                    }
+                    let trick = p.pick_activity();
+                    p.perform("His own thing", trick, cx);
+                })
+                .ok();
+            }),
+        );
     }
 
     fn perform(&mut self, label: &'static str, trick: Trick, cx: &mut Context<Self>) {
         self.doing = Some(label);
-        self.trick = Some(cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            run(trick, &this, cx).await.ok();
-            this.update(cx, |p, cx| p.finished(cx)).ok();
-        }));
+        self.trick = Some(
+            cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                run(trick, &this, cx).await.ok();
+                this.update(cx, |p, cx| p.finished(cx)).ok();
+            }),
+        );
         cx.notify();
     }
 
@@ -724,7 +757,11 @@ impl Peanut {
         if let Some(at) = self.poke_at {
             let t = (now - at) * 1000. / POKE_MS;
             if t < 1. {
-                let a = smooth(if t < 0.45 { t / 0.45 } else { 1. - (t - 0.45) / 0.55 });
+                let a = smooth(if t < 0.45 {
+                    t / 0.45
+                } else {
+                    1. - (t - 0.45) / 0.55
+                });
                 p.lift += 0.35 * a;
                 p.arms = Some([(0.15, 1.), (0.3 + 2.2 * a, 1.1)]);
             }
@@ -799,9 +836,11 @@ async fn run(trick: Trick, this: &WeakEntity<Peanut>, cx: &mut AsyncApp) -> Resu
                 let kind = match trick {
                     Trick::CowboyHat => Some(Hat::Cowboy),
                     Trick::PartyHat => Some(Hat::Birthday),
-                    Trick::ChangeHat if p.hat.is_none() => {
-                        Some(if p.rng.unit() < 0.5 { Hat::Cowboy } else { Hat::Birthday })
-                    }
+                    Trick::ChangeHat if p.hat.is_none() => Some(if p.rng.unit() < 0.5 {
+                        Hat::Cowboy
+                    } else {
+                        Hat::Birthday
+                    }),
                     _ => None,
                 };
                 p.hat = kind;
@@ -821,10 +860,20 @@ async fn run(trick: Trick, this: &WeakEntity<Peanut>, cx: &mut AsyncApp) -> Resu
                     return None;
                 }
                 let roll = p.rng.unit() * (left + right);
-                let to = if roll < left { min + roll } else { x + MIN_STROLL_PX + roll - left };
+                let to = if roll < left {
+                    min + roll
+                } else {
+                    x + MIN_STROLL_PX + roll - left
+                };
                 let linger = p.rng.range((1500., 4000.));
                 let back = p.rest_x();
-                p.plan(p.stand_ms() + p.walk_ms(to) + linger + (to - back).abs() / WALK_PX_PER_S * 1000. + 600.);
+                p.plan(
+                    p.stand_ms()
+                        + p.walk_ms(to)
+                        + linger
+                        + (to - back).abs() / WALK_PX_PER_S * 1000.
+                        + 600.,
+                );
                 p.strolling = true;
                 Some((to, linger, back))
             })?
@@ -917,7 +966,13 @@ async fn run(trick: Trick, this: &WeakEntity<Peanut>, cx: &mut AsyncApp) -> Resu
             let dangle = this.update(cx, |p, _| {
                 let dangle = p.rng.range((3000., 5000.));
                 p.plan(
-                    p.stand_ms() + 1100. + HANG_CROUCH_MS + HANG_LEAP_MS + dangle + HANG_FALL_MS + 1400.,
+                    p.stand_ms()
+                        + 1100.
+                        + HANG_CROUCH_MS
+                        + HANG_LEAP_MS
+                        + dangle
+                        + HANG_FALL_MS
+                        + 1400.,
                 );
                 dangle
             })?;
@@ -1025,14 +1080,24 @@ impl Render for Peanut {
                     - GAP
                     - BUBBLE_GAP;
                 let left = left_room >= right_room;
-                let alpha = (age / 0.15).min(1.) * (1. - ((age - 2.8) / (SAY_S - 2.8)).clamp(0., 1.));
-                (text.clone(), left, left_room.max(right_room).clamp(60., 300.), alpha)
+                let alpha =
+                    (age / 0.15).min(1.) * (1. - ((age - 2.8) / (SAY_S - 2.8)).clamp(0., 1.));
+                (
+                    text.clone(),
+                    left,
+                    left_room.max(right_room).clamp(60., 300.),
+                    alpha,
+                )
             })
         });
         // The tail curls from inside the bubble's inner edge to just short of his mouth.
         let tail = bubble.as_ref().map(|&(_, left, _, alpha)| {
             let dir = if left { -1. } else { 1. };
-            let edge = if left { x - BUBBLE_GAP } else { x + STAGE_W + BUBBLE_GAP };
+            let edge = if left {
+                x - BUBBLE_GAP
+            } else {
+                x + STAGE_W + BUBBLE_GAP
+            };
             let base_x = edge + dir * 10.;
             let (lo, hi) = (BUBBLE_BOTTOM + 6., BUBBLE_BOTTOM + 22.);
             let tip_x = x + mx + dir * 3.;
@@ -1158,28 +1223,21 @@ impl Render for Peanut {
 /// The title bar logo, swaying as the original's does (5 s, ease-in-out, -6° then 5°).
 pub fn animated_logo() -> impl IntoElement {
     use gpui::{Animation, AnimationExt};
-    div()
-        .w(px(18.))
-        .h(px(26.))
-        .flex_none()
-        .with_animation(
-            "peanut-logo",
-            Animation::new(Duration::from_secs(5)).repeat(),
-            |d, t| {
-                let ease = |a: f32, b: f32, s: f32| lerp(a, b, smooth(s));
-                let deg = if t < 0.3 {
-                    ease(0., -6., t / 0.3)
-                } else if t < 0.6 {
-                    ease(-6., 5., (t - 0.3) / 0.3)
-                } else {
-                    ease(5., 0., (t - 0.6) / 0.4)
-                };
-                d.child(
-                    canvas(|_, _, _| {}, move |b, _, w, _| draw::paint_logo(w, b, deg))
-                        .size_full(),
-                )
-            },
-        )
+    div().w(px(18.)).h(px(26.)).flex_none().with_animation(
+        "peanut-logo",
+        Animation::new(Duration::from_secs(5)).repeat(),
+        |d, t| {
+            let ease = |a: f32, b: f32, s: f32| lerp(a, b, smooth(s));
+            let deg = if t < 0.3 {
+                ease(0., -6., t / 0.3)
+            } else if t < 0.6 {
+                ease(-6., 5., (t - 0.3) / 0.3)
+            } else {
+                ease(5., 0., (t - 0.6) / 0.4)
+            };
+            d.child(canvas(|_, _, _| {}, move |b, _, w, _| draw::paint_logo(w, b, deg)).size_full())
+        },
+    )
 }
 
 #[cfg(test)]

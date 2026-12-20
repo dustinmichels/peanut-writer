@@ -329,7 +329,12 @@ impl Editor {
                     if i.caption.is_empty() {
                         format!("{} {}", kind.name(), i.number)
                     } else {
-                        format!("{} {}: {}", kind.name(), i.number, self.caption_text(&i.caption))
+                        format!(
+                            "{} {}: {}",
+                            kind.name(),
+                            i.number,
+                            self.caption_text(&i.caption)
+                        )
                     }
                 })
             };
@@ -574,7 +579,10 @@ impl Editor {
         };
         let mut changed = false;
         for key in &self.doc.math {
-            if matches!(self.math.get(key), Some(Picture::Ready(_) | Picture::Failed)) {
+            if matches!(
+                self.math.get(key),
+                Some(Picture::Ready(_) | Picture::Failed)
+            ) {
                 continue;
             }
             let src = self
@@ -617,13 +625,7 @@ impl Editor {
             }
             budget -= 1;
             let pre = md::prefix_len(text, self.lines[l].kind);
-            let skip = md::CODE
-                | md::MATH
-                | md::URL
-                | md::REF
-                | md::FOOTNOTE
-                | md::CITE
-                | md::MARK;
+            let skip = md::CODE | md::MATH | md::URL | md::REF | md::FOOTNOTE | md::CITE | md::MARK;
             let prose_ranges: Vec<Range<usize>> = md::inline(text, pre..text.len())
                 .0
                 .into_iter()
@@ -760,7 +762,9 @@ impl Editor {
         let p = p.clone();
         let (trigger, ok_char): (u8, fn(char) -> bool) = match p.kind {
             PopupKind::Slash => (b'/', |c| c.is_alphanumeric() || c == '_'),
-            PopupKind::Ref => (b'@', |c| c.is_alphanumeric() || matches!(c, '_' | ':' | '-')),
+            PopupKind::Ref => (b'@', |c| {
+                c.is_alphanumeric() || matches!(c, '_' | ':' | '-')
+            }),
             PopupKind::Cite => (b'@', |c| {
                 c.is_alphanumeric() || matches!(c, '_' | ':' | '-' | '.' | '/')
             }),
@@ -854,11 +858,14 @@ impl Editor {
                     "rename" => {
                         // Its heading written out, and selected to type over.
                         let name = if title.is_empty() { "Contents" } else { &title };
-                        let src = format!("[TOC]{{{}title=\"{name}\"}}", if depth != 3 {
-                            format!("depth={depth} ")
-                        } else {
-                            String::new()
-                        });
+                        let src = format!(
+                            "[TOC]{{{}title=\"{name}\"}}",
+                            if depth != 3 {
+                                format!("depth={depth} ")
+                            } else {
+                                String::new()
+                            }
+                        );
                         let at = start + src.len() - 2 - name.len();
                         self.edit(
                             vec![(line_range(self, l), src.clone())],
@@ -886,7 +893,12 @@ impl Editor {
                     "\u{1}ignore" => spell::ignore(&word),
                     _ => {
                         let p = r.start + id.len();
-                        return self.edit(vec![(r, id.to_string())], Some((p, p)), EditKind::Other, cx);
+                        return self.edit(
+                            vec![(r, id.to_string())],
+                            Some((p, p)),
+                            EditKind::Other,
+                            cx,
+                        );
                     }
                 }
                 self.spell.clear();
@@ -900,14 +912,23 @@ impl Editor {
 
     /// Moves lines (a block) to before line `target` (or, the line count, to the end), as a
     /// paragraph of its own.
-    pub(crate) fn move_block(&mut self, lines: Range<usize>, target: usize, cx: &mut Context<Self>) {
+    pub(crate) fn move_block(
+        &mut self,
+        lines: Range<usize>,
+        target: usize,
+        cx: &mut Context<Self>,
+    ) {
         let n = self.lines.len();
         let (a, b) = (self.lines[lines.start].start, self.lines[lines.end - 1].end);
         let trail = self.text[b..].bytes().take_while(|&c| c == b'\n').count();
         let (ra, rb) = if b + trail < self.text.len() || a == 0 {
             (a, b + trail)
         } else {
-            let lead = self.text[..a].bytes().rev().take_while(|&c| c == b'\n').count();
+            let lead = self.text[..a]
+                .bytes()
+                .rev()
+                .take_while(|&c| c == b'\n')
+                .count();
             (a - lead, b)
         };
         let p = if target >= n {
@@ -931,7 +952,11 @@ impl Editor {
         } else {
             (format!("{block}\n\n"), 0)
         };
-        let at = if p < ra { p + lead } else { p - (rb - ra) + lead };
+        let at = if p < ra {
+            p + lead
+        } else {
+            p - (rb - ra) + lead
+        };
         self.edit(
             vec![(ra..rb, String::new()), (p..p, insert)],
             Some((at, at)),
@@ -974,8 +999,7 @@ impl Editor {
             let end = b.lines.end;
             self.doc.folded[first + 1..end].fill(self.folds.contains(&at));
         }
-        if self.doc.folded[self.line_of(self.head)] || self.doc.folded[self.line_of(self.anchor)]
-        {
+        if self.doc.folded[self.line_of(self.head)] || self.doc.folded[self.line_of(self.anchor)] {
             let p = self.lines[first].end;
             self.select(p, p, cx);
         }
@@ -987,7 +1011,11 @@ impl Editor {
     /// A quote's or callout's lines and the blank lines after them, as ⌘⌫ would delete them.
     fn quote_bytes(&self, lines: &Range<usize>) -> Range<usize> {
         let r = self.bytes_of(lines);
-        let end = r.end + self.text[r.end..].bytes().take_while(|&c| c == b'\n').count();
+        let end = r.end
+            + self.text[r.end..]
+                .bytes()
+                .take_while(|&c| c == b'\n')
+                .count();
         r.start..end
     }
 
@@ -1000,9 +1028,7 @@ impl Editor {
                     target: None,
                 })
             }
-            Hot::Align(l, a) => {
-                self.set_line_attr(l, "align", (a != "center").then_some(a), cx)
-            }
+            Hot::Align(l, a) => self.set_line_attr(l, "align", (a != "center").then_some(a), cx),
             Hot::Resize(l) => {
                 if let Some((origin, centered, avail)) = self.picture_geometry(l) {
                     self.drag = Some(Drag::Resize {
@@ -1042,7 +1068,11 @@ impl Editor {
             }
             Hot::Cite(key, locator, action) => {
                 self.view.card = None;
-                cx.emit(EditorEvent::CiteAction { key, locator, action });
+                cx.emit(EditorEvent::CiteAction {
+                    key,
+                    locator,
+                    action,
+                });
             }
             Hot::Card => {}
             Hot::TocTitle(l) => {
@@ -1195,7 +1225,10 @@ impl Editor {
         let Some(r) = self
             .spell
             .get(&hash(self.line_text(l)))
-            .and_then(|w| w.iter().find(|r| r.start + start <= p && p <= r.end + start))
+            .and_then(|w| {
+                w.iter()
+                    .find(|r| r.start + start <= p && p <= r.end + start)
+            })
             .map(|r| start + r.start..start + r.end)
         else {
             return false;
@@ -1254,8 +1287,7 @@ impl Editor {
                     || (self.lines[t].kind != Kind::Blank
                         && (t == 0 || self.lines[t - 1].kind == Kind::Blank)))
                     && !(lines.start..=lines.end).contains(&t)
-                    && !(t > lines.end
-                        && (lines.end..t).all(|i| self.lines[i].kind == Kind::Blank))
+                    && !(t > lines.end && (lines.end..t).all(|i| self.lines[i].kind == Kind::Blank))
             })
             .min_by(|&a, &b| {
                 let d = |t: usize| (tops.get(t).copied().unwrap_or(0.) - y).abs();
@@ -1296,7 +1328,13 @@ impl Editor {
         let (tx, width) = (self.view.text_x, self.view.width);
         let top_of = |e: &Self, l: usize| b.top().as_f32() - e.scroll_y() + e.view.tops[l];
         let label = |s: &str, size: f32, color: Hsla| {
-            layout::shape_line(window.text_system(), s.to_string(), size, theme::UI_FONT, color)
+            layout::shape_line(
+                window.text_system(),
+                s.to_string(),
+                size,
+                theme::UI_FONT,
+                color,
+            )
         };
         let mut button =
             |x: f32, y: f32, glyph: &str, h: Hot, hot: &mut Vec<(Bounds<Pixels>, Hot)>| {
@@ -1311,7 +1349,11 @@ impl Editor {
                 ));
                 let g = label(glyph, 13., t.ink);
                 let gw = g.width().as_f32();
-                texts.push((gpui::point(gpui::px(x + (22. - gw) / 2.), gpui::px(y + 1.)), 20., g));
+                texts.push((
+                    gpui::point(gpui::px(x + (22. - gw) / 2.), gpui::px(y + 1.)),
+                    20.,
+                    g,
+                ));
                 hot.push((r, h));
             };
 
@@ -1330,7 +1372,13 @@ impl Editor {
             let first = blk.lines.start;
             let y = top_of(self, first);
             let shown = !self.revealed(first, hl, al);
-            button(tx - 34., y + 4., "⠿", Hot::Grip(blk.lines.clone()), &mut hot);
+            button(
+                tx - 34.,
+                y + 4.,
+                "⠿",
+                Hot::Grip(blk.lines.clone()),
+                &mut hot,
+            );
             match &blk.block {
                 Block::Picture | Block::Grid { .. } if shown => {
                     let al_line = self.figure_attr_line(&blk);
@@ -1339,7 +1387,13 @@ impl Editor {
                         .into_iter()
                         .enumerate()
                     {
-                        button(x + i as f32 * 26., y + 10., g, Hot::Align(al_line, a), &mut hot);
+                        button(
+                            x + i as f32 * 26.,
+                            y + 10.,
+                            g,
+                            Hot::Align(al_line, a),
+                            &mut hot,
+                        );
                     }
                     if blk.block == Block::Picture {
                         let s = self.shaped(first, window);
@@ -1367,15 +1421,33 @@ impl Editor {
                 }
                 Block::Toc if shown => {
                     let h = self.view.heights[first];
-                    hot.push((bounds(tx + width - 140., y + 4., 140., h - 8.), Hot::TocDepth(first)));
-                    hot.push((bounds(tx, y + 4., width - 150., h - 8.), Hot::TocTitle(first)));
+                    hot.push((
+                        bounds(tx + width - 140., y + 4., 140., h - 8.),
+                        Hot::TocDepth(first),
+                    ));
+                    hot.push((
+                        bounds(tx, y + 4., width - 150., h - 8.),
+                        Hot::TocTitle(first),
+                    ));
                 }
                 Block::Quote | Block::Callout(_) => {
                     let x = tx + width - 3. * 26.;
                     let folded = self.folds.contains(&self.lines[first].start);
                     button(x, y + 2., "¶", Hot::Unquote(first), &mut hot);
-                    button(x + 26., y + 2., "×", Hot::DeleteBlock(blk.lines.clone()), &mut hot);
-                    button(x + 52., y + 2., if folded { "▸" } else { "▾" }, Hot::Fold(first), &mut hot);
+                    button(
+                        x + 26.,
+                        y + 2.,
+                        "×",
+                        Hot::DeleteBlock(blk.lines.clone()),
+                        &mut hot,
+                    );
+                    button(
+                        x + 52.,
+                        y + 2.,
+                        if folded { "▸" } else { "▾" },
+                        Hot::Fold(first),
+                        &mut hot,
+                    );
                 }
                 _ => {}
             }
@@ -1437,7 +1509,11 @@ impl Editor {
         }
 
         // A tooltip: the button's, or the inline piece's.
-        let in_card = self.view.card.as_ref().is_some_and(|(r, ..)| r.contains(&m));
+        let in_card = self
+            .view
+            .card
+            .as_ref()
+            .is_some_and(|(r, ..)| r.contains(&m));
         let tip = hot
             .iter()
             .find(|(r, _)| r.contains(&m))
@@ -1482,10 +1558,18 @@ impl Editor {
         let mut pieces = Vec::new();
         let mut at = 0;
         while let Some(p) = raw[at..].find('[').map(|p| at + p) {
-            let Some(end) = raw[p..].find(']').map(|e| p + e + 1) else { break };
+            let Some(end) = raw[p..].find(']').map(|e| p + e + 1) else {
+                break;
+            };
             let src = &raw[p..end];
             let shown = match src.strip_prefix("[^").and_then(|s| s.strip_suffix(']')) {
-                Some(label) => Some(self.doc.notes.numbers.get(label).map_or("?".into(), |n| n.to_string())),
+                Some(label) => Some(
+                    self.doc
+                        .notes
+                        .numbers
+                        .get(label)
+                        .map_or("?".into(), |n| n.to_string()),
+                ),
                 None => self.cite_texts.get(src).cloned(),
             };
             let Some(shown) = shown else {
@@ -1504,35 +1588,67 @@ impl Editor {
 
     /// The citation or footnote mark under a window point in the caption of the figure or
     /// table drawn by line `l`: its range in the text.
-    fn caption_piece_at(&mut self, l: usize, b: &BlockSpan, p: Point<Pixels>, window: &Window) -> Option<Range<usize>> {
+    fn caption_piece_at(
+        &mut self,
+        l: usize,
+        b: &BlockSpan,
+        p: Point<Pixels>,
+        window: &Window,
+    ) -> Option<Range<usize>> {
         // The caption's source, where it is in the text, and what shows before it.
         let (raw, at, prefix) = match b.block {
             Block::Picture => {
                 let text = self.line_text(l);
                 let (cap, ..) = md::image_line(text)?;
-                (text[cap.clone()].to_string(), self.lines[l].start + cap.start, String::new())
+                (
+                    text[cap.clone()].to_string(),
+                    self.lines[l].start + cap.start,
+                    String::new(),
+                )
             }
             Block::Grid { .. } | Block::Table { .. } => {
-                let i = self.doc.items.iter().find(|i| i.lines == b.lines && !i.caption.is_empty())?;
+                let i = self
+                    .doc
+                    .items
+                    .iter()
+                    .find(|i| i.lines == b.lines && !i.caption.is_empty())?;
                 let bytes = self.bytes_of(&b.lines);
                 let at = bytes.start + self.text[bytes].rfind(&i.caption)?;
-                (i.caption.clone(), at, format!("{} {}: ", i.kind.name(), i.number))
+                (
+                    i.caption.clone(),
+                    at,
+                    format!("{} {}: ", i.kind.name(), i.number),
+                )
             }
             _ => return None,
         };
         let s = self.shaped(l, window);
         let y = self.view.bounds.top().as_f32() - self.scroll_y() + self.view.tops[l];
         let (caption, top) = match &s.widget {
-            layout::Widget::Picture { top, height, caption, .. } => (caption, y + top + height + 8.),
-            layout::Widget::Grid { caption, caption_y, .. } => (caption, y + caption_y),
-            layout::Widget::Table { row_h, rows, caption, .. } => (caption, y + 10. + row_h * *rows as f32 + 8.),
+            layout::Widget::Picture {
+                top,
+                height,
+                caption,
+                ..
+            } => (caption, y + top + height + 8.),
+            layout::Widget::Grid {
+                caption, caption_y, ..
+            } => (caption, y + caption_y),
+            layout::Widget::Table {
+                row_h,
+                rows,
+                caption,
+                ..
+            } => (caption, y + 10. + row_h * *rows as f32 + 8.),
             _ => return None,
         };
         let x0 = self.view.text_x + (self.view.width - caption.width().as_f32()) / 2.;
         if !(top..top + 18.).contains(&p.y.as_f32()) {
             return None;
         }
-        let i = caption.index_for_x(gpui::px(p.x.as_f32() - x0))?.checked_sub(prefix.len())?;
+        let i = caption
+            .index_for_x(gpui::px(p.x.as_f32() - x0))?
+            .checked_sub(prefix.len())?;
         let (_, pieces) = self.caption_pieces(&raw);
         let (_, r) = pieces.into_iter().find(|(shown, _)| shown.contains(&i))?;
         Some(at + r.start..at + r.end)
@@ -1588,13 +1704,21 @@ impl Editor {
             .split(';')
             .filter_map(|item| {
                 let item = item.trim().trim_start_matches('-').strip_prefix('@')?;
-                let end = item.find(|c: char| c == ',' || c.is_whitespace()).unwrap_or(item.len());
+                let end = item
+                    .find(|c: char| c == ',' || c.is_whitespace())
+                    .unwrap_or(item.len());
                 let loc = item[end..].trim_start().trim_start_matches(',').trim();
                 Some((item[..end].to_string(), loc.to_string()))
             })
             .collect();
         let shape = |s: &str, size: f32, color: Hsla| {
-            layout::shape_line(window.text_system(), s.to_string(), size, theme::UI_FONT, color)
+            layout::shape_line(
+                window.text_system(),
+                s.to_string(),
+                size,
+                theme::UI_FONT,
+                color,
+            )
         };
         let fit = |s: &str, size: f32, color: Hsla| {
             let g = shape(s, size, color);
@@ -1617,12 +1741,23 @@ impl Editor {
                     if info.file {
                         acts.push(("Open file", CiteAction::File));
                     }
-                    (vec![fit(&info.text, 13., t.ink), fit(&info.origin, 12., t.muted)], acts)
+                    (
+                        vec![fit(&info.text, 13., t.ink), fit(&info.origin, 12., t.muted)],
+                        acts,
+                    )
                 }
                 None if self.cite_missing.contains(&key) => (
-                    vec![fit(&format!("@{key}: not in this document's references"), 13., t.muted)],
+                    vec![fit(
+                        &format!("@{key}: not in this document's references"),
+                        13.,
+                        t.muted,
+                    )],
                     vec![(
-                        if self.cite_zotero { "Find in Zotero…" } else { "Add reference…" },
+                        if self.cite_zotero {
+                            "Find in Zotero…"
+                        } else {
+                            "Add reference…"
+                        },
                         CiteAction::Add,
                     )],
                 ),
@@ -1630,7 +1765,12 @@ impl Editor {
             };
             let buttons: Vec<_> = acts
                 .into_iter()
-                .map(|(name, a)| (shape(name, 13., t.accent_ink), Hot::Cite(key.clone(), loc.clone(), a)))
+                .map(|(name, a)| {
+                    (
+                        shape(name, 13., t.accent_ink),
+                        Hot::Cite(key.clone(), loc.clone(), a),
+                    )
+                })
                 .collect();
             rows.push((lines, buttons));
         }
@@ -1643,7 +1783,10 @@ impl Editor {
             .fold(200f32, f32::max)
             .min(MAX_W - 2. * PAD)
             + 2. * PAD;
-        let h = rows.iter().map(|(ls, _)| ls.len() as f32 * LINE_H + BTN_H).sum::<f32>()
+        let h = rows
+            .iter()
+            .map(|(ls, _)| ls.len() as f32 * LINE_H + BTN_H)
+            .sum::<f32>()
             + 2. * PAD
             + (rows.len() - 1) as f32 * 8.;
         // Over the citation, touching it, so the mouse can move onto it.
@@ -1651,8 +1794,14 @@ impl Editor {
         let (x0, y0) = s.caret(range.start);
         let b = self.view.bounds;
         let top = b.top().as_f32() - self.scroll_y() + self.view.tops[l] + y0;
-        let x = (self.view.text_x + x0).min(b.right().as_f32() - w - 8.).max(b.left().as_f32() + 4.);
-        let y = if top - h >= b.top().as_f32() { top - h } else { top + s.lh };
+        let x = (self.view.text_x + x0)
+            .min(b.right().as_f32() - w - 8.)
+            .max(b.left().as_f32() + 4.);
+        let y = if top - h >= b.top().as_f32() {
+            top - h
+        } else {
+            top + s.lh
+        };
         let card = bounds(x, y, w, h);
         quads.push(gpui::quad(
             card,

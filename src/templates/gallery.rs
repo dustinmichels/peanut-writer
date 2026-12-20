@@ -110,7 +110,9 @@ impl TemplatesDialog {
                 *counts.entry(s.clone()).or_default() += 1;
             }
         }
-        std::iter::once((String::new(), self.list.len())).chain(counts).collect()
+        std::iter::once((String::new(), self.list.len()))
+            .chain(counts)
+            .collect()
     }
 
     /// The templates shown: of the tag picked, with every word searched for in its name,
@@ -124,7 +126,8 @@ impl TemplatesDialog {
                 if q.is_empty() {
                     return true;
                 }
-                let text = format!("{} {} {}", t.name, t.description, t.tags.join(" ")).to_lowercase();
+                let text =
+                    format!("{} {} {}", t.name, t.description, t.tags.join(" ")).to_lowercase();
                 q.split_whitespace().all(|w| text.contains(w))
             })
             .collect()
@@ -161,7 +164,9 @@ impl TemplatesDialog {
     }
 
     fn delete(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(t) = self.list.iter().find(|t| t.id == id) else { return };
+        let Some(t) = self.list.iter().find(|t| t.id == id) else {
+            return;
+        };
         let answer = window.prompt(
             PromptLevel::Warning,
             &format!("Delete the template “{}”?", t.name),
@@ -207,11 +212,19 @@ impl TemplatesDialog {
             .p(px(6.))
             .rounded(px(8.))
             .border_1()
-            .border_color(if on { th.accent } else { gpui::transparent_black() })
+            .border_color(if on {
+                th.accent
+            } else {
+                gpui::transparent_black()
+            })
             .when(on, |d| d.bg(th.active))
             .hover(|s| s.bg(th.hover))
             .cursor_pointer()
-            .tooltip(tooltip(if t.description.is_empty() { t.name.clone() } else { t.description.clone() }))
+            .tooltip(tooltip(if t.description.is_empty() {
+                t.name.clone()
+            } else {
+                t.description.clone()
+            }))
             .on_click(cx.listener(move |this, _, _, cx| this.pick(&id, cx)))
             .child(
                 div()
@@ -221,7 +234,9 @@ impl TemplatesDialog {
                     .bg(gpui::white())
                     .border_1()
                     .border_color(th.border)
-                    .when_some(thumb, |d, i| d.child(img(i).size_full().object_fit(ObjectFit::Contain))),
+                    .when_some(thumb, |d, i| {
+                        d.child(img(i).size_full().object_fit(ObjectFit::Contain))
+                    }),
             )
             .child(
                 div()
@@ -230,8 +245,17 @@ impl TemplatesDialog {
                     .flex_1()
                     .min_w_0()
                     .gap(px(2.))
-                    .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(t.name.clone()))
-                    .child(div().text_size(px(12.)).text_color(th.muted).child(t.description.clone())),
+                    .child(
+                        div()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child(t.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(th.muted)
+                            .child(t.description.clone()),
+                    ),
             )
             .when(mine, |d| {
                 d.child(
@@ -240,14 +264,17 @@ impl TemplatesDialog {
                         .flex_col()
                         .gap(px(2.))
                         .child(
-                            button(SharedString::from(format!("reveal-{}", t.id)), "folder-open")
-                                .tooltip(tooltip("Show in Finder: open the template's files"))
-                                .on_click(move |_, _, cx| {
-                                    cx.stop_propagation();
-                                    if let Some(p) = &reveal_dir {
-                                        super::reveal(p);
-                                    }
-                                }),
+                            button(
+                                SharedString::from(format!("reveal-{}", t.id)),
+                                "folder-open",
+                            )
+                            .tooltip(tooltip("Show in Finder: open the template's files"))
+                            .on_click(move |_, _, cx| {
+                                cx.stop_propagation();
+                                if let Some(p) = &reveal_dir {
+                                    super::reveal(p);
+                                }
+                            }),
                         )
                         .child(
                             button(SharedString::from(format!("delete-{}", t.id)), "trash-2")
@@ -271,12 +298,25 @@ impl Render for TemplatesDialog {
             self.tag.clear();
         }
         let shown = self.shown(cx);
-        let (builtin, custom) = shown.split_at(shown.partition_point(|t| t.builtin && t.id != templates::CUSTOM_ID));
-        let mut list = div().id("template-list").w(px(380.)).flex_none().overflow_y_scroll()
-            .track_scroll(&self.scroll).flex().flex_col().gap(px(4.));
+        let (builtin, custom) =
+            shown.split_at(shown.partition_point(|t| t.builtin && t.id != templates::CUSTOM_ID));
+        let mut list = div()
+            .id("template-list")
+            .w(px(380.))
+            .flex_none()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .flex()
+            .flex_col()
+            .gap(px(4.));
         if shown.is_empty() {
             let q = self.search.read(cx).text().trim().to_string();
-            list = list.child(div().p(px(12.)).text_color(t.muted).child(format!("No templates match “{q}”.")));
+            list = list.child(
+                div()
+                    .p(px(12.))
+                    .text_color(t.muted)
+                    .child(format!("No templates match “{q}”.")),
+            );
         }
         for (label, group) in [("Built-in", builtin), ("Custom", custom)] {
             if group.is_empty() {
@@ -287,26 +327,34 @@ impl Render for TemplatesDialog {
                 list = list.child(self.card(tpl, cx));
             }
         }
-        let tag_list = div().flex().flex_col().gap(px(2.)).children(tags.into_iter().map(|(name, count)| {
-            let on = name == self.tag;
-            let label = if name.is_empty() { "All".to_string() } else { name.clone() };
-            div()
-                .id(SharedString::from(format!("tag-{name}")))
-                .flex()
-                .justify_between()
-                .px(px(8.))
-                .py(px(3.))
-                .rounded(px(6.))
-                .cursor_pointer()
-                .when(on, |d| d.bg(t.active).text_color(t.roast))
-                .hover(|s| s.bg(t.hover))
-                .child(label)
-                .child(div().text_color(t.muted).child(count.to_string()))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.tag = name.clone();
-                    cx.notify();
-                }))
-        }));
+        let tag_list = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .children(tags.into_iter().map(|(name, count)| {
+                let on = name == self.tag;
+                let label = if name.is_empty() {
+                    "All".to_string()
+                } else {
+                    name.clone()
+                };
+                div()
+                    .id(SharedString::from(format!("tag-{name}")))
+                    .flex()
+                    .justify_between()
+                    .px(px(8.))
+                    .py(px(3.))
+                    .rounded(px(6.))
+                    .cursor_pointer()
+                    .when(on, |d| d.bg(t.active).text_color(t.roast))
+                    .hover(|s| s.bg(t.hover))
+                    .child(label)
+                    .child(div().text_color(t.muted).child(count.to_string()))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.tag = name.clone();
+                        cx.notify();
+                    }))
+            }));
         let picked = self.picked.clone();
         modal(
             "templates",

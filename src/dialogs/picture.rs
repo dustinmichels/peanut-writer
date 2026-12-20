@@ -45,7 +45,14 @@ pub(super) fn choose<T: 'static>(
         files: true,
         directories: false,
         multiple,
-        prompt: Some(if multiple { "Insert Pictures" } else { "Insert Picture" }.into()),
+        prompt: Some(
+            if multiple {
+                "Insert Pictures"
+            } else {
+                "Insert Picture"
+            }
+            .into(),
+        ),
     });
     cx.spawn(async move |this, cx| {
         if let Ok(Ok(Some(paths))) = rx.await {
@@ -122,9 +129,16 @@ impl Render for InsertPictureDialog {
                         }))
                         .child(icon("image-plus").size(px(32.)))
                         .child("Drag pictures here, or choose them from a folder.")
-                        .child(div().text_size(px(12.)).text_color(t.muted).child("Two or more make a grid.")),
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(t.muted)
+                                .child("Two or more make a grid."),
+                        ),
                 )
-                .when_some(self.error.clone(), |d, e| d.child(div().text_color(t.danger).child(e)))
+                .when_some(self.error.clone(), |d, e| {
+                    d.child(div().text_color(t.danger).child(e))
+                })
                 .child(footer([
                     div().flex_1().into_any_element(),
                     btn("picture-cancel", "Cancel", false)

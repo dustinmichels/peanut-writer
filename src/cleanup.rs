@@ -40,7 +40,10 @@ pub fn unused_pictures(md: &Path, text: &str) -> io::Result<Vec<PathBuf>> {
         if current.is_some() && file_id(&p) == current {
             continue; // `text` is what it holds now
         }
-        shown.extend(crate::document::pictures(&std::fs::read_to_string(&p)?, dir));
+        shown.extend(crate::document::pictures(
+            &std::fs::read_to_string(&p)?,
+            dir,
+        ));
     }
     // Compared as files: macOS ignores case in names, and a reference can go through a link.
     let used: HashSet<_> = shown.iter().filter_map(|p| file_id(p)).collect();
@@ -150,7 +153,11 @@ fn title(entry: &str) -> String {
                 '}' if depth > 0 => depth -= 1,
                 c if c == close && depth == 0 => {
                     let words: Vec<&str> = value[1..j].split(['{', '}']).collect();
-                    return words.concat().split_whitespace().collect::<Vec<_>>().join(" ");
+                    return words
+                        .concat()
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ");
                 }
                 _ => {}
             }
@@ -186,7 +193,10 @@ fn without_entries(src: &[u8], keys: &[String]) -> Vec<u8> {
     }
     if at == src.len() && at > 0 {
         // The last entry went: end at the one before it, as the file did.
-        let end = out.iter().rposition(|c| !c.is_ascii_whitespace()).map_or(0, |i| i + 1);
+        let end = out
+            .iter()
+            .rposition(|c| !c.is_ascii_whitespace())
+            .map_or(0, |i| i + 1);
         out.truncate(end);
         if end > 0 && src.last() == Some(&b'\n') {
             out.push(b'\n');
@@ -233,7 +243,13 @@ impl Focusable for CleanupDialog {
 
 impl CleanupDialog {
     /// Lists what nothing uses in the saved document `md`, given the editor's `text`, all picked.
-    pub fn new(md: PathBuf, text: &str, tab: CleanupTab, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        md: PathBuf,
+        text: &str,
+        tab: CleanupTab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut error = None;
         let pictures = unused_pictures(&md, text)
             .map_err(|e| error = Some(format!("Unused pictures: {e}")))
@@ -276,17 +292,30 @@ impl CleanupDialog {
         let (mut trashed, mut removed_keys) = (Vec::new(), Vec::new());
         let result = match self.tab {
             CleanupTab::Pictures => {
-                trashed = self.pictures.iter().filter(|p| p.1).map(|p| p.0.clone()).collect();
+                trashed = self
+                    .pictures
+                    .iter()
+                    .filter(|p| p.1)
+                    .map(|p| p.0.clone())
+                    .collect();
                 trash_pictures(&self.md, &trashed).map_err(|e| format!("Unused pictures: {e}"))
             }
             CleanupTab::Sources => {
-                removed_keys = self.sources.iter().filter(|s| s.2).map(|s| s.0.clone()).collect();
+                removed_keys = self
+                    .sources
+                    .iter()
+                    .filter(|s| s.2)
+                    .map(|s| s.0.clone())
+                    .collect();
                 remove_sources(&crate::document::sidecar(&self.md, "bib"), &removed_keys)
                     .map_err(|e| format!("Unused sources: {e}"))
             }
         };
         match result {
-            Ok(()) => cx.emit(CleanupEvent::Done { trashed, removed_keys }),
+            Ok(()) => cx.emit(CleanupEvent::Done {
+                trashed,
+                removed_keys,
+            }),
             Err(e) => {
                 self.error = Some(e);
                 cx.notify();
@@ -309,7 +338,11 @@ impl Render for CleanupDialog {
                 .rounded(px(7.))
                 .cursor_pointer()
                 .when(on, |d| d.bg(t.active).text_color(t.roast))
-                .child(icon(if tab == CleanupTab::Pictures { "image-off" } else { "book-x" }))
+                .child(icon(if tab == CleanupTab::Pictures {
+                    "image-off"
+                } else {
+                    "book-x"
+                }))
                 .child(label.to_string())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.tab = tab;
@@ -335,7 +368,11 @@ impl Render for CleanupDialog {
                 .pictures
                 .iter()
                 .map(|(p, on)| {
-                    let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                    let name = p
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned();
                     (name.into(), SharedString::default(), Some(p.clone()), *on)
                 })
                 .collect(),
@@ -353,48 +390,58 @@ impl Render for CleanupDialog {
             .gap(px(4.))
             .max_h(px(340.))
             .overflow_y_scroll()
-            .children(items.into_iter().enumerate().map(|(i, (label, detail, thumb, on))| {
-                div()
-                    .id(("cleanup-item", i))
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .px(px(10.))
-                    .py(px(6.))
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(t.border)
-                    .bg(t.field)
-                    .text_size(px(13.))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| this.toggle(i, cx)))
-                    .child(
+            .children(
+                items
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (label, detail, thumb, on))| {
                         div()
+                            .id(("cleanup-item", i))
                             .flex()
-                            .flex_none()
                             .items_center()
-                            .justify_center()
-                            .size(px(18.))
-                            .rounded(px(4.))
+                            .gap(px(10.))
+                            .px(px(10.))
+                            .py(px(6.))
+                            .rounded(px(10.))
                             .border_1()
-                            .border_color(if on { t.accent } else { t.border_strong })
-                            .when(on, |d| {
-                                d.bg(t.accent)
-                                    .child(icon("check").size(px(13.)).text_color(gpui::white()))
-                            }),
-                    )
-                    .when_some(thumb, |d, p| d.child(img(p).w(px(48.)).h(px(36.)).flex_none()))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .min_w_0()
-                            .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(label))
-                            .when(!detail.is_empty(), |d| {
-                                d.child(div().text_color(t.muted).child(detail))
-                            }),
-                    )
-            }));
+                            .border_color(t.border)
+                            .bg(t.field)
+                            .text_size(px(13.))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| this.toggle(i, cx)))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(18.))
+                                    .rounded(px(4.))
+                                    .border_1()
+                                    .border_color(if on { t.accent } else { t.border_strong })
+                                    .when(on, |d| {
+                                        d.bg(t.accent).child(
+                                            icon("check").size(px(13.)).text_color(gpui::white()),
+                                        )
+                                    }),
+                            )
+                            .when_some(thumb, |d, p| {
+                                d.child(img(p).w(px(48.)).h(px(36.)).flex_none())
+                            })
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .min_w_0()
+                                    .child(
+                                        div().font_weight(gpui::FontWeight::SEMIBOLD).child(label),
+                                    )
+                                    .when(!detail.is_empty(), |d| {
+                                        d.child(div().text_color(t.muted).child(detail))
+                                    }),
+                            )
+                    }),
+            );
         let empty_list = picked == 0
             && match self.tab {
                 CleanupTab::Pictures => self.pictures.is_empty(),
@@ -442,7 +489,9 @@ impl Render for CleanupDialog {
                         .child(if empty_list { empty } else { lead }),
                 )
                 .child(list)
-                .when_some(self.error.clone(), |d, e| d.child(div().text_color(t.danger).child(e)))
+                .when_some(self.error.clone(), |d, e| {
+                    d.child(div().text_color(t.danger).child(e))
+                })
                 .child(
                     div()
                         .flex()
@@ -504,8 +553,14 @@ mod tests {
     fn cleanup_unused_pictures() {
         let dir = temp("pictures");
         for f in [
-            "shown.png", "case.png", "saved-only.png", "other.png", "version.png", "backup.png",
-            "orphan.png", "orphan.svg",
+            "shown.png",
+            "case.png",
+            "saved-only.png",
+            "other.png",
+            "version.png",
+            "backup.png",
+            "orphan.png",
+            "orphan.svg",
         ] {
             write(&dir, &format!("images/{f}"), "x");
         }
@@ -513,7 +568,11 @@ mod tests {
         write(&dir, "Doc.md", "![](images/saved-only.png)\n");
         write(&dir, "Other.md", "![](images/other.png)\n");
         write(&dir, "versions/Sent/Doc.md", "![](images/version.png)\n");
-        write(&dir, "backups/2026-01-01/Doc.md", "![](images/backup.png)\n");
+        write(
+            &dir,
+            "backups/2026-01-01/Doc.md",
+            "![](images/backup.png)\n",
+        );
         let md = dir.join("Doc.md");
         let got = unused_pictures(&md, "![](images/shown.png)\n\n![](images/CASE.png)\n").unwrap();
         let names: Vec<_> = got
@@ -522,9 +581,17 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            ["images/backup.png", "images/orphan.png", "images/orphan.svg", "images/saved-only.png"]
+            [
+                "images/backup.png",
+                "images/orphan.png",
+                "images/orphan.svg",
+                "images/saved-only.png"
+            ]
         );
-        assert!(trash_pictures(&md, std::slice::from_ref(&md)).is_err(), "took a file outside the images folder");
+        assert!(
+            trash_pictures(&md, std::slice::from_ref(&md)).is_err(),
+            "took a file outside the images folder"
+        );
         assert!(trash_pictures(&md, &[dir.join("images/../Doc.md")]).is_err());
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -543,7 +610,10 @@ mod tests {
         let got = unused_entries(BIB.as_bytes(), "As [@b] says.");
         assert_eq!(
             got,
-            [("a".to_string(), "The A Book".to_string()), ("c".to_string(), String::new())]
+            [
+                ("a".to_string(), "The A Book".to_string()),
+                ("c".to_string(), String::new())
+            ]
         );
         let dir = temp("sources");
         assert!(unused_entries(&read_bib(&dir.join("Doc.bib")).unwrap(), "").is_empty());
@@ -553,12 +623,16 @@ mod tests {
     #[test]
     fn cleanup_remove_sources_keeps_the_rest() {
         let keys = |ks: &[&str]| ks.iter().map(|k| k.to_string()).collect::<Vec<_>>();
-        let out = |ks: &[&str]| String::from_utf8(without_entries(BIB.as_bytes(), &keys(ks))).unwrap();
+        let out =
+            |ks: &[&str]| String::from_utf8(without_entries(BIB.as_bytes(), &keys(ks))).unwrap();
         assert_eq!(
             out(&["b"]),
             "% my sources\n@book{a,\n  title = {The {A} Book},\n}\n\n@misc{c,\n  note = {subtitle = x}\n}\n"
         );
-        assert_eq!(out(&["c"]), "% my sources\n@book{a,\n  title = {The {A} Book},\n}\n\n@article{b, title=\"Bee\"}\n");
+        assert_eq!(
+            out(&["c"]),
+            "% my sources\n@book{a,\n  title = {The {A} Book},\n}\n\n@article{b, title=\"Bee\"}\n"
+        );
         assert_eq!(out(&["a", "b", "c"]), "% my sources\n");
         assert_eq!(out(&["zzz"]), BIB);
 

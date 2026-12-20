@@ -56,7 +56,11 @@ pub fn backup(md: &Path, now: DateTime<Local>) -> io::Result<bool> {
 
 fn backup_locked(md: &Path, now: DateTime<Local>) -> io::Result<bool> {
     let bib = atomicfile::read_optional(&md.with_extension("bib"))?;
-    let mut snap = Snapshot { text: fs::read_to_string(md)?, bib, pictures: Vec::new() };
+    let mut snap = Snapshot {
+        text: fs::read_to_string(md)?,
+        bib,
+        pictures: Vec::new(),
+    };
     if !changed(md, &snap) {
         return Ok(false);
     }
@@ -67,13 +71,22 @@ fn backup_locked(md: &Path, now: DateTime<Local>) -> io::Result<bool> {
 
 /// The document's backups, newest first.
 pub fn list(doc: &Path) -> Vec<Backup> {
-    stamps(doc).into_iter().rev().map(|s| Backup { saved: s.saved, path: s.path }).collect()
+    stamps(doc)
+        .into_iter()
+        .rev()
+        .map(|s| Backup {
+            saved: s.saved,
+            path: s.path,
+        })
+        .collect()
 }
 
 /// Whether `snap`'s text or references differ from the newest backup of the
 /// document (true if it has none).
 pub fn changed(doc: &Path, snap: &Snapshot) -> bool {
-    let Some(newest) = stamps(doc).pop() else { return true };
+    let Some(newest) = stamps(doc).pop() else {
+        return true;
+    };
     if fs::read(&newest.path).ok().as_deref() != Some(snap.text.as_bytes()) {
         return true;
     }
@@ -108,8 +121,13 @@ pub fn write(doc: &Path, snap: &Snapshot, mut at: DateTime<FixedOffset>) -> io::
     let res = (|| {
         let base = dir(doc);
         for p in &snap.pictures {
-            let Ok(rel) = p.strip_prefix(base) else { continue };
-            if rel.components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
+            let Ok(rel) = p.strip_prefix(base) else {
+                continue;
+            };
+            if rel
+                .components()
+                .any(|c| !matches!(c, std::path::Component::Normal(_)))
+            {
                 continue;
             }
             let dst = sdir.join(rel);
@@ -167,7 +185,12 @@ pub(crate) fn copy_file(src: &Path, dst: &Path, modified: std::time::SystemTime)
     if fs::symlink_metadata(dst).is_ok() {
         return Err(io::Error::from(ErrorKind::AlreadyExists));
     }
-    let res = fs::copy(src, dst).and_then(|_| fs::File::options().write(true).open(dst)?.set_modified(modified));
+    let res = fs::copy(src, dst).and_then(|_| {
+        fs::File::options()
+            .write(true)
+            .open(dst)?
+            .set_modified(modified)
+    });
     if res.is_err() {
         let _ = fs::remove_file(dst);
     }
@@ -212,7 +235,10 @@ fn remove(doc: &Path, old: &Stamp) {
 pub fn open(doc: &Path, path: &Path) -> io::Result<String> {
     let _guard = BACKUPS.lock().unwrap();
     if !stamps(doc).iter().any(|s| s.path == path) {
-        return Err(io::Error::new(ErrorKind::NotFound, "that backup no longer exists"));
+        return Err(io::Error::new(
+            ErrorKind::NotFound,
+            "that backup no longer exists",
+        ));
     }
     let (text, bib) = restore(doc, path)?;
     backup_locked(doc, Local::now())?;
@@ -253,12 +279,22 @@ struct Stamp {
 /// Reads a backup folder's name (`\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}([+-]\d{4})?`).
 fn parse_stamp(name: &str) -> Option<DateTime<FixedOffset>> {
     let shape = |s: &str, p: &str| {
-        s.len() == p.len() && s.bytes().zip(p.bytes()).all(|(c, q)| if q == b'9' { c.is_ascii_digit() } else { c == q })
+        s.len() == p.len()
+            && s.bytes().zip(p.bytes()).all(|(c, q)| {
+                if q == b'9' {
+                    c.is_ascii_digit()
+                } else {
+                    c == q
+                }
+            })
     };
     const OLD: &str = "9999-99-99T99-99-99";
     if shape(name, OLD) {
         let t = NaiveDateTime::parse_from_str(name, OLD_STAMP).ok()?;
-        return Local.from_local_datetime(&t).earliest().map(|t| t.fixed_offset());
+        return Local
+            .from_local_datetime(&t)
+            .earliest()
+            .map(|t| t.fixed_offset());
     }
     let (head, off) = name.split_at_checked(OLD.len())?;
     if !shape(head, OLD) || !(shape(off, "+9999") || shape(off, "-9999")) {
@@ -272,7 +308,9 @@ fn parse_stamp(name: &str) -> Option<DateTime<FixedOffset>> {
 /// all named `Name.md`: such a copy counts as `notes.txt`'s only while
 /// there's no `notes.md` beside it.
 fn stamps(doc: &Path) -> Vec<Stamp> {
-    let Ok(entries) = fs::read_dir(dir(doc).join(FOLDER)) else { return Vec::new() };
+    let Ok(entries) = fs::read_dir(dir(doc).join(FOLDER)) else {
+        return Vec::new();
+    };
     let mut names = vec![file_name(doc)];
     let legacy = format!("{}.md", stem(doc));
     if legacy != names[0] && !owns_legacy(doc, &dir(doc).join(&legacy)) {
@@ -284,14 +322,24 @@ fn stamps(doc: &Path) -> Vec<Stamp> {
         if !e.file_type().is_ok_and(|t| t.is_dir()) {
             continue;
         }
-        let Some(at) = parse_stamp(&name) else { continue };
+        let Some(at) = parse_stamp(&name) else {
+            continue;
+        };
         for n in &names {
             let p = stamp_dir(doc, &name).join(n);
             if let Ok(m) = fs::metadata(&p) {
                 // The folder's time, unless the copy was made before it: a
                 // backup stamped after future-dated ones shows when it was made.
-                let saved = m.modified().map_or(i64::MAX, millis).min(at.timestamp_millis());
-                out.push(Stamp { name, at, path: p, saved });
+                let saved = m
+                    .modified()
+                    .map_or(i64::MAX, millis)
+                    .min(at.timestamp_millis());
+                out.push(Stamp {
+                    name,
+                    at,
+                    path: p,
+                    saved,
+                });
                 break;
             }
         }
@@ -303,7 +351,9 @@ fn stamps(doc: &Path) -> Vec<Stamp> {
 /// Whether `md`, the `Name.md` beside the document, is another document,
 /// which `Name.md` backup copies belong to.
 fn owns_legacy(doc: &Path, md: &Path) -> bool {
-    let Ok(a) = fs::metadata(md) else { return false };
+    let Ok(a) = fs::metadata(md) else {
+        return false;
+    };
     fs::metadata(doc).map_or(true, |b| (a.dev(), a.ino()) != (b.dev(), b.ino()))
 }
 
@@ -313,19 +363,31 @@ mod tests {
     use crate::atomicfile::test_dir;
 
     fn snap(text: &str) -> Snapshot {
-        Snapshot { text: text.into(), ..Default::default() }
+        Snapshot {
+            text: text.into(),
+            ..Default::default()
+        }
     }
 
     fn utc(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> DateTime<FixedOffset> {
-        FixedOffset::east_opt(0).unwrap().with_ymd_and_hms(y, mo, d, h, mi, 0).unwrap()
+        FixedOffset::east_opt(0)
+            .unwrap()
+            .with_ymd_and_hms(y, mo, d, h, mi, 0)
+            .unwrap()
     }
 
     fn local(y: i32, mo: u32, d: u32, h: u32) -> DateTime<FixedOffset> {
-        Local.with_ymd_and_hms(y, mo, d, h, 0, 0).unwrap().fixed_offset()
+        Local
+            .with_ymd_and_hms(y, mo, d, h, 0, 0)
+            .unwrap()
+            .fixed_offset()
     }
 
     fn texts(doc: &Path) -> Vec<String> {
-        list(doc).iter().map(|b| fs::read_to_string(&b.path).unwrap()).collect()
+        list(doc)
+            .iter()
+            .map(|b| fs::read_to_string(&b.path).unwrap())
+            .collect()
     }
 
     #[test]
@@ -376,7 +438,12 @@ mod tests {
         let notes = test_dir().join("notes.md");
         let now = local(2026, 11, 10, 9);
         for i in 0..RECENT + DAYS {
-            write(&notes, &snap("from the future"), local(2126, 11, 10 + i as u32, 9)).unwrap();
+            write(
+                &notes,
+                &snap("from the future"),
+                local(2126, 11, 10 + i as u32, 9),
+            )
+            .unwrap();
         }
         write(&notes, &snap("now"), now).unwrap();
         let bs = list(&notes);
@@ -410,9 +477,16 @@ mod tests {
         fs::create_dir_all(dir(&pic)).unwrap();
         fs::write(&pic, "picture").unwrap();
         let at = local(2026, 11, 10, 9);
-        let mut s = Snapshot { text: "![](images/a.png)".into(), bib: Some(b"@book{a,}".to_vec()), pictures: vec![pic.clone()] };
+        let mut s = Snapshot {
+            text: "![](images/a.png)".into(),
+            bib: Some(b"@book{a,}".to_vec()),
+            pictures: vec![pic.clone()],
+        };
         write(&notes, &s, at).unwrap();
-        assert!(!changed(&notes, &s) && changed(&notes, &snap(&s.text)), "changed doesn't compare references");
+        assert!(
+            !changed(&notes, &s) && changed(&notes, &snap(&s.text)),
+            "changed doesn't compare references"
+        );
         s.text.push_str("\nmore");
         write(&notes, &s, at + TimeDelta::minutes(1)).unwrap();
         let bs = list(&notes);
@@ -475,7 +549,15 @@ mod tests {
                 write(&notes, &snap(&at.to_string()), at).unwrap();
             }
         }
-        let got: Vec<_> = stamps(&notes).iter().map(|s| s.at.with_timezone(&Local).format("%d %H").to_string()).collect();
-        assert_eq!(got, ["01 11", "02 11", "03 11", "04 11", "05 09", "05 10", "05 11"]);
+        let got: Vec<_> = stamps(&notes)
+            .iter()
+            .map(|s| s.at.with_timezone(&Local).format("%d %H").to_string())
+            .collect();
+        assert_eq!(
+            got,
+            [
+                "01 11", "02 11", "03 11", "04 11", "05 09", "05 10", "05 11"
+            ]
+        );
     }
 }

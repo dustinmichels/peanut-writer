@@ -81,7 +81,8 @@ pub fn sentence_around(text: &str, range: Range<usize>) -> Excerpt {
         let trimmed = rest.trim_start();
         // Before what doesn't carry on in lower case (“e.g. this” goes on).
         let ends = trimmed.is_empty()
-            || (trimmed.len() < rest.len() && !trimmed.chars().next().is_some_and(char::is_lowercase));
+            || (trimmed.len() < rest.len()
+                && !trimmed.chars().next().is_some_and(char::is_lowercase));
         if !ends {
             continue;
         }
@@ -96,14 +97,24 @@ pub fn sentence_around(text: &str, range: Range<usize>) -> Excerpt {
         start += text[start..].chars().next().unwrap().len_utf8();
     }
     let mut before = SPACES.replace_all(&text[start..from], " ").into_owned();
-    let mut after = SPACES.replace_all(&text[to..end.max(to)], " ").trim_end().to_string();
+    let mut after = SPACES
+        .replace_all(&text[to..end.max(to)], " ")
+        .trim_end()
+        .to_string();
     if before.chars().count() > EXCERPT_MAX {
-        let cut = before.char_indices().rev().nth(EXCERPT_MAX - 1).map_or(0, |(i, _)| i);
+        let cut = before
+            .char_indices()
+            .rev()
+            .nth(EXCERPT_MAX - 1)
+            .map_or(0, |(i, _)| i);
         let from_space = before[cut..].find(' ').map_or(cut, |i| cut + i + 1);
         before = format!("…{}", &before[from_space..]);
     }
     if after.chars().count() > EXCERPT_MAX {
-        let cut = after.char_indices().nth(EXCERPT_MAX).map_or(after.len(), |(i, _)| i);
+        let cut = after
+            .char_indices()
+            .nth(EXCERPT_MAX)
+            .map_or(after.len(), |(i, _)| i);
         let at = after[..cut].rfind(' ').unwrap_or(cut);
         after = format!("{}…", &after[..at]);
     }
@@ -337,9 +348,7 @@ fn add_note(text: &str, label: &str, pos: usize, mark: bool, note: &str) -> (Str
     }
     let added = apply_edits(text, edits);
     // Which mark is new: its place among the marks keeps through renumbering.
-    let index = mark.then(|| {
-        s.marks.iter().filter(|m| m.range.start < pos).count()
-    });
+    let index = mark.then(|| s.marks.iter().filter(|m| m.range.start < pos).count());
     let out = renumber(&added);
     let cursor = match index {
         Some(i) => scan(&out).marks.get(i).map_or(pos, |m| m.range.end),
@@ -380,7 +389,10 @@ pub fn note_text(text: &str, label: &str) -> String {
 pub fn write_note(text: &str, label: &str, note: &str) -> String {
     let s = scan(text);
     if let Some(n) = s.notes.iter().find(|n| n.label == label) {
-        return apply_edits(text, vec![(n.text_from..n.range.end.max(n.text_from), note_body(note))]);
+        return apply_edits(
+            text,
+            vec![(n.text_from..n.range.end.max(n.text_from), note_body(note))],
+        );
     }
     let mark = s
         .marks
@@ -422,11 +434,23 @@ mod tests {
 
     #[test]
     fn scans_marks_and_notes() {
-        let md = "A[^a] b[^2] `[^x]` \\[^y] c[^none].\n\n[^2]: Two\n    more.\n\n[^a]: Named[^2].\n";
+        let md =
+            "A[^a] b[^2] `[^x]` \\[^y] c[^none].\n\n[^2]: Two\n    more.\n\n[^a]: Named[^2].\n";
         let s = scan(md);
-        let marks: Vec<(&str, bool, u32)> =
-            s.marks.iter().map(|m| (m.label.as_str(), m.in_note, m.number)).collect();
-        assert_eq!(marks, [("a", false, 1), ("2", false, 2), ("none", false, 0), ("2", true, 0)]);
+        let marks: Vec<(&str, bool, u32)> = s
+            .marks
+            .iter()
+            .map(|m| (m.label.as_str(), m.in_note, m.number))
+            .collect();
+        assert_eq!(
+            marks,
+            [
+                ("a", false, 1),
+                ("2", false, 2),
+                ("none", false, 0),
+                ("2", true, 0)
+            ]
+        );
         assert_eq!(s.notes.len(), 2);
         assert_eq!(s.notes[0].text, "Two\n    more.");
         assert_eq!(&md[s.notes[0].range.clone()], "[^2]: Two\n    more.");
@@ -462,7 +486,10 @@ mod tests {
     fn writes_notes() {
         let md = "a[^1] b[^2]\n\n[^1]: old\n";
         assert_eq!(write_note(md, "1", "new"), "a[^1] b[^2]\n\n[^1]: new\n");
-        assert_eq!(write_note(md, "2", "two"), "a[^1] b[^2]\n\n[^1]: old\n\n[^2]: two\n");
+        assert_eq!(
+            write_note(md, "2", "two"),
+            "a[^1] b[^2]\n\n[^1]: old\n\n[^2]: two\n"
+        );
     }
 
     #[test]
@@ -483,7 +510,10 @@ mod tests {
         let md = "# Head\n\nFirst. See e.g. this @fig:a here! Last.\n";
         let at = md.find("@fig:a").unwrap();
         let e = sentence_around(md, at..at + 6);
-        assert_eq!((e.before.as_str(), e.after.as_str()), ("See e.g. this ", " here!"));
+        assert_eq!(
+            (e.before.as_str(), e.after.as_str()),
+            ("See e.g. this ", " here!")
+        );
         let t = "| a | x @tbl:b y |\n";
         let at = t.find('@').unwrap();
         let e = sentence_around(t, at..at + 6);
@@ -492,13 +522,22 @@ mod tests {
 
     #[test]
     fn links_and_plain_text() {
-        assert_eq!(link_markdown("example.com", "").unwrap(), "[https://example.com](<https://example.com>)");
-        assert_eq!(link_markdown("a@b.c", "[x] `[y]`\\").unwrap(), "[\\[x\\] `[y]`\\\\](<mailto:a@b.c>)");
+        assert_eq!(
+            link_markdown("example.com", "").unwrap(),
+            "[https://example.com](<https://example.com>)"
+        );
+        assert_eq!(
+            link_markdown("a@b.c", "[x] `[y]`\\").unwrap(),
+            "[\\[x\\] `[y]`\\\\](<mailto:a@b.c>)"
+        );
         assert!(link_markdown("  ", "x").is_none());
         let md = "See [the *site*](<https://a.b/c d>) now";
         let at = link_at(md, 8..8);
         assert!(at.is_link);
-        assert_eq!((at.text.as_str(), at.url.as_str()), ("the *site*", "https://a.b/c d"));
+        assert_eq!(
+            (at.text.as_str(), at.url.as_str()),
+            ("the *site*", "https://a.b/c d")
+        );
         assert_eq!(&md[at.range], "[the *site*](<https://a.b/c d>)");
         let at = link_at(md, 0..3);
         assert_eq!((at.is_link, at.text.as_str()), (false, "See"));

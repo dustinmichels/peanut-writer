@@ -101,7 +101,11 @@ impl Table {
         let n = self.cols();
         let rows: Vec<Vec<String>> = std::iter::once(&self.header)
             .chain(&self.rows)
-            .map(|r| (0..n).map(|i| escape_cell(r.get(i).map_or("", |s| s))).collect())
+            .map(|r| {
+                (0..n)
+                    .map(|i| escape_cell(r.get(i).map_or("", |s| s)))
+                    .collect()
+            })
             .collect();
         let len = |s: &str| s.chars().count();
         let widths: Vec<usize> = (0..n)
@@ -285,7 +289,8 @@ mod tests {
 
     #[test]
     fn pasted_cells() {
-        let t = Table::parse_delimited("Name\tNote\r\nAda\t\"two\nlines, \"\"quoted\"\"\"\r\n\r\n").unwrap();
+        let t = Table::parse_delimited("Name\tNote\r\nAda\t\"two\nlines, \"\"quoted\"\"\"\r\n\r\n")
+            .unwrap();
         assert_eq!(t.header, ["Name", "Note"]);
         assert_eq!(t.rows, [vec!["Ada", "two\nlines, \"quoted\""]]);
         let t = Table::parse_delimited("a;b;c\n1;2").unwrap();

@@ -27,7 +27,11 @@ pub(super) fn elements(regions: &[Region]) -> Vec<Region> {
 }
 
 pub(super) fn same_element(a: &Region, b: &Region) -> bool {
-    if a.line == 0 { a == b } else { a.kind == b.kind && a.level == b.level && a.line == b.line }
+    if a.line == 0 {
+        a == b
+    } else {
+        a.kind == b.kind && a.level == b.level && a.line == b.line
+    }
 }
 
 /// Illustrated templates draw only a subset of the theme. Columns are also provided by
@@ -35,7 +39,9 @@ pub(super) fn same_element(a: &Region, b: &Region) -> bool {
 pub(super) fn reads(keys: Option<&[String]>, key: &str) -> bool {
     let Some(keys) = keys else { return true };
     let has = |k: &str| keys.iter().any(|s| s == k);
-    key == "columns" || (key == "columnGap" && !has("columns")) || has(key)
+    key == "columns"
+        || (key == "columnGap" && !has("columns"))
+        || has(key)
         || (key.starts_with("bullets.") && has("bullets"))
 }
 
@@ -62,7 +68,12 @@ impl Guide {
 }
 
 pub(super) fn guides(
-    theme: &Theme, keys: Option<&[String]>, width: f32, height: f32, regions: &[Region], selected: Option<&Region>,
+    theme: &Theme,
+    keys: Option<&[String]>,
+    width: f32,
+    height: f32,
+    regions: &[Region],
+    selected: Option<&Region>,
 ) -> Vec<Guide> {
     let mut out = Vec::with_capacity(6);
     for (key, value, vertical, origin, points_per_unit) in [
@@ -73,8 +84,14 @@ pub(super) fn guides(
     ] {
         if reads(keys, key) {
             out.push(Guide {
-                key, level: 0, value, vertical, start: 0., length: if vertical { height } else { width },
-                origin, points_per_unit,
+                key,
+                level: 0,
+                value,
+                vertical,
+                start: 0.,
+                length: if vertical { height } else { width },
+                origin,
+                points_per_unit,
             });
         }
     }
@@ -82,7 +99,14 @@ pub(super) fn guides(
     let mut space = |key: &'static str, value, level, origin, points_per_unit| {
         if reads(keys, key) {
             out.push(Guide {
-                key, level, value, vertical: false, start: r.x, length: r.w, origin, points_per_unit,
+                key,
+                level,
+                value,
+                vertical: false,
+                start: r.x,
+                length: r.w,
+                origin,
+                points_per_unit,
             });
         }
     };
@@ -93,10 +117,19 @@ pub(super) fn guides(
             space("headings.spaceAbove", h.space_above, level, r.y, -1.);
             space("headings.spaceBelow", h.space_below, level, r.y + r.h, 1.);
         }
-        "text" => space("paragraphSpacing", theme.paragraph_spacing, 0, r.y + r.h, 1.),
+        "text" => space(
+            "paragraphSpacing",
+            theme.paragraph_spacing,
+            0,
+            r.y + r.h,
+            1.,
+        ),
         "title" | "subtitle" | "byline" => {
-            let bottom = regions.iter().filter(|p| matches!(p.kind.as_str(), "title" | "subtitle" | "byline"))
-                .map(|p| p.y + p.h).fold(r.y + r.h, f32::max);
+            let bottom = regions
+                .iter()
+                .filter(|p| matches!(p.kind.as_str(), "title" | "subtitle" | "byline"))
+                .map(|p| p.y + p.h)
+                .fold(r.y + r.h, f32::max);
             space("titleSpaceBelow", theme.title_space_below, 0, bottom, 1.);
         }
         _ => {}
@@ -114,8 +147,23 @@ mod tests {
         let h = th.headings.last_mut().unwrap();
         h.space_above = 10.;
         h.space_below = 4.;
-        let r = Region { kind: "heading".into(), level: 6, line: 7, x: 20., y: 100., w: 50., h: 12. };
-        let runs = [r.clone(), Region { y: 115., w: 35., ..r }];
+        let r = Region {
+            kind: "heading".into(),
+            level: 6,
+            line: 7,
+            x: 20.,
+            y: 100.,
+            w: 50.,
+            h: 12.,
+        };
+        let runs = [
+            r.clone(),
+            Region {
+                y: 115.,
+                w: 35.,
+                ..r
+            },
+        ];
         let items = elements(&runs);
         assert_eq!(items.len(), 1);
         let g = guides(&th, None, 612., 792., &runs, items.first());
@@ -127,7 +175,11 @@ mod tests {
 
     #[test]
     fn illustrated_templates_do_not_offer_unused_heading_controls() {
-        let keys = ["headings".into(), "headings.size".into(), "marginTop".into()];
+        let keys = [
+            "headings".into(),
+            "headings.size".into(),
+            "marginTop".into(),
+        ];
         assert!(!reads(Some(&keys), "headings.spaceBelow"));
         assert!(reads(Some(&keys), "headings.size"));
         assert!(reads(Some(&keys), "columnGap"));

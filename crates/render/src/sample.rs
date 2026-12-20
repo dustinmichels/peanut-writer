@@ -11,8 +11,11 @@ impl Engine {
     /// How `style` (one of `doc::STYLES`) writes two citations, `[@smith2020, p. 4]` and
     /// `[@lee2019]`, and the reference list they make.
     pub fn style_sample(&mut self, style: &str) -> Result<Citations, String> {
-        self.world.set_file("refs.bib", SAMPLE_BIB.as_bytes().to_vec());
-        let md = format!("---\ncitation-style: {style}\n---\n\nAs shown [@smith2020, p. 4], and before [@lee2019].\n");
+        self.world
+            .set_file("refs.bib", SAMPLE_BIB.as_bytes().to_vec());
+        let md = format!(
+            "---\ncitation-style: {style}\n---\n\nAs shown [@smith2020, p. 4], and before [@lee2019].\n"
+        );
         let mut d = doc::parse(&md, None);
         doc::use_bibliography(&mut d, Some(SAMPLE_BIB.as_bytes()));
         self.citations(&d)

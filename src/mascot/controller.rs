@@ -234,7 +234,11 @@ impl Render for PeanutController {
                             .child(doing.unwrap_or("Ready")),
                     )
                     .when_some(next, |d, n| {
-                        d.child(div().text_color(lcd_dim()).child(SharedString::from(format!("then {n}"))))
+                        d.child(
+                            div()
+                                .text_color(lcd_dim())
+                                .child(SharedString::from(format!("then {n}"))),
+                        )
                     }),
             )
             .child(
@@ -265,10 +269,26 @@ impl Render for PeanutController {
                     }))
                     .children(list)
                     .when(more_up && blink_on, |d| {
-                        d.child(div().absolute().top(px(1.)).right(px(3.)).text_size(px(7.)).text_color(lcd_dim()).child("▲"))
+                        d.child(
+                            div()
+                                .absolute()
+                                .top(px(1.))
+                                .right(px(3.))
+                                .text_size(px(7.))
+                                .text_color(lcd_dim())
+                                .child("▲"),
+                        )
                     })
                     .when(more_down && blink_on, |d| {
-                        d.child(div().absolute().bottom(px(1.)).right(px(3.)).text_size(px(7.)).text_color(lcd_dim()).child("▼"))
+                        d.child(
+                            div()
+                                .absolute()
+                                .bottom(px(1.))
+                                .right(px(3.))
+                                .text_size(px(7.))
+                                .text_color(lcd_dim())
+                                .child("▼"),
+                        )
                     }),
             );
 
@@ -303,7 +323,11 @@ impl Render for PeanutController {
                     cx.notify();
                 }),
             )
-            .child(canvas(move |b, _, _| case.set(b), |_, _, _, _| {}).absolute().size_full())
+            .child(
+                canvas(move |b, _, _| case.set(b), |_, _, _, _| {})
+                    .absolute()
+                    .size_full(),
+            )
             .child(
                 div()
                     .flex()
@@ -312,9 +336,11 @@ impl Render for PeanutController {
                     .h(px(20.))
                     .mb(px(4.))
                     // The grip: a few dots.
-                    .child(div().flex().gap(px(2.)).children((0..3).map(|_| {
-                        div().size(px(2.)).rounded_full().bg(t.marks)
-                    })))
+                    .child(
+                        div().flex().gap(px(2.)).children(
+                            (0..3).map(|_| div().size(px(2.)).rounded_full().bg(t.marks)),
+                        ),
+                    )
                     .child(
                         div()
                             .flex_1()
@@ -366,7 +392,9 @@ impl Render for PeanutController {
                             .h(px(52.))
                             .rounded_br(px(22.))
                             .bg(t.accent)
-                            .when(pressed != Some("go"), |d| d.border_b_2().border_color(gpui::black().opacity(0.18)))
+                            .when(pressed != Some("go"), |d| {
+                                d.border_b_2().border_color(gpui::black().opacity(0.18))
+                            })
                             .hover(|s| s.opacity(0.92))
                             .tooltip(crate::ui::tooltip("Do the trick (Enter)"))
                             .text_size(px(18.))
@@ -400,8 +428,14 @@ impl Render for PeanutController {
                                     } else {
                                         let p = e.position - grab;
                                         c.pos = Some(gpui::point(
-                                            p.x.clamp(px(0.), (view.width - size.width).max(px(0.))),
-                                            p.y.clamp(px(0.), (view.height - size.height).max(px(0.))),
+                                            p.x.clamp(
+                                                px(0.),
+                                                (view.width - size.width).max(px(0.)),
+                                            ),
+                                            p.y.clamp(
+                                                px(0.),
+                                                (view.height - size.height).max(px(0.)),
+                                            ),
                                         ));
                                     }
                                     cx.notify();

@@ -116,7 +116,10 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
 ];
 
 const CHEAT: &[(&str, &str)] = &[
-    ("**bold**  *italic*  ~~strike~~", "Bold (⌘B), italic (⌘I), strikethrough"),
+    (
+        "**bold**  *italic*  ~~strike~~",
+        "Bold (⌘B), italic (⌘I), strikethrough",
+    ),
     ("==highlight==", "Highlighted text (⇧⌘H)"),
     ("`code`", "Code in a sentence"),
     ("# Heading 1   ## Heading 2", "Headings (⌥⌘1 – ⌥⌘4)"),
@@ -131,10 +134,22 @@ const CHEAT: &[(&str, &str)] = &[
         "![](images/a.png)\n![](images/b.png)\nFigure: Caption {#fig:c columns=2}",
         "A picture grid: pictures side by side, one per line, sharing the caption on the last line",
     ),
-    ("Table: Caption {#tbl:b}", "A table's caption, on the line after the table"),
-    ("@fig:a   @tbl:b   @eq:c", "Cross-references: become “Figure 1”, “Table 1”, “Equation 1”"),
-    ("$x^2$   \\$5", "LaTeX math in a sentence; \\$ is a dollar sign ($5 or $10 stays text)"),
-    ("$$ E = mc^2 $$ {#eq:c}", "An equation on its own line; a name numbers it"),
+    (
+        "Table: Caption {#tbl:b}",
+        "A table's caption, on the line after the table",
+    ),
+    (
+        "@fig:a   @tbl:b   @eq:c",
+        "Cross-references: become “Figure 1”, “Table 1”, “Equation 1”",
+    ),
+    (
+        "$x^2$   \\$5",
+        "LaTeX math in a sentence; \\$ is a dollar sign ($5 or $10 stays text)",
+    ),
+    (
+        "$$ E = mc^2 $$ {#eq:c}",
+        "An equation on its own line; a name numbers it",
+    ),
     ("Text[^1]   [^1]: The note.", "A footnote"),
     ("[TOC]", "Table of contents"),
     ("\\pagebreak", "Start a new page"),

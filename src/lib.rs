@@ -5,23 +5,23 @@ mod assets;
 mod atomicfile;
 #[allow(dead_code)]
 mod backup;
-#[allow(dead_code)]
-mod versions;
+mod citations;
+mod cleanup;
+mod dialogs;
 mod document;
+mod mascot;
 mod preview;
 mod recent;
 mod settings;
 mod settings_dialog;
-mod mascot;
-pub mod templates;
-mod dialogs;
-mod citations;
 mod stats;
 mod stats_dialog;
-mod cleanup;
-mod updater;
+pub mod templates;
 mod text_field;
 mod ui;
+mod updater;
+#[allow(dead_code)]
+mod versions;
 pub mod workspace;
 
 use std::path::{Path, PathBuf};
@@ -29,8 +29,8 @@ use std::path::{Path, PathBuf};
 use futures::StreamExt;
 use gpui::{
     Action, AnyWindowHandle, App, AppContext, Bounds, KeyBinding, Menu, MenuItem,
-    PathPromptOptions, SystemMenuType, TitlebarOptions, WindowBounds, WindowHandle,
-    WindowOptions, actions, point, px, size,
+    PathPromptOptions, SystemMenuType, TitlebarOptions, WindowBounds, WindowHandle, WindowOptions,
+    actions, point, px, size,
 };
 use workspace::Workspace;
 
@@ -92,62 +92,61 @@ pub fn run() {
         opened_tx.unbounded_send(urls).ok();
     });
     app.run(move |cx: &mut App| {
-            init(cx);
-            cx.bind_keys([
-                KeyBinding::new("cmd-q", Quit, None),
-                KeyBinding::new("cmd-n", NewDocument, None),
-                KeyBinding::new("cmd-shift-n", NewWindow, None),
-                KeyBinding::new("cmd-o", Open, None),
-                KeyBinding::new("cmd-shift-o", OpenRecentDialog, None),
-            ]);
-            cx.on_action(|_: &Quit, cx| quit(cx));
-            cx.on_action(|_: &NewDocument, cx| new_window(None, false, None, cx));
-            cx.on_action(|_: &NewWindow, cx| start_window(cx));
-            cx.on_action(|_: &Open, cx| open_prompt(cx));
-            cx.on_action(|_: &OpenRecentDialog, cx| {
-                match cx.active_window().and_then(|w| w.downcast::<Workspace>()) {
-                    Some(ws) => {
-                        ws.update(cx, |ws, w, cx| ws.open_recent_dialog(w, cx)).ok();
-                    }
-                    None => start_window(cx),
+        init(cx);
+        cx.bind_keys([
+            KeyBinding::new("cmd-q", Quit, None),
+            KeyBinding::new("cmd-n", NewDocument, None),
+            KeyBinding::new("cmd-shift-n", NewWindow, None),
+            KeyBinding::new("cmd-o", Open, None),
+            KeyBinding::new("cmd-shift-o", OpenRecentDialog, None),
+        ]);
+        cx.on_action(|_: &Quit, cx| quit(cx));
+        cx.on_action(|_: &NewDocument, cx| new_window(None, false, None, cx));
+        cx.on_action(|_: &NewWindow, cx| start_window(cx));
+        cx.on_action(|_: &Open, cx| open_prompt(cx));
+        cx.on_action(|_: &OpenRecentDialog, cx| {
+            match cx.active_window().and_then(|w| w.downcast::<Workspace>()) {
+                Some(ws) => {
+                    ws.update(cx, |ws, w, cx| ws.open_recent_dialog(w, cx)).ok();
                 }
-            });
-            cx.on_action(|a: &OpenRecent, cx| open_path(&a.path, cx));
-            cx.on_action(|_: &ClearRecent, cx| recent::clear(cx));
-            cx.on_action(|_: &CheckForUpdates, cx| updater::check(cx));
-            updater::init(cx);
-            set_menus(cx);
-            cx.on_window_closed(|cx, _| {
-                if cx.windows().is_empty() {
-                    cx.quit();
-                }
-            })
-            .detach();
-
-            let mut paths: Vec<PathBuf> =
-                std::env::args_os().skip(1).map(PathBuf::from).collect();
-            // A launch by Finder to open documents delivers them before this runs.
-            while let Ok(urls) = opened_rx.try_recv() {
-                paths.extend(file_urls(&urls));
+                None => start_window(cx),
             }
-            if paths.is_empty() {
-                start_window(cx);
-            }
-            for path in paths {
-                open_path(&path, cx);
-            }
-            cx.spawn(async move |cx| {
-                while let Some(urls) = opened_rx.next().await {
-                    cx.update(|cx| {
-                        for path in file_urls(&urls) {
-                            open_path(&path, cx);
-                        }
-                    });
-                }
-            })
-            .detach();
-            cx.activate(true);
         });
+        cx.on_action(|a: &OpenRecent, cx| open_path(&a.path, cx));
+        cx.on_action(|_: &ClearRecent, cx| recent::clear(cx));
+        cx.on_action(|_: &CheckForUpdates, cx| updater::check(cx));
+        updater::init(cx);
+        set_menus(cx);
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+
+        let mut paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
+        // A launch by Finder to open documents delivers them before this runs.
+        while let Ok(urls) = opened_rx.try_recv() {
+            paths.extend(file_urls(&urls));
+        }
+        if paths.is_empty() {
+            start_window(cx);
+        }
+        for path in paths {
+            open_path(&path, cx);
+        }
+        cx.spawn(async move |cx| {
+            while let Some(urls) = opened_rx.next().await {
+                cx.update(|cx| {
+                    for path in file_urls(&urls) {
+                        open_path(&path, cx);
+                    }
+                });
+            }
+        })
+        .detach();
+        cx.activate(true);
+    });
 }
 
 /// The paths of the `file://` URLs among `urls`.
@@ -165,7 +164,10 @@ fn percent_decode(s: &str) -> String {
     while i < b.len() {
         let hex = |c: u8| (c as char).to_digit(16);
         if b[i] == b'%'
-            && let (Some(h), Some(l)) = (b.get(i + 1).and_then(|&c| hex(c)), b.get(i + 2).and_then(|&c| hex(c)))
+            && let (Some(h), Some(l)) = (
+                b.get(i + 1).and_then(|&c| hex(c)),
+                b.get(i + 2).and_then(|&c| hex(c)),
+            )
         {
             out.push((h * 16 + l) as u8);
             i += 3;
@@ -180,7 +182,12 @@ fn percent_decode(s: &str) -> String {
 /// Help → Welcome Guide: the welcome guide in a window of its own (unsaved).
 pub fn open_welcome(cx: &mut App) {
     let (text, base) = welcome();
-    new_window(Some((text, None, base, "Welcome".to_string())), false, None, cx);
+    new_window(
+        Some((text, None, base, "Welcome".to_string())),
+        false,
+        None,
+        cx,
+    );
 }
 
 /// A blank window showing the Start dialog.
@@ -206,12 +213,7 @@ pub type Then = Box<dyn FnOnce(&mut App)>;
 
 /// Opens a window with `doc`, or a blank untitled document (with the Start dialog if `start`);
 /// `then` runs once it's open.
-pub fn new_window(
-    doc: Option<Doc>,
-    start: bool,
-    then: Option<Then>,
-    cx: &mut App,
-) {
+pub fn new_window(doc: Option<Doc>, start: bool, then: Option<Then>, cx: &mut App) {
     let (text, path, base, name) =
         doc.unwrap_or_else(|| (String::new(), None, None, "Untitled".to_string()));
     let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
@@ -332,10 +334,16 @@ pub fn open_path(path: &Path, cx: &mut App) {
                 if ws.is_blank(cx) {
                     window.remove_window();
                 }
-            }).ok();
+            })
+            .ok();
         }
     });
-    new_window(Some((text, Some(md), base, name)), false, Some(close_blank), cx);
+    new_window(
+        Some((text, Some(md), base, name)),
+        false,
+        Some(close_blank),
+        cx,
+    );
 }
 
 /// Shows `message` in the active window's status bar (and on stderr, with no window).

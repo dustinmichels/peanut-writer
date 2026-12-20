@@ -2,7 +2,9 @@
 //! already there). Footnotes: every note beside the sentence its mark is in.
 
 use gpui::{
-    Focusable,Context, Entity, EventEmitter, SharedString, Subscription, Window, div, prelude::*, px};
+    Context, Entity, EventEmitter, Focusable, SharedString, Subscription, Window, div, prelude::*,
+    px,
+};
 use render::notes::{self, NoteRow};
 use theme::{UI_FONT, theme};
 
@@ -41,11 +43,13 @@ impl FootnoteDialog {
             f.set_text(&existing.replace('\n', " "), cx);
             f
         });
-        let _subs = vec![cx.subscribe(&note, |this, _, e: &TextFieldEvent, cx| match e {
-            TextFieldEvent::Submit { .. } => this.submit(cx),
-            TextFieldEvent::Cancel => cx.emit(DialogEvent::Close),
-            _ => cx.notify(),
-        })];
+        let _subs = vec![
+            cx.subscribe(&note, |this, _, e: &TextFieldEvent, cx| match e {
+                TextFieldEvent::Submit { .. } => this.submit(cx),
+                TextFieldEvent::Cancel => cx.emit(DialogEvent::Close),
+                _ => cx.notify(),
+            }),
+        ];
         note.focus_handle(cx).focus(window, cx);
         Self {
             markdown,
@@ -166,7 +170,10 @@ impl Render for FootnotesDialog {
                     cx.emit(DialogEvent::GoTo(mark_end));
                     cx.emit(DialogEvent::Close);
                 }))
-                .child(excerpt(&r.excerpt, div().text_size(px(10.)).child(number.clone())));
+                .child(excerpt(
+                    &r.excerpt,
+                    div().text_size(px(10.)).child(number.clone()),
+                ));
             let note = match &r.note {
                 Some(n) => {
                     let at = n.text_from;
@@ -214,7 +221,13 @@ impl Render for FootnotesDialog {
                 .flex()
                 .flex_col()
                 .font_family(UI_FONT)
-                .child(div().id("fn-list").max_h(px(460.)).overflow_y_scroll().child(grid))
+                .child(
+                    div()
+                        .id("fn-list")
+                        .max_h(px(460.))
+                        .overflow_y_scroll()
+                        .child(grid),
+                )
                 .child(footer([
                     icon_btn("fn-new", "footprints", "New footnote…")
                         .tooltip(tooltip("Add a footnote at the cursor"))

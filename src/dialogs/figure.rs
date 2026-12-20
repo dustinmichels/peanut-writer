@@ -8,8 +8,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{
-    Focusable,
-    Bounds, Context, Entity, EventEmitter, ExternalPaths, MouseButton, MouseDownEvent,
+    Bounds, Context, Entity, EventEmitter, ExternalPaths, Focusable, MouseButton, MouseDownEvent,
     MouseMoveEvent, ObjectFit, Pixels, SharedString, Subscription, Window, canvas, div, img,
     prelude::*, px, relative,
 };
@@ -20,8 +19,8 @@ use theme::{UI_FONT, theme};
 use super::picture::{add_files, choose};
 use super::table::caption_row;
 use super::{
-    DialogEvent, apply, btn, card, caret, check, disabled, excerpt, field, files, footer,
-    icon_btn, input, seg, segs,
+    DialogEvent, apply, btn, card, caret, check, disabled, excerpt, field, files, footer, icon_btn,
+    input, seg, segs,
 };
 use crate::text_field::{TextField, TextFieldEvent};
 use crate::ui::{icon, modal, tooltip};
@@ -35,7 +34,12 @@ struct Rect {
     h: f32,
 }
 
-const WHOLE: Rect = Rect { x: 0., y: 0., w: 1., h: 1. };
+const WHOLE: Rect = Rect {
+    x: 0.,
+    y: 0.,
+    w: 1.,
+    h: 1.,
+};
 
 enum Drag {
     /// Drawing a new crop from this corner.
@@ -60,7 +64,10 @@ impl Crop {
         let f = |v: Pixels, o: Pixels, s: Pixels| {
             (f32::from(v - o) / f32::from(s).max(1.)).clamp(0., 1.)
         };
-        (f(p.x, b.origin.x, b.size.width), f(p.y, b.origin.y, b.size.height))
+        (
+            f(p.x, b.origin.x, b.size.width),
+            f(p.y, b.origin.y, b.size.height),
+        )
     }
 
     /// The crop in the picture's pixels: x, y, width, height.
@@ -130,17 +137,24 @@ impl FigureDialog {
         let mentions = items::mentions(&markdown, &scan, &item.label);
         // The built-in borders, then the template's own, then one the figure names that
         // neither has (from another template), kept as it is.
-        let mut borders: Vec<(String, String)> = [("line", "Line"), ("rounded", "Rounded"), ("shadow", "Shadow")]
-            .into_iter()
-            .map(|(a, b)| (a.to_string(), b.to_string()))
-            .collect();
+        let mut borders: Vec<(String, String)> = [
+            ("line", "Line"),
+            ("rounded", "Rounded"),
+            ("shadow", "Shadow"),
+        ]
+        .into_iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
         for b in template_borders {
             if !borders.iter().any(|x| x.0 == b.0) {
                 borders.push(b);
             }
         }
         if !item.border.is_empty() && !borders.iter().any(|x| x.0 == item.border) {
-            borders.push((item.border.clone(), format!("{} (not in this template)", item.border)));
+            borders.push((
+                item.border.clone(),
+                format!("{} (not in this template)", item.border),
+            ));
         }
         let caption = cx.new(|cx| {
             let mut f = TextField::new("Describe the picture", cx);
@@ -181,7 +195,11 @@ impl FigureDialog {
         caption.focus_handle(cx).focus(window, cx);
         let pictures = item.pictures.clone();
         let mut this = Self {
-            columns: if item.columns > 0 { item.columns } else { pictures.len().min(3) },
+            columns: if item.columns > 0 {
+                item.columns
+            } else {
+                pictures.len().min(3)
+            },
             label_touched: !item.label.is_empty(),
             auto_width: item.width == 0.,
             width: if item.width > 0. { item.width } else { 70. },
@@ -272,7 +290,9 @@ impl FigureDialog {
             let Some(dir) = this.dir.clone() else { return };
             match add_files(&dir, &paths) {
                 Ok(srcs) => {
-                    if let (Some(src), Some(p)) = (srcs.into_iter().next(), this.pictures.get_mut(i)) {
+                    if let (Some(src), Some(p)) =
+                        (srcs.into_iter().next(), this.pictures.get_mut(i))
+                    {
                         p.src = src;
                     }
                     this.sync_names(cx);
@@ -318,7 +338,12 @@ impl FigureDialog {
         if inside && r != WHOLE {
             c.drag = Some(Drag::Offset(px_ - r.x, py - r.y));
         } else {
-            c.rect = Rect { x: px_, y: py, w: 0., h: 0. };
+            c.rect = Rect {
+                x: px_,
+                y: py,
+                w: 0.,
+                h: 0.,
+            };
             c.drag = Some(Drag::Anchor(px_, py));
         }
         cx.notify();
@@ -380,7 +405,8 @@ impl FigureDialog {
             .iter()
             .filter_map(|(src, ext, f)| {
                 let n = f.read(cx).text().trim().to_string();
-                (!n.is_empty() && n != split_name(src).0).then(|| (src.clone(), format!("{n}{ext}")))
+                (!n.is_empty() && n != split_name(src).0)
+                    .then(|| (src.clone(), format!("{n}{ext}")))
             })
             .collect();
         let renamed = match (&self.dir, names.is_empty()) {
@@ -404,7 +430,10 @@ impl FigureDialog {
         self.names = names
             .into_iter()
             .map(|(src, ext, f)| {
-                let src = renamed.iter().find(|r| r.0 == src).map_or(src, |r| r.1.clone());
+                let src = renamed
+                    .iter()
+                    .find(|r| r.0 == src)
+                    .map_or(src, |r| r.1.clone());
                 (src, ext, f)
             })
             .collect();
@@ -418,7 +447,12 @@ impl FigureDialog {
             columns: self.columns,
             border: self.border.clone(),
         };
-        Some(items::set_figure(&self.markdown, &self.item, &spec, &renamed))
+        Some(items::set_figure(
+            &self.markdown,
+            &self.item,
+            &spec,
+            &renamed,
+        ))
     }
 
     fn submit(&mut self, cx: &mut Context<Self>) {
@@ -482,8 +516,14 @@ impl FigureDialog {
                     .cursor_crosshair()
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::crop_down))
                     .on_mouse_move(cx.listener(Self::crop_move))
-                    .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| this.crop_up(cx)))
-                    .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| this.crop_up(cx)))
+                    .on_mouse_up(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| this.crop_up(cx)),
+                    )
+                    .on_mouse_up_out(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| this.crop_up(cx)),
+                    )
                     .child(img(c.path.clone()).absolute().size_full())
                     .child(
                         canvas(move |bounds, _, _| stage.set(bounds), |_, _, _, _| {})
@@ -507,11 +547,17 @@ impl FigureDialog {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(div().flex_1().text_size(px(12.)).text_color(t.muted).child(if whole {
-                        "Drag over the picture to choose the part to keep.".to_string()
-                    } else {
-                        format!("{pw} × {ph} px")
-                    }))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(12.))
+                            .text_color(t.muted)
+                            .child(if whole {
+                                "Drag over the picture to choose the part to keep.".to_string()
+                            } else {
+                                format!("{pw} × {ph} px")
+                            }),
+                    )
                     .child(
                         disabled(btn("crop-reset", "Reset", false), whole)
                             .tooltip(tooltip("Reset: select the whole picture again"))
@@ -542,7 +588,13 @@ impl FigureDialog {
             )
     }
 
-    fn render_picture(&self, i: usize, p: &Picture, grid: bool, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+    fn render_picture(
+        &self,
+        i: usize,
+        p: &Picture,
+        grid: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
         let t = theme();
         let n = self.pictures.len();
         let shown = match self.path(&p.src) {
@@ -555,7 +607,15 @@ impl FigureDialog {
                 .p(px(if grid { 16. } else { 30. }))
                 .text_size(px(11.5))
                 .text_color(t.muted)
-                .child(format!("{}: {}", if grid { "Not found" } else { "Picture not found" }, p.src))
+                .child(format!(
+                    "{}: {}",
+                    if grid {
+                        "Not found"
+                    } else {
+                        "Picture not found"
+                    },
+                    p.src
+                ))
                 .into_any_element(),
         };
         let cell_tool = |id: &'static str, name: &str, tip: &'static str, off: bool| {
@@ -577,7 +637,9 @@ impl FigureDialog {
             .id(("figure-pic", i))
             .group("figure-cell")
             .relative()
-            .when(grid, |d| d.w(relative(1. / self.columns.max(1) as f32)).p(px(4.)))
+            .when(grid, |d| {
+                d.w(relative(1. / self.columns.max(1) as f32)).p(px(4.))
+            })
             .child(shown)
             .when(grid, |d| {
                 d.child(
@@ -599,39 +661,60 @@ impl FigureDialog {
                                 .bg(t.surface)
                                 .border_1()
                                 .border_color(t.border)
-                                .child(cell_tool("pic-earlier", "chevron-left", "Move earlier", i == 0).on_click(
-                                    cx.listener(move |this, _, _, cx| {
-                                        if i > 0 {
-                                            this.pictures.swap(i, i - 1);
-                                            cx.notify();
-                                        }
-                                    }),
-                                ))
-                                .child(cell_tool("pic-later", "chevron-right", "Move later", i + 1 == n).on_click(
-                                    cx.listener(move |this, _, _, cx| {
-                                        if i + 1 < this.pictures.len() {
-                                            this.pictures.swap(i, i + 1);
-                                            cx.notify();
-                                        }
-                                    }),
-                                ))
-                                .child(cell_tool("pic-replace", "image-up", "Replace picture", false).on_click(
-                                    cx.listener(move |this, _, _, cx| this.replace(i, cx)),
-                                ))
-                                .child(cell_tool("pic-crop", "crop", "Crop picture", !can_crop).on_click(
-                                    cx.listener(move |this, _, _, cx| {
-                                        if can_crop {
-                                            this.start_crop(i, cx)
-                                        }
-                                    }),
-                                ))
-                                .child(cell_tool("pic-remove", "x", "Remove from the grid", false).on_click(
-                                    cx.listener(move |this, _, _, cx| {
-                                        let was = this.pictures.len();
-                                        this.pictures.remove(i);
-                                        this.pictures_changed(was, cx);
-                                    }),
-                                )),
+                                .child(
+                                    cell_tool(
+                                        "pic-earlier",
+                                        "chevron-left",
+                                        "Move earlier",
+                                        i == 0,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |this, _, _, cx| {
+                                            if i > 0 {
+                                                this.pictures.swap(i, i - 1);
+                                                cx.notify();
+                                            }
+                                        },
+                                    )),
+                                )
+                                .child(
+                                    cell_tool(
+                                        "pic-later",
+                                        "chevron-right",
+                                        "Move later",
+                                        i + 1 == n,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |this, _, _, cx| {
+                                            if i + 1 < this.pictures.len() {
+                                                this.pictures.swap(i, i + 1);
+                                                cx.notify();
+                                            }
+                                        },
+                                    )),
+                                )
+                                .child(
+                                    cell_tool("pic-replace", "image-up", "Replace picture", false)
+                                        .on_click(
+                                            cx.listener(move |this, _, _, cx| this.replace(i, cx)),
+                                        ),
+                                )
+                                .child(
+                                    cell_tool("pic-crop", "crop", "Crop picture", !can_crop)
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            if can_crop {
+                                                this.start_crop(i, cx)
+                                            }
+                                        })),
+                                )
+                                .child(
+                                    cell_tool("pic-remove", "x", "Remove from the grid", false)
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            let was = this.pictures.len();
+                                            this.pictures.remove(i);
+                                            this.pictures_changed(was, cx);
+                                        })),
+                                ),
                         ),
                 )
             })
@@ -646,7 +729,9 @@ impl Render for FigureDialog {
         let cropping = self.crop.is_some();
         // The picture, or the grid, as placed.
         let frame = div()
-            .when(!self.auto_width, |d| d.w(relative(self.width as f32 / 100.)))
+            .when(!self.auto_width, |d| {
+                d.w(relative(self.width as f32 / 100.))
+            })
             .when(self.auto_width && grid, |d| d.w_full())
             .when(!self.border.is_empty(), |d| {
                 let d = d.p(px(2.));
@@ -686,7 +771,9 @@ impl Render for FigureDialog {
                 _ => d.items_center(),
             })
             .drag_over::<ExternalPaths>(move |s, _, _, _| s.border_color(t.accent))
-            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| this.add(paths.paths().to_vec(), cx)))
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                this.add(paths.paths().to_vec(), cx)
+            }))
             .map(|d| match &self.crop {
                 Some(c) => d.child(self.render_crop(c, cx)),
                 None => d.child(frame).child(
@@ -698,14 +785,18 @@ impl Render for FigureDialog {
                 ),
             });
 
-        let names = div().flex().flex_col().gap(px(4.)).children(self.names.iter().map(|(_, ext, f)| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .child(input(f).flex_1())
-                .child(div().text_color(t.muted).child(ext.clone()))
-        }));
+        let names = div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .children(self.names.iter().map(|(_, ext, f)| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(input(f).flex_1())
+                    .child(div().text_color(t.muted).child(ext.clone()))
+            }));
         let n_mentions = self.mentions.len();
         let label_hint: SharedString = match n_mentions {
             0 => "Used by cross-references.".into(),
@@ -718,34 +809,48 @@ impl Render for FigureDialog {
             .gap(px(8.))
             .h(px(30.))
             .child(
-                check("fig-auto-width", if grid { "Full width" } else { "Natural" }, self.auto_width)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.auto_width = !this.auto_width;
-                        cx.notify();
-                    })),
+                check(
+                    "fig-auto-width",
+                    if grid { "Full width" } else { "Natural" },
+                    self.auto_width,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.auto_width = !this.auto_width;
+                    cx.notify();
+                })),
             )
             .child(
                 segs()
                     .when(self.auto_width, |d| d.opacity(0.4))
-                    .child(seg("fig-narrower", "−", false).tooltip(tooltip("Narrower")).on_click(
-                        cx.listener(|this, _, _, cx| {
-                            this.auto_width = false;
-                            this.width = (this.width - 5.).max(10.);
-                            cx.notify();
-                        }),
-                    ))
-                    .child(div().w(px(44.)).flex().justify_center().child(if self.auto_width {
-                        String::new()
-                    } else {
-                        format!("{}%", self.width.round())
-                    }))
-                    .child(seg("fig-wider", "+", false).tooltip(tooltip("Wider")).on_click(
-                        cx.listener(|this, _, _, cx| {
-                            this.auto_width = false;
-                            this.width = (this.width + 5.).min(100.);
-                            cx.notify();
-                        }),
-                    )),
+                    .child(
+                        seg("fig-narrower", "−", false)
+                            .tooltip(tooltip("Narrower"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.auto_width = false;
+                                this.width = (this.width - 5.).max(10.);
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .w(px(44.))
+                            .flex()
+                            .justify_center()
+                            .child(if self.auto_width {
+                                String::new()
+                            } else {
+                                format!("{}%", self.width.round())
+                            }),
+                    )
+                    .child(
+                        seg("fig-wider", "+", false)
+                            .tooltip(tooltip("Wider"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.auto_width = false;
+                                this.width = (this.width + 5.).min(100.);
+                                cx.notify();
+                            })),
+                    ),
             );
         let position = |id: &'static str, value: &'static str, name: &str, tip: &'static str| {
             seg(id, icon(name).size(px(15.)), self.position == value)
@@ -765,47 +870,74 @@ impl Render for FigureDialog {
             .child(
                 segs()
                     .child(position("fig-left", "left", "align-left", "Position: left"))
-                    .child(position("fig-center", "", "align-center", "Position: centered"))
-                    .child(position("fig-right", "right", "align-right", "Position: right")),
+                    .child(position(
+                        "fig-center",
+                        "",
+                        "align-center",
+                        "Position: centered",
+                    ))
+                    .child(position(
+                        "fig-right",
+                        "right",
+                        "align-right",
+                        "Position: right",
+                    )),
             )
-            .child(check("fig-wrap", "Wrap text around it", self.wrap).on_click(cx.listener(
-                |this, _, _, cx| {
-                    this.wrap = !this.wrap;
-                    if this.wrap && this.position.is_empty() {
-                        this.position = "left".into();
-                    }
-                    cx.notify();
-                },
-            )));
-        let borders = segs().flex_wrap().child(
-            seg("fig-border-none", "None", self.border.is_empty())
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.border.clear();
+            .child(
+                check("fig-wrap", "Wrap text around it", self.wrap).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.wrap = !this.wrap;
+                        if this.wrap && this.position.is_empty() {
+                            this.position = "left".into();
+                        }
+                        cx.notify();
+                    },
+                )),
+            );
+        let borders = segs()
+            .flex_wrap()
+            .child(
+                seg("fig-border-none", "None", self.border.is_empty()).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.border.clear();
+                        cx.notify();
+                    },
+                )),
+            )
+            .children(self.borders.iter().enumerate().map(|(i, (id, name))| {
+                let id = id.clone();
+                seg(("fig-border", i), name.clone(), self.border == id).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.border = id.clone();
+                        cx.notify();
+                    },
+                ))
+            }));
+        let columns = segs()
+            .child(
+                seg("fig-cols-less", "−", false).on_click(cx.listener(|this, _, _, cx| {
+                    this.columns = this.columns.saturating_sub(1).max(1);
                     cx.notify();
                 })),
-        ).children(self.borders.iter().enumerate().map(|(i, (id, name))| {
-            let id = id.clone();
-            seg(("fig-border", i), name.clone(), self.border == id).on_click(cx.listener(
-                move |this, _, _, cx| {
-                    this.border = id.clone();
+            )
+            .child(
+                div()
+                    .w(px(32.))
+                    .flex()
+                    .justify_center()
+                    .child(self.columns.to_string()),
+            )
+            .child(
+                seg("fig-cols-more", "+", false).on_click(cx.listener(|this, _, _, cx| {
+                    this.columns = (this.columns + 1).min(this.pictures.len());
                     cx.notify();
-                },
-            ))
-        }));
-        let columns = segs()
-            .child(seg("fig-cols-less", "−", false).on_click(cx.listener(|this, _, _, cx| {
-                this.columns = this.columns.saturating_sub(1).max(1);
-                cx.notify();
-            })))
-            .child(div().w(px(32.)).flex().justify_center().child(self.columns.to_string()))
-            .child(seg("fig-cols-more", "+", false).on_click(cx.listener(|this, _, _, cx| {
-                this.columns = (this.columns + 1).min(this.pictures.len());
-                cx.notify();
-            })));
+                })),
+            );
         let empty_caption = self.caption.read(cx).text().trim().is_empty();
         let this = cx.entity().downgrade();
         let on_add = move |citation: bool, _: &mut Window, cx: &mut gpui::App| {
-            this.update(cx, |this, cx| this.add_in_caption(citation, cx)).ok();
+            this.update(cx, |this, cx| this.add_in_caption(citation, cx))
+                .ok();
         };
         let main = div()
             .flex_1()

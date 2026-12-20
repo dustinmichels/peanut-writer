@@ -51,7 +51,10 @@ pub fn read(b: &[u8], e: &Entry, max: usize) -> Result<Vec<u8>, String> {
     if u32_at(b, at) != Some(0x04034b50) {
         return Err(bad());
     }
-    let start = at + 30 + u16_at(b, at + 26).ok_or_else(bad)? as usize + u16_at(b, at + 28).ok_or_else(bad)? as usize;
+    let start = at
+        + 30
+        + u16_at(b, at + 26).ok_or_else(bad)? as usize
+        + u16_at(b, at + 28).ok_or_else(bad)? as usize;
     let packed = b.get(start..start + e.packed).ok_or_else(bad)?;
     let mut out = Vec::new();
     match e.method {

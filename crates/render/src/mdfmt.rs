@@ -55,14 +55,21 @@ impl Oxfmt {
     pub fn find() -> Result<Oxfmt, String> {
         let name = if cfg!(windows) { "oxfmt.exe" } else { "oxfmt" };
         let mut candidates = Vec::new();
-        if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+        if let Some(dir) = std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(Path::to_path_buf))
+        {
             candidates.push(dir.join(name));
         }
         // Not a mise shim: it picks a version by the working folder.
         if let Some(path) = std::env::var_os("PATH") {
             candidates.extend(
                 std::env::split_paths(&path)
-                    .filter(|d| !d.to_string_lossy().replace('\\', "/").contains("/mise/shims"))
+                    .filter(|d| {
+                        !d.to_string_lossy()
+                            .replace('\\', "/")
+                            .contains("/mise/shims")
+                    })
                     .map(|d| d.join(name)),
             );
         }
@@ -110,11 +117,14 @@ impl Oxfmt {
         let result = self.run(&dir, &md);
         let _ = std::fs::remove_dir_all(&dir);
         let formatted = result?;
-        let out = put_equation_attrs(&formatted, &attrs).ok_or("formatting would lose equation labels")?;
+        let out = put_equation_attrs(&formatted, &attrs)
+            .ok_or("formatting would lose equation labels")?;
         // oxfmt reads some Markdown differently from the app: there its
         // layout would change the document, so it's not used.
         if block_boundaries(&out) != block_boundaries(src) || reading(&out) != reading(src) {
-            return Err("formatting would change how the document reads, so it's left as written".into());
+            return Err(
+                "formatting would change how the document reads, so it's left as written".into(),
+            );
         }
         Ok(out)
     }
@@ -122,7 +132,8 @@ impl Oxfmt {
     fn run(&self, dir: &Path, md: &str) -> Result<String, String> {
         let (cfg, file) = (dir.join("oxfmt.json"), dir.join("document.md"));
         // Code blocks keep their code as written.
-        std::fs::write(&cfg, r#"{"embeddedLanguageFormatting": "off"}"#).map_err(|e| e.to_string())?;
+        std::fs::write(&cfg, r#"{"embeddedLanguageFormatting": "off"}"#)
+            .map_err(|e| e.to_string())?;
         std::fs::write(&file, md).map_err(|e| e.to_string())?;
         let mut child = Command::new(&self.bin)
             .arg("--config")
@@ -152,7 +163,11 @@ impl Oxfmt {
                 let _ = e.read_to_string(&mut msg);
             }
             let msg = msg.trim();
-            return Err(if msg.is_empty() { status.to_string() } else { msg.to_string() });
+            return Err(if msg.is_empty() {
+                status.to_string()
+            } else {
+                msg.to_string()
+            });
         }
         std::fs::read_to_string(&file).map_err(|e| e.to_string())
     }
@@ -191,13 +206,17 @@ fn reading(src: &str) -> String {
     let mut d = crate::doc::parse(src, None);
     d.warnings.clear();
     let json = serde_json::to_string(&d).unwrap_or_default();
-    SPACES.replace_all(&LINE.replace_all(&json, ""), " ").into_owned()
+    SPACES
+        .replace_all(&LINE.replace_all(&json, ""), " ")
+        .into_owned()
 }
 
 // A line's quote markers and list marker, before its content.
-static CONTAINER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(?:[ \t]*>)*[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?[ \t]*").unwrap());
-static MATH_CLOSE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\$\$[ \t]*(\{[^{}]*\})?[ \t]*$").unwrap());
+static CONTAINER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:[ \t]*>)*[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?[ \t]*").unwrap()
+});
+static MATH_CLOSE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\$\$[ \t]*(\{[^{}]*\})?[ \t]*$").unwrap());
 static ATX_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^( {0,3}#{1,6}[ \t]+)(.*?)([ \t]+#+)?[ \t]*$").unwrap());
 static FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^ {0,3}(`{3,}|~{3,})").unwrap());
@@ -223,11 +242,16 @@ fn trim_eol(line: &str) -> &str {
 
 /// Tracks code fences line by line; true when `body` is a fence line.
 fn fence_line(body: &str, open: &mut String) -> bool {
-    let Some(c) = FENCE.captures(body) else { return false };
+    let Some(c) = FENCE.captures(body) else {
+        return false;
+    };
     let (m0, m1) = (c.get(0).unwrap(), &c[1]);
     if open.is_empty() {
         *open = m1.to_string();
-    } else if m1.as_bytes()[0] == open.as_bytes()[0] && m1.len() >= open.len() && body[m0.end()..].trim().is_empty() {
+    } else if m1.as_bytes()[0] == open.as_bytes()[0]
+        && m1.len() >= open.len()
+        && body[m0.end()..].trim().is_empty()
+    {
         open.clear();
     }
     true
@@ -275,7 +299,11 @@ fn take_equation_attrs(src: &str) -> (String, Vec<String>, bool) {
         let mut a = String::new();
         if let Some(g) = MATH_CLOSE.captures(body).and_then(|c| c.get(1)) {
             a = g.as_str().to_string();
-            lines[i] = format!("{}{}", body[..g.start()].trim_end_matches([' ', '\t']), &line[body.len()..]);
+            lines[i] = format!(
+                "{}{}",
+                body[..g.start()].trim_end_matches([' ', '\t']),
+                &line[body.len()..]
+            );
         }
         attrs.push(a);
     }
@@ -331,7 +359,12 @@ fn level(c: &Captures) -> usize {
 pub fn case_headings(src: &str, recase: fn(&str) -> String) -> String {
     each_heading(src, |body, c| {
         let t = c.get(2).unwrap();
-        format!("{}{}{}", &body[..t.start()], recase(t.as_str()), &body[t.end()..])
+        format!(
+            "{}{}{}",
+            &body[..t.start()],
+            recase(t.as_str()),
+            &body[t.end()..]
+        )
     })
 }
 
@@ -383,8 +416,26 @@ pub fn shift_headings(src: &str, by: i32) -> String {
 fn minor(w: &str) -> bool {
     matches!(
         w,
-        "a" | "an" | "the" | "and" | "as" | "but" | "for" | "if" | "nor" | "or" | "so" | "yet" | "at" | "by"
-            | "in" | "of" | "on" | "per" | "to" | "via" | "vs"
+        "a" | "an"
+            | "the"
+            | "and"
+            | "as"
+            | "but"
+            | "for"
+            | "if"
+            | "nor"
+            | "or"
+            | "so"
+            | "yet"
+            | "at"
+            | "by"
+            | "in"
+            | "of"
+            | "on"
+            | "per"
+            | "to"
+            | "via"
+            | "vs"
     )
 }
 
@@ -408,7 +459,12 @@ pub fn sentence_case(text: &str) -> String {
     let names = has_lower_major(text);
     each_word(text, |w, first, _, before| {
         let lower = w.to_lowercase();
-        if first || starts_phrase(before) || lower == "i" || lower.starts_with("i'") || lower.starts_with("i’") {
+        if first
+            || starts_phrase(before)
+            || lower == "i"
+            || lower.starts_with("i'")
+            || lower.starts_with("i’")
+        {
             capitalize(w)
         } else if names {
             w.to_string()
@@ -433,8 +489,15 @@ fn has_lower_major(text: &str) -> bool {
 fn each_word(text: &str, mut recase: impl FnMut(&str, bool, bool, &str) -> String) -> String {
     let mut words = Vec::new();
     let mut at = 0;
-    for (from, to) in PROTECTED.find_iter(text).map(|m| (m.start(), m.end())).chain([(text.len(), text.len())]) {
-        words.extend(WORD.find_iter(&text[at..from]).map(|w| (at + w.start(), at + w.end())));
+    for (from, to) in PROTECTED
+        .find_iter(text)
+        .map(|m| (m.start(), m.end()))
+        .chain([(text.len(), text.len())])
+    {
+        words.extend(
+            WORD.find_iter(&text[at..from])
+                .map(|w| (at + w.start(), at + w.end())),
+        );
         at = to;
     }
     let mut out = String::with_capacity(text.len());
@@ -456,12 +519,15 @@ fn each_word(text: &str, mut recase: impl FnMut(&str, bool, bool, &str) -> Strin
 
 fn capitalize(w: &str) -> String {
     let mut cs = w.chars();
-    cs.next().map_or_else(String::new, |c| c.to_uppercase().chain(cs).collect())
+    cs.next()
+        .map_or_else(String::new, |c| c.to_uppercase().chain(cs).collect())
 }
 
 /// Whether w has a digit, or a capital after its first letter.
 fn keep_as_is(w: &str) -> bool {
-    w.chars().enumerate().any(|(i, c)| c.is_numeric() || (i > 0 && c.is_uppercase()))
+    w.chars()
+        .enumerate()
+        .any(|(i, c)| c.is_numeric() || (i > 0 && c.is_uppercase()))
 }
 
 /// Whether the word after `before` begins a phrase (after a colon, a dash,
@@ -484,20 +550,32 @@ mod tests {
             ("the lord of the rings", "The Lord of the Rings"),
             ("The Lord Of The Rings", "The Lord of the Rings"),
             ("what we are up to", "What We Are Up To"),
-            ("results: a summary of the findings", "Results: A Summary of the Findings"),
+            (
+                "results: a summary of the findings",
+                "Results: A Summary of the Findings",
+            ),
             ("NASA and the iPhone in 3D", "NASA and the iPhone in 3D"),
             ("don't panic", "Don't Panic"),
             ("über alles", "Über Alles"),
             ("using `the_api` in go", "Using `the_api` in Go"),
             ("see @fig:the-chart for more", "See @fig:the-chart for More"),
             ("intro {#sec:the-intro}", "Intro {#sec:the-intro}"),
-            ("a [link to it](https://x.io/a/the)", "A [Link to It](https://x.io/a/the)"),
-            ("see [it](https://x.io/A_(b)_the)", "See [It](https://x.io/A_(b)_the)"),
+            (
+                "a [link to it](https://x.io/a/the)",
+                "A [Link to It](https://x.io/a/the)",
+            ),
+            (
+                "see [it](https://x.io/A_(b)_the)",
+                "See [It](https://x.io/A_(b)_the)",
+            ),
             ("*what* is *the* point", "*What* Is *the* Point"),
             ("the $\\sin x$ of a wave", "The $\\sin x$ of a Wave"),
             ("the $a \\$ b$ of it", "The $a \\$ b$ of It"),
             ("re\u{301}sume\u{301} tips", "Re\u{301}sume\u{301} Tips"),
-            ("getting started with node.js", "Getting Started With Node.js"),
+            (
+                "getting started with node.js",
+                "Getting Started With Node.js",
+            ),
             ("e.g. the config.yaml file", "E.g. the Config.yaml File"),
         ] {
             assert_eq!(title_case(inp), want, "{inp:?}");
@@ -508,15 +586,27 @@ mod tests {
     fn sentence_case_cases() {
         for (inp, want) in [
             ("The Lord Of The Rings", "The lord of the rings"),
-            ("results: A Summary Of The Findings", "Results: A summary of the findings"),
+            (
+                "results: A Summary Of The Findings",
+                "Results: A summary of the findings",
+            ),
             ("NASA And The iPhone In 3D", "NASA and the iPhone in 3D"),
-            ("what I'm Doing And Why I Care", "What I'm doing and why I care"),
+            (
+                "what I'm Doing And Why I Care",
+                "What I'm doing and why I care",
+            ),
             ("Using `The_API` In Go", "Using `The_API` in go"),
             ("See @fig:The-Chart For More", "See @fig:The-Chart for more"),
             ("*What* Is *The* Point", "*What* is *the* point"),
             ("The U.S. Economy", "The U.S. economy"),
-            ("week 4: fight and build in Boston (Sep 29)", "Week 4: Fight and build in Boston (Sep 29)"),
-            ("Fight And Build In Boston (Sep 29)", "Fight and build in boston (sep 29)"),
+            (
+                "week 4: fight and build in Boston (Sep 29)",
+                "Week 4: Fight and build in Boston (Sep 29)",
+            ),
+            (
+                "Fight And Build In Boston (Sep 29)",
+                "Fight and build in boston (sep 29)",
+            ),
         ] {
             assert_eq!(sentence_case(inp), want, "{inp:?}");
         }
@@ -527,7 +617,10 @@ mod tests {
         let inp = "---\ntitle: the front matter\n---\n\n# the first part ##\n\nbody text of the part\n\n````md\n# a fenced heading\n```\n# still fenced\n````\n\n   ## the last part\n";
         let want = "---\ntitle: the front matter\n---\n\n# The First Part ##\n\nbody text of the part\n\n````md\n# a fenced heading\n```\n# still fenced\n````\n\n   ## The Last Part\n";
         assert_eq!(case_headings(inp, title_case), want);
-        assert_eq!(case_headings("---\n\n# the first part\n", title_case), "---\n\n# The First Part\n");
+        assert_eq!(
+            case_headings("---\n\n# the first part\n", title_case),
+            "---\n\n# The First Part\n"
+        );
     }
 
     #[test]
@@ -545,7 +638,10 @@ mod tests {
         let down = "---\ntitle: x\n---\n\n# Part\n\n```\n## fenced\n```\n\n  ## Detail ##\n";
         assert_eq!(shift_headings(inp, -1), down);
         assert_eq!(shift_headings(down, 1), inp);
-        for (s, by) in [("# Part\n\n## Detail\n", -1), ("## Part\n\n###### Deepest\n", 1)] {
+        for (s, by) in [
+            ("# Part\n\n## Detail\n", -1),
+            ("## Part\n\n###### Deepest\n", 1),
+        ] {
             assert_eq!(shift_headings(s, by), s);
         }
     }
@@ -558,7 +654,10 @@ mod tests {
         let Ok(o) = Oxfmt::find() else { return };
         let got = o.format(MESSY).unwrap();
         assert_ne!(got, MESSY, "nothing was formatted");
-        assert!(got.contains("const a = {b:1}\n"), "code was formatted:\n{got}");
+        assert!(
+            got.contains("const a = {b:1}\n"),
+            "code was formatted:\n{got}"
+        );
         assert_eq!(o.format(&got).unwrap(), got, "formatting isn't stable");
     }
 

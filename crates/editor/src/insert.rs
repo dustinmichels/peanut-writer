@@ -172,7 +172,13 @@ pub fn write_table(rows: &[Vec<String>]) -> String {
         })
         .collect();
     let widths: Vec<usize> = (0..n)
-        .map(|i| rows.iter().map(|r| r[i].chars().count()).max().unwrap_or(0).max(3))
+        .map(|i| {
+            rows.iter()
+                .map(|r| r[i].chars().count())
+                .max()
+                .unwrap_or(0)
+                .max(3)
+        })
         .collect();
     let line = |r: &Vec<String>| {
         let cells: Vec<String> = r
@@ -182,7 +188,10 @@ pub fn write_table(rows: &[Vec<String>]) -> String {
             .collect();
         format!("| {} |", cells.join(" | "))
     };
-    let delim: Vec<String> = widths.iter().map(|&w| format!(" {} ", "-".repeat(w))).collect();
+    let delim: Vec<String> = widths
+        .iter()
+        .map(|&w| format!(" {} ", "-".repeat(w)))
+        .collect();
     let mut out = vec![line(&rows[0]), format!("|{}|", delim.join("|"))];
     out.extend(rows[1..].iter().map(line));
     out.join("\n")
@@ -249,7 +258,9 @@ fn tsv_rows(src: &str) -> Vec<Vec<String>> {
 fn html_rows(html: &str) -> Vec<Vec<String>> {
     let lower = html.to_ascii_lowercase();
     let start = lower.find("<table").unwrap_or(0);
-    let end = lower[start..].find("</table").map_or(html.len(), |e| start + e);
+    let end = lower[start..]
+        .find("</table")
+        .map_or(html.len(), |e| start + e);
     let mut rows = Vec::new();
     let mut at = start;
     while let Some(tr) = lower[at..end].find("<tr") {
@@ -317,12 +328,20 @@ mod tests {
             Some("| A   | B & C |\n| --- | ----- |\n| 1   | x\\|y  |")
         );
         assert_eq!(paste_table_from("just text"), None);
-        assert_eq!(paste_table_from("one\ttwo").as_deref(), Some("| one | two |\n| --- | --- |"));
+        assert_eq!(
+            paste_table_from("one\ttwo").as_deref(),
+            Some("| one | two |\n| --- | --- |")
+        );
     }
 
     #[test]
     fn slash_filtering() {
-        let ids = |q| slash_matches(q).into_iter().map(|x| x.0).collect::<Vec<_>>();
+        let ids = |q| {
+            slash_matches(q)
+                .into_iter()
+                .map(|x| x.0)
+                .collect::<Vec<_>>()
+        };
         assert_eq!(ids("pic"), ["picture", "pictureGrid"]);
         assert_eq!(ids("break"), ["pageBreak"]);
         assert!(ids("").len() == SLASH_ITEMS.len());
