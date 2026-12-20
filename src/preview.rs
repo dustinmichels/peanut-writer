@@ -17,6 +17,11 @@ use theme::theme;
 const PAD_TOP: f32 = 26.;
 const PAGE_GAP: f32 = 18.;
 const SIDE: f32 = 28.;
+const PAD_BOTTOM: f32 = 40.;
+/// Zoom in or out a step: ×1.15, from 30% to 300%.
+pub const ZOOM_STEP: f32 = 1.15;
+const ZOOM_MIN: f32 = 0.3;
+const ZOOM_MAX: f32 = 3.;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Zoom {
@@ -27,8 +32,10 @@ pub enum Zoom {
 pub enum PreviewEvent {
     /// The user scrolled the pages to this fractional 0-based source line.
     Scrolled(f32),
-    /// The user clicked a page where this 0-based source line is drawn.
+    /// The user clicked a link to this 0-based source line (a table of contents entry).
     Clicked(usize),
+    /// The user clicked a page where this fractional 0-based source line is drawn.
+    Picked(f32),
     /// A compile finished.
     Updated,
 }
@@ -201,7 +208,7 @@ impl Preview {
                 if width <= 0. {
                     1.
                 } else {
-                    ((width - 2. * SIDE) / page_w).clamp(0.3, 4.)
+                    ((width - 2. * SIDE) / page_w).clamp(ZOOM_MIN, ZOOM_MAX)
                 }
             }
         }
@@ -221,14 +228,34 @@ impl Preview {
     }
 
     pub fn zoom_by(&mut self, step: f32, cx: &mut Context<Self>) {
-        let s = (self.scale() * step).clamp(0.3, 4.);
-        self.zoom = Zoom::Scale(s);
-        cx.notify();
+        let s = (self.scale() * step).clamp(ZOOM_MIN, ZOOM_MAX);
+        self.set_zoom(Zoom::Scale(s), cx);
     }
 
     pub fn zoom_fit(&mut self, cx: &mut Context<Self>) {
-        self.zoom = Zoom::Fit;
-        cx.notify();
+        self.set_zoom(Zoom::Fit, cx);
+    }
+
+    /// Zooms, keeping the line at the top where it was (the editor's, when linked).
+    fn set_zoom(&mut self, zoom: Zoom, cx: &mut Context<Self>) {
+        let line = interpolate(&self.anchors(), f32::from(-self.scroll.offset().y) + 12., true);
+        self.zoom = zoom;
+        self.scroll_to_line(line, cx);
+    }
+
+    /// The furthest the pages scroll down, worked out from their sizes: right even before
+    /// pages just typeset or zoomed are laid out.
+    fn max_scroll(&self) -> f32 {
+        let scale = self.scale();
+        let content = PAD_TOP
+            + PAD_BOTTOM
+            + self
+                .pages
+                .iter()
+                .map(|p| p.height_pt * scale + PAGE_GAP)
+                .sum::<f32>()
+            - if self.pages.is_empty() { 0. } else { PAGE_GAP };
+        (content - f32::from(self.scroll.bounds().size.height)).max(0.)
     }
 
     /// Scroll anchors: (0-based source line, y in the scrolled content), increasing in both.
@@ -237,7 +264,7 @@ impl Preview {
         let mut out: Vec<(f32, f32)> = vec![(0., 0.)];
         let mut top = PAD_TOP;
         for p in &self.pages {
-            for &(line, y) in &p.marks {
+            for &(line, y, _) in &p.marks {
                 let line = line.saturating_sub(1) as f32;
                 let y = top + y * scale;
                 if out.last().is_none_or(|&(l, py)| line > l && y >= py) {
@@ -252,8 +279,7 @@ impl Preview {
     /// Scrolls so `line` (fractional, 0-based) is at the top, without echoing a scroll event.
     pub fn scroll_to_line(&mut self, line: f32, cx: &mut Context<Self>) {
         let y = interpolate(&self.anchors(), line, false) - 12.;
-        let max = f32::from(self.scroll.max_offset().y);
-        let y = px(y.clamp(0., max.max(0.)));
+        let y = px(y.clamp(0., self.max_scroll()));
         self.scroll.set_offset(point(px(0.), -y));
         self.synced_offset = Some(-y);
         cx.notify();
@@ -289,16 +315,15 @@ impl Preview {
                     .marks
                     .iter()
                     .rev()
-                    .find(|&&(_, y)| y <= y_pt + 4.)
+                    .find(|&&(_, y, _)| y <= y_pt + 4.)
                     .or(target.marks.first())
-                    .map(|&(line, _)| line);
+                    .map(|&(line, _, _)| line);
                 let top = PAD_TOP
                     + self.pages[..page]
                         .iter()
                         .map(|p| p.height_pt * scale + PAGE_GAP)
                         .sum::<f32>();
-                let max = f32::from(self.scroll.max_offset().y);
-                let y = px((top + y_pt * scale - 12.).clamp(0., max.max(0.)));
+                let y = px((top + y_pt * scale - 12.).clamp(0., self.max_scroll()));
                 self.scroll.set_offset(point(self.scroll.offset().x, -y));
                 self.synced_offset = Some(-y);
                 cx.notify();
@@ -309,16 +334,52 @@ impl Preview {
             }
             None => {}
         }
-        if let Some(&(line, _)) = view
-            .marks
+        let mut top = PAD_TOP;
+        let column: Vec<PageMarks> = self
+            .pages
             .iter()
-            .rev()
-            .find(|&&(_, y)| y <= y_pt + 4.)
-            .or(view.marks.first())
-        {
-            cx.emit(PreviewEvent::Clicked(line.saturating_sub(1) as usize));
+            .map(|p| {
+                let at = top;
+                top += p.height_pt * scale + PAGE_GAP;
+                (at, p.marks.as_slice())
+            })
+            .collect();
+        cx.emit(PreviewEvent::Picked(picked_line(&column, ix, x_pt, y_pt, scale)));
+    }
+}
+
+/// A page's top down the column (px) and its marks (line, y, x).
+type PageMarks<'a> = (f32, &'a [(u32, f32, f32)]);
+
+/// The fractional 0-based source line drawn at (`x`, `y`) pt on page `ix` of `pages` (each's
+/// top down the column, in px, and its marks): the last line begun before it (on an earlier
+/// page, or above and left of it on this one, so a second column's lines wait for its x), and
+/// how far the click is down to the next line's mark.
+fn picked_line(pages: &[PageMarks], ix: usize, x: f32, y: f32, scale: f32) -> f32 {
+    let (mut line, mut from) = (0, 0.);
+    for (i, &(top, marks)) in pages.iter().enumerate().take(ix + 1) {
+        for &(l, my, mx) in marks {
+            if l > line && (i < ix || (my <= y && mx <= x)) {
+                line = l;
+                from = top + my * scale;
+            }
         }
     }
+    if line == 0 {
+        return 0.;
+    }
+    let next = pages
+        .iter()
+        .flat_map(|&(top, marks)| marks.iter().map(move |&(l, my, _)| (l, top + my * scale)))
+        .filter(|&(l, _)| l > line)
+        .min_by_key(|&(l, _)| l);
+    let click = pages[ix].0 + y * scale;
+    let t = match next {
+        Some((_, to)) if to > from => ((click - from) / (to - from)).clamp(0., 1.),
+        _ => 0.,
+    };
+    let next = next.map_or(line, |(l, _)| l);
+    (line - 1) as f32 + t * (next - line) as f32
 }
 
 impl Default for Preview {
@@ -390,7 +451,45 @@ impl Render for Preview {
         self.draw_visible(window, cx);
         let scale = self.scale();
         let t = theme();
-        div()
+        // The error banner floats over the pages, so their positions (clicks, scroll sync) hold.
+        let banner = self.error.clone().map(|error| {
+            div()
+                .absolute()
+                .top(px(10.))
+                .left(px(SIDE))
+                .right(px(SIDE))
+                .flex()
+                .gap(px(8.))
+                .px(px(12.))
+                .py(px(10.))
+                .rounded(px(10.))
+                .bg(t.surface)
+                .border_1()
+                .border_color(t.danger.opacity(0.5))
+                .text_size(px(12.5))
+                .text_color(t.ink)
+                .child(crate::ui::icon("triangle-alert").text_color(t.danger))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .min_w_0()
+                        .gap(px(4.))
+                        .child(
+                            div()
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .child("Peanut couldn't typeset the latest changes."),
+                        )
+                        .child(
+                            div()
+                                .font_family(theme::MONO_FONT)
+                                .text_size(px(11.5))
+                                .whitespace_normal()
+                                .child(error),
+                        ),
+                )
+        });
+        let pages = div()
             .id("preview")
             .size_full()
             .overflow_y_scroll()
@@ -404,7 +503,7 @@ impl Render for Preview {
                     .items_center()
                     .gap(px(PAGE_GAP))
                     .pt(px(PAD_TOP))
-                    .pb(px(40.))
+                    .pb(px(PAD_BOTTOM))
                     .px(px(SIDE))
                     .children(self.pages.iter().enumerate().map(|(ix, p)| {
                         let w = px(p.width_pt * scale);
@@ -427,13 +526,49 @@ impl Render for Preview {
                                 )
                             })
                     })),
-            )
+            );
+        let typesetting = (self.pages.is_empty() && self.error.is_none()).then(|| {
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(13.))
+                .text_color(t.muted)
+                .child("Typesetting…")
+        });
+        div()
+            .relative()
+            .size_full()
+            .child(pages)
+            .children(banner)
+            .children(typesetting)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::interpolate;
+    use super::{interpolate, picked_line};
+
+    #[test]
+    fn a_click_picks_the_line_above_left_of_it_part_way_to_the_next() {
+        // Two columns on page 1: lines 1 and 3 on the left, 5 on the right; page 2 starts with 7.
+        let p1: &[(u32, f32, f32)] = &[(1, 10., 50.), (5, 10., 300.), (3, 100., 50.)];
+        let p2: &[(u32, f32, f32)] = &[(7, 20., 50.)];
+        let pages = [(0., p1), (1000., p2)];
+        // Left column, halfway between line 1 (y 10) and line 3 (y 100): 0-based 0 + ½ · 2.
+        assert_eq!(picked_line(&pages, 0, 60., 55., 1.), 1.);
+        // Right column at its top: line 5, before the next one (7) on page 2.
+        assert_eq!(picked_line(&pages, 0, 310., 10., 1.), 4.);
+        // Left column below line 3: line 3 on its way to 5, whose mark is above it: no progress.
+        assert_eq!(picked_line(&pages, 0, 60., 200., 1.), 2.);
+        // Page 2 above its first mark: the last line of page 1 (5) toward 7.
+        let t = (1010. - 10.) / (1020. - 10.);
+        assert_eq!(picked_line(&pages, 1, 60., 10., 1.), 4. + t * 2.);
+        // Before any mark.
+        assert_eq!(picked_line(&pages, 0, 10., 5., 1.), 0.);
+    }
 
     #[test]
     fn viewport_skips_offscreen_pages_and_handles_gaps() {

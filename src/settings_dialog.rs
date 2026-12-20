@@ -16,8 +16,9 @@ use crate::{
 };
 
 pub enum SettingsEvent {
-    /// The settings changed (written to their files).
-    Changed,
+    /// The settings changed (written to their files); with `reformat`, Auto format turned on
+    /// or how it formats changed, so the document is formatted now to show it.
+    Changed { reformat: bool },
     Close,
 }
 
@@ -241,6 +242,7 @@ impl SettingsDialog {
         } else {
             settings::global_file()
         };
+        let before = settings::effective(self.md.as_deref());
         let result = path
             .ok_or_else(|| std::io::Error::other("No settings folder"))
             .and_then(|p| settings::write(&p, key, value));
@@ -252,7 +254,13 @@ impl SettingsDialog {
                 } else {
                     self.global = updated;
                 }
-                cx.emit(SettingsEvent::Changed);
+                let after = settings::effective(self.md.as_deref());
+                let (b, a) = (before.format_options(), after.format_options());
+                let reformat = after.auto_format()
+                    && (!before.auto_format()
+                        || a.heading_case != b.heading_case
+                        || a.top_level_h2 != b.top_level_h2);
+                cx.emit(SettingsEvent::Changed { reformat });
             }
             Err(e) => self.error = Some(format!("Couldn't save the settings: {e}")),
         }

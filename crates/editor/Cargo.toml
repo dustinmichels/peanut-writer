@@ -7,6 +7,8 @@ edition = "2024"
 gpui.workspace = true
 theme = { path = "../theme" }
 unicode-segmentation.workspace = true
+regex.workspace = true
+blocks = { path = "../blocks" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true

@@ -7,7 +7,7 @@ use gpui::{
 };
 use theme::{UI_FONT, theme};
 
-use super::{BlockStyle, Workspace, line_start, menu, thousands};
+use super::{BlockStyle, Workspace, line_start, menu};
 use crate::ui::{icon, ribbon_button, tooltip};
 
 actions!(
@@ -43,6 +43,8 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("cmd-shift-[", OutlinePreviousTop, c),
         KeyBinding::new("left", OutlineFewer, c),
         KeyBinding::new("right", OutlineMore, c),
+        KeyBinding::new("cmd-left", OutlineFewer, c),
+        KeyBinding::new("cmd-right", OutlineMore, c),
         KeyBinding::new("enter", OutlineOpen, c),
         KeyBinding::new("escape", OutlineExit, c),
     ]);
@@ -73,18 +75,72 @@ impl OutlineState {
     }
 }
 
+/// The document's top heading level, and how many levels there are from it down (0: no headings).
+fn level_span(levels: impl Iterator<Item = u8> + Clone) -> (u8, u8) {
+    match (levels.clone().min(), levels.max()) {
+        (Some(top), Some(bottom)) => (top, bottom - top + 1),
+        _ => (1, 0),
+    }
+}
+
+/// How many hidden headings each shown one folds away, by outline index. Levels count from `top`;
+/// `depth` of them show.
+fn folded_counts(levels: &[u8], top: u8, depth: u8) -> Vec<usize> {
+    let mut counts = vec![0; levels.len()];
+    let mut last = None;
+    for (i, &level) in levels.iter().enumerate() {
+        if level - top < depth {
+            last = Some(i);
+        } else if let Some(l) = last {
+            counts[l] += 1;
+        }
+    }
+    counts
+}
+
 impl Workspace {
+    fn outline_span(&self, cx: &App) -> (u8, u8) {
+        level_span(self.preview.read(cx).outline.iter().map(|h| h.level))
+    }
+
     /// The headings shown (not folded away): indices into the preview's outline.
     fn shown_headings(&self, cx: &App) -> Vec<usize> {
         let depth = self.outline.depth;
+        let (top, _) = self.outline_span(cx);
         self.preview
             .read(cx)
             .outline
             .iter()
             .enumerate()
-            .filter(|(_, h)| h.level <= depth)
+            .filter(|(_, h)| h.level - top < depth)
             .map(|(i, _)| i)
             .collect()
+    }
+
+    /// The heading picked in the focused outline, and the words in its section (its subsections'
+    /// included), for the status bar.
+    pub(super) fn picked_section_words(
+        &self,
+        window: &Window,
+        cx: &App,
+    ) -> Option<(String, usize)> {
+        if !self.outline.focus.contains_focused(window, cx) {
+            return None;
+        }
+        let ix = self.outline.picked?;
+        let outline = &self.preview.read(cx).outline;
+        let h = outline.get(ix)?;
+        let line = h.line.saturating_sub(1) as usize;
+        let end = outline[ix + 1..]
+            .iter()
+            .find(|n| n.level <= h.level)
+            .map(|n| n.line.saturating_sub(1) as usize);
+        let text = self.editor.read(cx).text();
+        let (from, to) = (
+            line_start(text, line),
+            end.map_or(text.len(), |e| line_start(text, e)),
+        );
+        Some((h.title.clone(), render::word_count(&text[from..to])))
     }
 
     /// The heading whose section holds the cursor.
@@ -97,9 +153,18 @@ impl Workspace {
             .rposition(|h| h.line <= line)
     }
 
-    /// Folds (`-1`) or unfolds (`+1`) a heading level; remembered for every document.
+    /// Folds (`-1`) or unfolds (`+1`) a heading level, never past the top one.
     pub(super) fn fold_outline(&mut self, delta: i8, cx: &mut Context<Self>) {
-        self.outline.depth = (self.outline.depth as i8 + delta).clamp(1, 6) as u8;
+        let (_, levels) = self.outline_span(cx);
+        self.set_outline_depth(self.outline.depth.min(levels) as i8 + delta, cx);
+    }
+
+    /// Shows the top `depth` levels of headings; remembered for every document. Every level is
+    /// stored as 6, so deeper headings added later show too.
+    fn set_outline_depth(&mut self, depth: i8, cx: &mut Context<Self>) {
+        let (_, levels) = self.outline_span(cx);
+        let depth = depth.max(1);
+        self.outline.depth = if depth >= levels as i8 { 6 } else { depth as u8 };
         if let Some(f) = crate::settings::global_file()
             && let Err(e) = crate::settings::write(&f, "outlineDepth", Some(self.outline.depth))
         {
@@ -108,8 +173,16 @@ impl Workspace {
         cx.notify();
     }
 
+    /// ⌥⌘O: focuses the outline, or from the outline goes back to the editor.
     pub(super) fn focus_outline(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_outline = true;
+        if self.outline.focus.is_focused(window) {
+            self.editor.focus_handle(cx).focus(window, cx);
+            cx.notify();
+            return;
+        }
+        if !self.show_outline {
+            self.toggle_outline(cx);
+        }
         self.outline.picked = self.current_heading(cx).or(Some(0));
         self.outline.focus.focus(window, cx);
         cx.notify();
@@ -144,31 +217,34 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Goes to heading `ix` and says how many words its section has.
+    /// The 0-based line of heading `ix`.
+    fn heading_line(&self, ix: usize, cx: &App) -> Option<usize> {
+        let h = self.preview.read(cx).outline.get(ix)?;
+        Some(h.line.saturating_sub(1) as usize)
+    }
+
+    /// Shows heading `ix`; the outline keeps the keyboard with it picked, and the status bar
+    /// counts its section's words.
     fn open_heading(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let outline = &self.preview.read(cx).outline;
-        let Some(h) = outline.get(ix) else { return };
-        let (line, level, title) = (h.line.saturating_sub(1) as usize, h.level, h.title.clone());
-        let end = outline[ix + 1..]
-            .iter()
-            .find(|n| n.level <= level)
-            .map(|n| n.line.saturating_sub(1) as usize);
-        let text = self.editor.read(cx).text();
-        let (from, to) = (
-            line_start(text, line),
-            end.map_or(text.len(), |e| line_start(text, e)),
-        );
-        let words = render::word_count(&text[from..to]);
-        self.outline.picked = None;
+        let Some(line) = self.heading_line(ix, cx) else {
+            return;
+        };
+        // Both panes show it: scrolling links again.
+        self.sync_scroll = true;
         self.goto_line(line, window, cx);
-        self.flash(
-            format!(
-                "{title}: {} {}",
-                thousands(words),
-                if words == 1 { "word" } else { "words" }
-            ),
-            cx,
-        );
+        self.outline.picked = Some(ix);
+        self.outline.focus.focus(window, cx);
+        cx.notify();
+    }
+
+    /// Enter: edits below heading `ix` (the editor takes the keyboard).
+    fn edit_heading(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(line) = self.heading_line(ix, cx) else {
+            return;
+        };
+        self.outline.picked = None;
+        self.goto_line(line + 1, window, cx);
+        cx.notify();
     }
 
     /// Right-click → Heading 1–4 / Text: changes heading `ix`'s level.
@@ -216,7 +292,22 @@ impl Workspace {
             .collect();
         let has_rows = !rows.is_empty();
         let focusing = section.is_some();
-        let depth = self.outline.depth;
+        let all_levels: Vec<u8> = preview.outline.iter().map(|h| h.level).collect();
+        let (top, levels) = level_span(all_levels.iter().copied());
+        let depth = self.outline.depth.min(levels);
+        let folded = folded_counts(&all_levels, top, depth);
+        // Focused with no heading lit (above the first one): a ring, so the focus still shows.
+        let lost = focused && !rows.iter().any(|r| Some(r.0) == picked.or(current));
+        let kbd = |k: &'static str| {
+            div()
+                .px(px(3.))
+                .rounded(px(3.))
+                .border_1()
+                .border_color(t.border_strong)
+                .font_family(theme::MONO_FONT)
+                .text_size(px(10.))
+                .child(k)
+        };
         div()
             .id("outline")
             .key_context("Outline")
@@ -240,7 +331,7 @@ impl Workspace {
             .on_action(cx.listener(|this, _: &OutlineMore, _, cx| this.fold_outline(1, cx)))
             .on_action(cx.listener(|this, _: &OutlineOpen, w, cx| {
                 if let Some(ix) = this.outline.picked {
-                    this.open_heading(ix, w, cx);
+                    this.edit_heading(ix, w, cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &OutlineExit, w, cx| {
@@ -268,31 +359,47 @@ impl Workspace {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(2.))
-                            .child(
-                                ribbon_button(
-                                    "outline-fold",
-                                    "chevron-up",
-                                    &format!("Fold a heading level (⌥⌘[): showing {depth}"),
-                                    false,
-                                    cx.listener(|this, _, _, cx| this.fold_outline(-1, cx)),
+                            .gap(px(4.))
+                            .when(levels > 1, |d| {
+                                // The levels shown, as a segmented bar filled up to the depth.
+                                d.child(
+                                    div()
+                                        .id("outline-levels")
+                                        .flex()
+                                        .rounded(px(5.))
+                                        .border_1()
+                                        .border_color(t.border)
+                                        .overflow_hidden()
+                                        .text_size(px(10.5))
+                                        .tooltip(tooltip(
+                                            "Heading levels shown: ⌘← fewer, ⌘→ more (⌥⌘[ / ⌥⌘])",
+                                        ))
+                                        .children((1..=levels).map(|k| {
+                                            div()
+                                                .id(("outline-level", k as usize))
+                                                .h(px(18.))
+                                                .px(px(4.))
+                                                .flex()
+                                                .items_center()
+                                                .cursor_pointer()
+                                                .text_color(if k <= depth { t.roast } else { t.muted })
+                                                .when(k <= depth, |d| d.bg(t.active))
+                                                .hover(|d| d.bg(t.hover))
+                                                .child(format!("H{}", top + k - 1))
+                                                .tooltip(tooltip(format!(
+                                                    "Show headings down to H{}",
+                                                    top + k - 1
+                                                )))
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.set_outline_depth(k as i8, cx)
+                                                }))
+                                        })),
                                 )
-                                .when(depth == 1, |d| d.opacity(0.4)),
-                            )
-                            .child(
-                                ribbon_button(
-                                    "outline-unfold",
-                                    "chevron-down",
-                                    &format!("Unfold a heading level (⌥⌘]): showing {depth}"),
-                                    false,
-                                    cx.listener(|this, _, _, cx| this.fold_outline(1, cx)),
-                                )
-                                .when(depth == 6, |d| d.opacity(0.4)),
-                            )
+                            })
                             .child(ribbon_button(
                                 "close-outline",
                                 "panel-left-close",
-                                "Hide the outline (⇧⌘B)",
+                                "Hide Outline (⇧⌘B)",
                                 false,
                                 cx.listener(|this, _, _, cx| this.toggle_outline(cx)),
                             )),
@@ -332,11 +439,15 @@ impl Workspace {
                 for (ix, level, title, in_section) in rows {
                     let on = Some(ix) == current;
                     let is_picked = focused && Some(ix) == picked;
+                    let hidden = folded[ix];
                     let row =
                         div()
                             .id(("outline", ix))
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
                             .px(px(7.))
-                            .pl(px(7. + 14. * (level.saturating_sub(1)) as f32))
+                            .pl(px(7. + 14. * (level - top) as f32))
                             .py(px(4.))
                             .rounded(px(6.))
                             .border_1()
@@ -346,7 +457,7 @@ impl Workspace {
                                 gpui::transparent_black()
                             })
                             .text_size(px(13.5))
-                            .font_weight(if level == 1 {
+                            .font_weight(if level == top {
                                 gpui::FontWeight::MEDIUM
                             } else {
                                 gpui::FontWeight::NORMAL
@@ -355,8 +466,24 @@ impl Workspace {
                             .when(on, |d| d.bg(t.active))
                             .hover(|d| d.bg(t.hover))
                             .cursor_pointer()
-                            .truncate()
-                            .child(title)
+                            .child(div().flex_1().min_w_0().truncate().child(title))
+                            .when(hidden > 0, |d| {
+                                d.child(
+                                    div()
+                                        .id(("outline-folded", ix))
+                                        .flex_none()
+                                        .px(px(5.))
+                                        .rounded_full()
+                                        .bg(t.hover)
+                                        .text_size(px(10.5))
+                                        .text_color(t.muted)
+                                        .child(hidden.to_string())
+                                        .tooltip(tooltip(format!(
+                                            "{hidden} heading{} folded inside",
+                                            if hidden > 1 { "s" } else { "" }
+                                        ))),
+                                )
+                            })
                             .tooltip(tooltip(
                                 "Go to this heading; right-click to change its level",
                             ))
@@ -385,6 +512,15 @@ impl Workspace {
                     .overflow_y_scroll()
                     .py(px(8.))
                     .px(px(4.))
+                    .when(!has_rows, |d| {
+                        d.child(
+                            div()
+                                .px(px(8.))
+                                .text_size(px(12.5))
+                                .text_color(t.muted)
+                                .child("Headings show up here. Start a line with # to add one."),
+                        )
+                    })
                     .children(before)
                     .when(!inside.is_empty(), |d| {
                         d.child(
@@ -398,6 +534,36 @@ impl Workspace {
                         )
                     })
                     .children(after)
+            })
+            // While the outline has focus: the keys it takes.
+            .when(focused, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(3.))
+                        .px(px(12.))
+                        .py(px(4.))
+                        .border_t_1()
+                        .border_color(t.border)
+                        .text_size(px(11.))
+                        .text_color(t.muted)
+                        .child(kbd("↑"))
+                        .child(kbd("↓"))
+                        .child("move ·")
+                        .child(kbd("⇧⌘["))
+                        .child(kbd("⇧⌘]"))
+                        .child("section ·")
+                        .child(kbd("⌘←"))
+                        .child(kbd("⌘→"))
+                        .child("levels ·")
+                        .child(kbd("⏎"))
+                        .child("edit"),
+                )
+            })
+            .when(lost, |d| {
+                d.child(div().absolute().inset_0().border_2().border_color(t.danger))
             })
             .when_some(self.outline.menu, |d, (ix, at)| {
                 let item =
@@ -465,7 +631,17 @@ fn section_text(text: &str, section: std::ops::Range<usize>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::section_text;
+    use super::{folded_counts, level_span, section_text};
+
+    #[test]
+    fn levels_count_from_the_top_heading_and_fold_into_the_shown_one() {
+        let levels = [2, 3, 4, 3, 2, 4];
+        assert_eq!(level_span(levels.iter().copied()), (2, 3));
+        assert_eq!(level_span([].iter().copied()), (1, 0));
+        // Showing H2 and H3: the H4s fold into the H3 and H2 above them.
+        assert_eq!(folded_counts(&levels, 2, 2), vec![0, 1, 0, 0, 1, 0]);
+        assert_eq!(folded_counts(&levels, 2, 1), vec![3, 0, 0, 0, 1, 0]);
+    }
 
     #[test]
     fn section_alone_keeps_front_matter_notes_and_line_numbers() {

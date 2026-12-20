@@ -12,6 +12,10 @@ use gpui::{
 use peanut_writer::workspace::{self, Workspace};
 
 fn main() -> anyhow::Result<()> {
+    if std::env::var_os("PW_APP_DIR").is_none() {
+        // SAFETY: no other threads yet. Keeps the actions' layout writes out of the real settings.
+        unsafe { std::env::set_var("PW_APP_DIR", std::env::temp_dir().join("pw-screenshot-app")) };
+    }
     let mut args = std::env::args().skip(1);
     let out = args.next().unwrap_or_else(|| "screenshot.png".into());
     let actions: Vec<Step> = args

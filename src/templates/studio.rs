@@ -53,8 +53,8 @@ enum Kind {
     Font,
 }
 
-/// A setting: its key in the theme ("headings.<key>" for the heading level shown, "bullets.<n>"
-/// for a list level), its label and control.
+/// A setting: its key in the theme ("headings.<key>" for the heading level shown, "bullets" for
+/// every list level's), its label and control.
 struct Field(&'static str, &'static str, Kind);
 
 const ALIGNS: &[(&str, &str)] = &[("left", "Left"), ("center", "Center"), ("right", "Right")];
@@ -236,9 +236,7 @@ const SECTIONS: &[(&str, &str, &[Field])] = &[
         "lists",
         "Lists",
         &[
-            Field("bullets.0", "Level 1 bullet", Kind::Bullet),
-            Field("bullets.1", "Level 2 bullet", Kind::Bullet),
-            Field("bullets.2", "Level 3 bullet", Kind::Bullet),
+            Field("bullets", "Bullets", Kind::Bullet),
             Field(
                 "bulletColor",
                 "Bullet color",
@@ -354,16 +352,35 @@ fn pointer(key: &str, level: usize) -> String {
     }
 }
 
-/// Three heading levels and bullets to edit (deeper ones are drawn as the last, so a copy of it
-/// changes nothing).
+/// Three heading levels to edit (deeper ones are drawn as the last, so a copy of it changes
+/// nothing). Bullets stay as they are: deeper list levels cycle back to the first.
 fn filled(mut th: Theme) -> Theme {
     while !th.headings.is_empty() && th.headings.len() < 3 {
         th.headings.push(th.headings.last().unwrap().clone());
     }
-    while !th.bullets.is_empty() && th.bullets.len() < 3 {
-        th.bullets.push(th.bullets.last().unwrap().clone());
-    }
     th
+}
+
+const MARGINS: [&str; 4] = ["/marginTop", "/marginBottom", "/marginLeft", "/marginRight"];
+
+fn same_margins(th: &Theme) -> bool {
+    [th.margin_bottom, th.margin_left, th.margin_right]
+        .iter()
+        .all(|&m| m == th.margin_top)
+}
+
+/// The other elements on a page the picked one shares its style with: a change shows on them
+/// all. Heading levels past the theme's last are drawn as it.
+fn peers<'a>(
+    elements: &'a [Region],
+    picked: &'a Region,
+    headings: usize,
+) -> impl Iterator<Item = &'a Region> + 'a {
+    let last = if headings == 0 { u32::MAX } else { headings as u32 };
+    let level = move |r: &Region| if r.kind == "heading" { r.level.min(last) } else { 0 };
+    elements.iter().filter(move |r| {
+        r.kind == picked.kind && level(r) == level(picked) && !inspector::same_element(r, picked)
+    })
 }
 
 struct PageView {
@@ -481,6 +498,12 @@ pub struct TemplateStudio {
     redo: Vec<Theme>,
     last_edit: Option<(String, Instant)>,
     sample: bool,
+    /// One margin for all four sides.
+    linked: bool,
+    /// The element under the pointer, by page.
+    hovered: Option<(usize, Region)>,
+    /// The page margins' guides are drawn.
+    margin_guides: bool,
     start_open: bool,
     pages: Vec<PageView>,
     page_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
@@ -537,6 +560,9 @@ impl TemplateStudio {
             redo: Vec::new(),
             last_edit: None,
             sample: false,
+            linked: false,
+            hovered: None,
+            margin_guides: true,
             start_open: false,
             pages: Vec::new(),
             page_bounds: Rc::default(),
@@ -547,6 +573,7 @@ impl TemplateStudio {
             colors: HashMap::new(),
             _subs: Vec::new(),
         };
+        this.linked = same_margins(this.theme());
         this.draw(window, cx);
         this
     }
@@ -638,6 +665,7 @@ impl TemplateStudio {
                 this.in_flight = false;
                 match result {
                     Ok(pages) => {
+                        this.hovered = None;
                         let old = std::mem::replace(&mut this.pages, pages);
                         this.page = this.page.min(this.pages.len().saturating_sub(1));
                         if let Some((ix, r)) = this.selection.take() {
@@ -681,21 +709,58 @@ impl TemplateStudio {
         .detach();
     }
 
-    fn click_page(&mut self, ix: usize, e: &MouseDownEvent, cx: &mut Context<Self>) {
-        let (Some(b), Some(p)) = (
-            self.page_bounds.borrow().get(ix).copied(),
-            self.pages.get(ix),
-        ) else {
-            return;
-        };
+    /// The element at `pos` on page `ix`.
+    fn element_at(&self, ix: usize, pos: gpui::Point<Pixels>) -> Option<Region> {
+        let b = self.page_bounds.borrow().get(ix).copied()?;
+        let p = self.pages.get(ix)?;
         let scale = f32::from(b.size.width) / p.page.width_pt;
-        let x = f32::from(e.position.x - b.origin.x) / scale;
-        let y = f32::from(e.position.y - b.origin.y) / scale;
-        let hit = templates::region_at(&p.regions, x, y)
+        let x = f32::from(pos.x - b.origin.x) / scale;
+        let y = f32::from(pos.y - b.origin.y) / scale;
+        templates::region_at(&p.regions, x, y)
             .and_then(|r| p.elements.iter().find(|v| inspector::same_element(v, r)))
-            .cloned();
+            .cloned()
+    }
+
+    fn click_page(&mut self, ix: usize, e: &MouseDownEvent, cx: &mut Context<Self>) {
+        if ix >= self.pages.len() {
+            return;
+        }
+        let hit = self.element_at(ix, e.position);
         self.page = ix;
         self.select(hit, cx);
+    }
+
+    fn hover_page(&mut self, ix: usize, e: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if self.drag.is_some() {
+            return;
+        }
+        let hovered = self.element_at(ix, e.position).map(|r| (ix, r));
+        if hovered != self.hovered {
+            self.hovered = hovered;
+            cx.notify();
+        }
+    }
+
+    fn show_sample(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus.focus(window, cx);
+        if on == self.sample {
+            return;
+        }
+        self.sample = on;
+        self.page = 0;
+        self.scroll.scroll_to_item(0);
+        self.select(None, cx);
+        self.draw(window, cx);
+    }
+
+    fn toggle_margin_guides(&mut self, cx: &mut Context<Self>) {
+        self.margin_guides = !self.margin_guides;
+        // The guides are numbered afresh; a margin being dragged is dropped.
+        self.guide = None;
+        if self.drag.as_ref().is_some_and(|d| d.guide.key.starts_with("margin")) {
+            self.drag = None;
+        }
+        cx.notify();
     }
 
     fn select(&mut self, region: Option<Region>, cx: &mut Context<Self>) {
@@ -717,14 +782,18 @@ impl TemplateStudio {
             .as_ref()
             .filter(|(ix, _)| *ix == i)
             .map(|(_, r)| r);
-        inspector::guides(
+        let mut guides = inspector::guides(
             self.theme(),
             reads,
             p.page.width_pt,
             p.page.height_pt,
             &p.regions,
             selected,
-        )
+        );
+        if !self.margin_guides {
+            guides.retain(|g| !g.key.starts_with("margin"));
+        }
+        guides
     }
 
     fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -771,6 +840,9 @@ impl TemplateStudio {
                     "end" => f64::INFINITY,
                     _ => return,
                 };
+                if g.key.starts_with("margin") {
+                    self.linked = false;
+                }
                 self.set(
                     pointer(g.key, g.level),
                     g.adjust(g.value, by).into(),
@@ -845,6 +917,9 @@ impl TemplateStudio {
         } else {
             // A drag, however long, is a single edit. Esc drops the preview without writing.
             self.last_edit = None;
+            if g.key.starts_with("margin") {
+                self.linked = false;
+            }
             self.set(pointer(g.key, g.level), drag.value.into(), window, cx);
             self.last_edit = None;
         }
@@ -869,8 +944,25 @@ impl TemplateStudio {
         let pos = px(g.position(value) * scale - 4.);
         let start = px(g.start * scale);
         let len = px(g.length * scale);
-        div()
-            .id(SharedString::from(format!("guide-{i}-{j}")))
+        let name = SharedString::from(format!("guide-{i}-{j}"));
+        // The space a spacing guide sets, from its element's edge to the guide.
+        let band = (!g.key.starts_with("margin")).then(|| {
+            let (a, b) = (g.position(0.), g.position(value));
+            div()
+                .absolute()
+                .left(start)
+                .top(px(a.min(b) * scale))
+                .w(len)
+                .h(px((a - b).abs() * scale))
+                .bg(t.accent.opacity(0.1))
+                .border_l_1()
+                .border_r_1()
+                .border_dashed()
+                .border_color(t.accent)
+        });
+        let handle = div()
+            .id(name.clone())
+            .group(name.clone())
             .absolute()
             .when(g.vertical, |d| {
                 d.left(pos).top(start).w(px(9.)).h(len).cursor_col_resize()
@@ -890,21 +982,27 @@ impl TemplateStudio {
                     .when(g.vertical, |d| d.left(px(4.)).h_full().border_l_1())
                     .when(!g.vertical, |d| d.top(px(4.)).w_full().border_t_1()),
             )
-            .when(active, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .top(px(6.))
-                        .left(px(6.))
-                        .bg(t.surface)
-                        .px(px(4.))
-                        .text_color(t.ink)
-                        .text_size(px(11.))
-                        .whitespace_nowrap()
-                        .child(g.label(value)),
-                )
-            })
-            .tooltip(tooltip(g.label(value)))
+            // Its measurement shows while it's hovered, picked or dragged.
+            .child(
+                div()
+                    .absolute()
+                    .top(px(6.))
+                    .left(px(6.))
+                    .bg(t.surface)
+                    .px(px(4.))
+                    .rounded(px(3.))
+                    .border_1()
+                    .border_color(t.accent)
+                    .text_color(t.ink)
+                    .text_size(px(11.))
+                    .whitespace_nowrap()
+                    .when(!active, |d| d.opacity(0.).group_hover(name.clone(), |s| s.opacity(1.)))
+                    .child(g.label(value)),
+            )
+            .tooltip(tooltip(format!(
+                "{}. Drag or use arrow keys; Escape cancels a drag.",
+                g.label(value)
+            )))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, e: &MouseDownEvent, window, cx| {
@@ -924,7 +1022,8 @@ impl TemplateStudio {
                     cx.stop_propagation();
                     cx.notify();
                 }),
-            )
+            );
+        div().absolute().inset_0().children(band).child(handle)
     }
 
     // --- Changing the theme ---------------------------------------------------------------
@@ -953,18 +1052,34 @@ impl TemplateStudio {
 
     /// Sets the setting at `ptr` to `v`, as one undo step with the edits to it just before.
     fn set(&mut self, ptr: String, v: Value, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_all(ptr.clone(), vec![(ptr, v)], window, cx);
+    }
+
+    /// Sets the settings at each pointer, as one undo step with the edits to `key` just before.
+    fn set_all(
+        &mut self,
+        key: String,
+        edits: Vec<(String, Value)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let before = self.theme().clone();
         let mut json = serde_json::to_value(&before).unwrap_or_default();
-        let Some(slot) = json.pointer_mut(&ptr) else {
-            return;
-        };
-        if *slot == v {
+        let mut changed = false;
+        for (ptr, v) in edits {
+            let Some(slot) = json.pointer_mut(&ptr) else {
+                return;
+            };
+            changed |= *slot != v;
+            *slot = v;
+        }
+        if !changed {
             return;
         }
-        *slot = v;
         let Ok(th) = serde_json::from_value::<Theme>(json) else {
             return;
         };
+        let ptr = key;
         let same_gesture = self
             .last_edit
             .as_ref()
@@ -1017,6 +1132,7 @@ impl TemplateStudio {
                         this.template = t;
                         this.undo.clear();
                         this.redo.clear();
+                        this.linked = same_margins(&th);
                         this.apply(th, window, cx);
                     })
                     .ok();
@@ -1028,7 +1144,155 @@ impl TemplateStudio {
         }
         self.undo.push(self.theme().clone());
         self.redo.clear();
+        self.linked = same_margins(&th);
         self.apply(th, window, cx);
+    }
+
+    /// Links or unlinks the margins; linking gives all four the top one.
+    fn toggle_linked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.linked = !self.linked;
+        if self.linked {
+            let top = Value::from(self.theme().margin_top);
+            self.set_all(
+                "margins".into(),
+                MARGINS.iter().map(|p| (p.to_string(), top.clone())).collect(),
+                window,
+                cx,
+            );
+        }
+        cx.notify();
+    }
+
+    /// The margins: one slider for all four while linked, and the link to switch.
+    fn margins(
+        &mut self,
+        fields: &[&'static Field],
+        json: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let t = theme();
+        // A template that draws itself may read only some margins: those are set one by one.
+        let all = fields.len() == 4;
+        let linked = self.linked && all;
+        let mut d = div().flex().flex_col();
+        if all {
+            d = d.child(row(
+                "Margins",
+                btn("studio-link-margins", if linked { "All sides" } else { "Each side" }, false)
+                    .when(linked, |d| d.bg(t.active).border_color(t.accent))
+                    .tooltip(tooltip(if linked {
+                        "Unlink Margins: set each margin on its own"
+                    } else {
+                        "Link Margins: use one margin for all four sides"
+                    }))
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_linked(window, cx))),
+            ));
+        }
+        if linked {
+            let Kind::Num(min, max, step, unit) = MARGIN else {
+                unreachable!()
+            };
+            let view = cx.entity().downgrade();
+            return d.child(row(
+                "All sides",
+                slider(
+                    "margins-all",
+                    self.theme().margin_top,
+                    (min, max, step),
+                    unit,
+                    Rc::new(move |v, window, cx| {
+                        view.update(cx, |this, cx| {
+                            let v = Value::from(v);
+                            this.set_all(
+                                "margins".into(),
+                                MARGINS.iter().map(|p| (p.to_string(), v.clone())).collect(),
+                                window,
+                                cx,
+                            )
+                        })
+                        .ok();
+                    }),
+                    window,
+                    cx,
+                ),
+            ));
+        }
+        for f in fields {
+            let control = self.control(f, json, window, cx);
+            d = d.child(row(f.1, control));
+        }
+        d
+    }
+
+    /// A bullet for each list level, each but a lone one removable, and Add a level.
+    fn bullets(&mut self, cx: &mut Context<Self>) -> gpui::Div {
+        let t = theme();
+        let bullets = self.theme().bullets.clone();
+        let n = bullets.len();
+        let edit = |this: &mut Self, f: &dyn Fn(&mut Vec<String>), window: &mut Window, cx: &mut Context<Self>| {
+            let mut b = this.theme().bullets.clone();
+            f(&mut b);
+            this.set("/bullets".into(), Value::from(b), window, cx);
+        };
+        let mut d = div().flex().flex_col().child(
+            div()
+                .text_size(px(12.))
+                .text_color(t.muted)
+                .child("Deeper levels cycle back to the first."),
+        );
+        for (i, current) in bullets.iter().enumerate() {
+            let view = cx.entity().downgrade();
+            let control = chips(
+                &format!("/bullets/{i}"),
+                super::widgets::plain(templates::BULLETS),
+                current,
+                Rc::new(move |v, window, cx| {
+                    view.update(cx, |this, cx| {
+                        this.set(format!("/bullets/{i}"), Value::String(v.into()), window, cx)
+                    })
+                    .ok();
+                }),
+            );
+            let remove = (n > 1).then(|| {
+                div()
+                    .id(SharedString::from(format!("bullet-remove-{i}")))
+                    .flex_none()
+                    .p(px(3.))
+                    .rounded(px(5.))
+                    .text_color(t.muted)
+                    .cursor_pointer()
+                    .hover(|s| s.bg(t.hover).text_color(t.danger))
+                    .child(icon("x").size(px(13.)))
+                    .tooltip(tooltip("Remove Level"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        edit(this, &|b| {
+                            b.remove(i);
+                        }, window, cx)
+                    }))
+            });
+            d = d.child(row(
+                &format!("Level {}", i + 1),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(div().flex_1().min_w_0().child(control))
+                    .children(remove),
+            ));
+        }
+        if n < 6 {
+            d = d.child(
+                div().pt(px(4.)).child(
+                    btn("bullet-add", "Add a level", false)
+                        .tooltip(tooltip("Add Level: set the bullet for one more nesting level"))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            edit(this, &|b| b.push(b.last().cloned().unwrap_or("•".into())), window, cx)
+                        })),
+                ),
+            );
+        }
+        d
     }
 
     fn remove(&mut self, cx: &mut Context<Self>) {
@@ -1105,7 +1369,9 @@ impl TemplateStudio {
         if let Some(f) = self.colors.get(ptr) {
             return f.clone();
         }
-        let f = cx.new(|cx| ColorField::new(value, "", cx));
+        // What no color shows: the text's for a color, nothing for a fill.
+        let none = optional.then_some(if ptr.ends_with("Fill") { "None" } else { "Text's" });
+        let f = cx.new(|cx| ColorField::new(value, "", cx).clearable(none));
         let p = ptr.to_string();
         self._subs.push(
             cx.subscribe_in(&f, window, move |this, _, e: &ColorEvent, window, cx| {
@@ -1155,6 +1421,8 @@ impl TemplateStudio {
                             cx,
                         )
                     }),
+                    window,
+                    cx,
                 )
                 .into_any_element()
             }
@@ -1173,13 +1441,7 @@ impl TemplateStudio {
                 Rc::new(move |v, w, cx| setter(Value::String(v.into()), w, cx)),
             )
             .into_any_element(),
-            Kind::Bullet => chips(
-                &ptr,
-                super::widgets::plain(templates::BULLETS),
-                value.as_str().unwrap_or_default(),
-                Rc::new(move |v, w, cx| setter(Value::String(v.into()), w, cx)),
-            )
-            .into_any_element(),
+            Kind::Bullet => self.bullets(cx).into_any_element(),
             Kind::Color { optional } => self
                 .color(
                     &ptr,
@@ -1263,8 +1525,25 @@ impl Render for TemplateStudio {
                 ),
             ));
         }
+        let margins: Vec<&'static Field> = section
+            .2
+            .iter()
+            .filter(|f| f.0.starts_with("margin") && has(f.0))
+            .collect();
         for f in section.2 {
-            if has(f.0) {
+            if !has(f.0) {
+                continue;
+            }
+            if f.0.starts_with("margin") {
+                // All of them at the first.
+                if std::ptr::eq(f, margins[0]) {
+                    let m = self.margins(&margins, &json, window, cx);
+                    settings = settings.child(m);
+                }
+            } else if let Kind::Bullet = f.2 {
+                let b = self.bullets(cx);
+                settings = settings.child(b);
+            } else {
                 let control = self.control(f, &json, window, cx);
                 settings = settings.child(row(f.1, control));
             }
@@ -1277,6 +1556,11 @@ impl Render for TemplateStudio {
             .flex()
             .items_center()
             .gap(px(6.))
+            .child(
+                crate::ui::button("studio-close", "x")
+                    .tooltip(tooltip("Close Template Studio"))
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(StudioEvent::Done))),
+            )
             .child(
                 div()
                     .flex_1()
@@ -1347,6 +1631,12 @@ impl Render for TemplateStudio {
                     .border_b_1()
                     .border_color(t.border)
                     .child(header)
+                    .when(reads.is_some(), |d| {
+                        d.child(div().text_size(px(12.)).text_color(t.muted).child(format!(
+                            "{} draws its own artwork; here are the settings it reads.",
+                            base.name
+                        )))
+                    })
                     .children(start_list)
                     .child(
                         div()
@@ -1382,9 +1672,11 @@ impl Render for TemplateStudio {
                     .border_t_1()
                     .border_color(t.border)
                     .child(
-                        btn("studio-remove", "Remove", false)
+                        btn("studio-remove", "Reset to Template", false)
                             .text_color(t.danger)
-                            .tooltip(tooltip("Remove: go back to the template it started from"))
+                            .tooltip(tooltip(
+                                "Reset to Template: drop these changes and go back to the template's look",
+                            ))
                             .on_click(cx.listener(|this, _, _, cx| this.remove(cx))),
                     )
                     .child(div().flex_1())
@@ -1429,33 +1721,57 @@ impl Render for TemplateStudio {
             .items_center()
             .gap(px(18.))
             .py(px(20.))
-            .child(
+            .child({
+                let pressed = |d: gpui::Stateful<gpui::Div>, on: bool| {
+                    d.when(on, |d| d.bg(t.active).border_color(t.accent).text_color(t.roast))
+                };
                 div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .gap(px(6.))
-                    .child(checkbox("studio-sample", self.sample, {
-                        let view = cx.entity().downgrade();
-                        Rc::new(move |on, window, cx| {
-                            view.update(cx, |this, cx| {
-                                this.sample = on;
-                                this.page = 0;
-                                this.scroll.scroll_to_item(0);
-                                this.select(None, cx);
-                                this.focus.focus(window, cx);
-                                this.draw(window, cx);
-                            })
-                            .ok();
-                        })
-                    }))
-                    .child(div().text_color(t.muted).child("Sample text"))
+                    .w(px(PAGE_WIDTH))
+                    .child(
+                        div()
+                            .w_full()
+                            .text_size(px(12.))
+                            .text_color(t.muted)
+                            .child("Click anything on the page to inspect its style. Drag a guide to change spacing; Escape cancels."),
+                    )
+                    .child(
+                        pressed(btn("studio-doc", "Your document", false), !self.sample)
+                            .tooltip(tooltip("Your Document: preview the template on this document"))
+                            .on_click(cx.listener(|this, _, w, cx| this.show_sample(false, w, cx))),
+                    )
+                    .child(
+                        pressed(btn("studio-sample", "Sample text", false), self.sample)
+                            .tooltip(tooltip(
+                                "Sample Text: preview the template on placeholder text with one of everything",
+                            ))
+                            .on_click(cx.listener(|this, _, w, cx| this.show_sample(true, w, cx))),
+                    )
+                    .child(
+                        pressed(btn("studio-guides", "Margin guides", false), self.margin_guides)
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_margin_guides(cx))),
+                    )
+                    .child(
+                        crate::ui::Disable::disabled(
+                            btn("studio-clear", "Clear selection", false),
+                            self.selection.is_none(),
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if this.selection.is_some() {
+                                this.select(None, cx)
+                            }
+                        })),
+                    )
                     .child(
                         div()
                             .text_size(px(11.))
                             .text_color(t.muted)
                             .child("Tab: guides · Arrow keys: inspect or adjust"),
-                    ),
-            )
+                    )
+            })
             .children(self.pages.iter().enumerate().map(|(i, p)| {
                 let scale = PAGE_WIDTH / p.page.width_pt;
                 let sel = self
@@ -1463,8 +1779,71 @@ impl Render for TemplateStudio {
                     .as_ref()
                     .filter(|(ix, _)| *ix == i)
                     .map(|(_, r)| r.clone());
+                let hovered = self
+                    .hovered
+                    .as_ref()
+                    .filter(|(ix, _)| *ix == i)
+                    .map(|(_, r)| r.clone());
+                let box_at = |r: &Region, pad: f32| {
+                    div()
+                        .absolute()
+                        .left(px(r.x * scale - pad))
+                        .top(px(r.y * scale - pad))
+                        .w(px(r.w * scale + 2. * pad))
+                        .h(px(r.h * scale + 2. * pad))
+                };
+                // The label goes on what's hovered, else on what's picked.
+                let labelled = hovered.clone().or_else(|| sel.clone()).map(|r| {
+                    let hovering = sel.as_ref().is_none_or(|s| !inspector::same_element(s, &r));
+                    let inside = r.y * scale < 25.;
+                    box_at(&r, 0.)
+                        .when(hovering, |d| {
+                            d.border_1().border_dashed().border_color(t.accent).bg(t.accent.opacity(0.08))
+                        })
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(-1.))
+                                .when(inside, |d| d.top_0())
+                                .when(!inside, |d| d.bottom(px(r.h * scale + 3.)))
+                                .px(px(6.))
+                                .py(px(2.))
+                                .rounded(px(3.))
+                                .border_1()
+                                .border_color(t.accent)
+                                .bg(t.surface)
+                                .text_color(t.ink)
+                                .text_size(px(11.))
+                                .whitespace_nowrap()
+                                .child(region_label(&r)),
+                        )
+                });
+                let peer_boxes: Vec<_> = self
+                    .selection
+                    .as_ref()
+                    .map(|(_, picked)| {
+                        peers(&p.elements, picked, self.theme().headings.len())
+                            .map(|r| {
+                                box_at(r, 0.)
+                                    .border_1()
+                                    .border_color(t.accent.opacity(0.35))
+                                    .bg(t.accent.opacity(0.04))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 let b = bounds.clone();
                 div()
+                    .id(("studio-page", i))
+                    .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, _, cx| {
+                        this.hover_page(i, e, cx)
+                    }))
+                    .on_hover(cx.listener(move |this, on: &bool, _, cx| {
+                        if !on && this.hovered.as_ref().is_some_and(|(ix, _)| *ix == i) {
+                            this.hovered = None;
+                            cx.notify();
+                        }
+                    }))
                     .relative()
                     .flex_none()
                     .w(px(PAGE_WIDTH))
@@ -1485,19 +1864,17 @@ impl Render for TemplateStudio {
                         .absolute()
                         .inset_0(),
                     )
+                    .children(peer_boxes)
                     .when_some(sel, |d, r| {
                         d.child(
-                            div()
-                                .absolute()
-                                .left(px(r.x * scale - 2.))
-                                .top(px(r.y * scale - 2.))
-                                .w(px(r.w * scale + 4.))
-                                .h(px(r.h * scale + 4.))
+                            box_at(&r, 2.)
                                 .border_2()
                                 .rounded(px(3.))
-                                .border_color(t.accent),
+                                .border_color(t.accent)
+                                .bg(t.accent.opacity(0.05)),
                         )
                     })
+                    .children(labelled)
                     .children(
                         self.guides(i, reads.as_deref())
                             .into_iter()
@@ -1525,5 +1902,29 @@ impl Render for TemplateStudio {
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::finish_guide))
             .child(pages)
             .child(pane)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn peers_share_the_kind_and_level_drawn() {
+        let r = |kind: &str, level, line| Region {
+            kind: kind.into(),
+            level,
+            line,
+            x: 0.,
+            y: 0.,
+            w: 1.,
+            h: 1.,
+        };
+        let els = [r("heading", 2, 1), r("heading", 2, 5), r("heading", 4, 9), r("text", 0, 2)];
+        let lines = |picked: &Region, n| peers(&els, picked, n).map(|p| p.line).collect::<Vec<_>>();
+        // Levels past the theme's last are drawn as it.
+        assert_eq!(lines(&els[0], 3), [5]);
+        assert_eq!(lines(&els[0], 2), [5, 9]);
+        assert_eq!(lines(&els[3], 3), Vec::<u32>::new());
     }
 }

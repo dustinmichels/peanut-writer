@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui::{Context, PromptLevel, Window, div, prelude::*, px};
+use gpui::{Context, Entity, Focusable, PromptLevel, Subscription, Window, div, prelude::*, px};
 use theme::theme;
 
 use super::{Tab, Workspace, when_ms};
@@ -19,6 +19,26 @@ use crate::{
 pub(super) struct History {
     pub versions: Vec<Version>,
     pub backups: Vec<Backup>,
+    /// The Versions tab's New Version name field, kept while other tabs show; open or not.
+    draft: Option<(Entity<TextField>, Subscription)>,
+    naming: bool,
+    /// A version is being saved.
+    saving: bool,
+}
+
+/// A version name field: Return saves under its name, Esc closes the ribbon's.
+fn name_field(window: &mut Window, cx: &mut Context<Workspace>) -> (Entity<TextField>, Subscription) {
+    let field = cx.new(|cx| TextField::new("Name this version", cx));
+    let sub = cx.subscribe_in(&field, window, |this, field, e: &TextFieldEvent, w, cx| match e {
+        TextFieldEvent::Submit { .. } => this.save_version(field.clone(), w, cx),
+        TextFieldEvent::Cancel => {
+            this.history.naming = false;
+            this.editor.focus_handle(cx).focus(w, cx);
+            cx.notify();
+        }
+        _ => cx.notify(),
+    });
+    (field, sub)
 }
 
 /// `name`, or `name 2`, `name 3`… if a version has it already.
@@ -35,36 +55,60 @@ fn unique_name(name: &str, taken: &[Version]) -> String {
 
 impl Workspace {
     pub(super) fn refresh_history(&mut self, cx: &mut Context<Self>) {
-        self.history = match &self.path {
-            Some(md) => History {
-                versions: versions::list(md).unwrap_or_default(),
-                backups: backup::list(md),
-            },
-            None => History::default(),
+        (self.history.versions, self.history.backups) = match &self.path {
+            Some(md) => (versions::list(md).unwrap_or_default(), backup::list(md)),
+            None => Default::default(),
         };
         cx.notify();
     }
 
     pub(super) fn toggle_versions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_versions = !self.show_versions;
+        self.set_versions_shown(!self.show_versions, window, cx);
+        self.remember("versions", Some(self.show_versions), cx);
+    }
+
+    pub(super) fn set_versions_shown(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_versions = on;
         if self.show_versions {
             self.refresh_history(cx);
             if self.version_name.is_none() {
-                let field = cx.new(|cx| TextField::new("Version name", cx));
-                let sub = cx.subscribe_in(&field, window, |this, _, e: &TextFieldEvent, w, cx| {
-                    if let TextFieldEvent::Submit { .. } = e {
-                        this.save_version(w, cx);
-                    }
-                });
-                self.version_name = Some((field, sub));
+                self.version_name = Some(name_field(window, cx));
             }
         }
         cx.notify();
     }
 
-    /// New Version: saves, then copies the text, settings and template with Word and PDF copies
-    /// into `versions/<name>/`.
-    pub(super) fn save_version(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// New Version (the palette): the Versions tab, its name field open.
+    pub(super) fn start_new_version(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.tab = Tab::Versions;
+        self.collapsed = false;
+        self.refresh_history(cx);
+        self.history.naming = false;
+        self.toggle_naming(window, cx);
+    }
+
+    /// Versions → New Version: opens or closes the name field under the button.
+    fn toggle_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.history.naming = !self.history.naming;
+        if self.history.naming {
+            let (field, _) = self.history.draft.get_or_insert_with(|| name_field(window, cx));
+            field.focus_handle(cx).focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Saves, then copies the text, settings and template with Word and PDF copies into
+    /// `versions/<name>/`, named as typed in `field`.
+    pub(super) fn save_version(
+        &mut self,
+        field: Entity<TextField>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let typed = field.read(cx).text().trim().to_string();
+        if typed.is_empty() || self.history.saving {
+            return;
+        }
         let Some(md) = self.path.clone() else {
             self.flash(
                 "Save the document first: versions are kept beside it".into(),
@@ -76,21 +120,15 @@ impl Workspace {
         if self.dirty && !self.write_to(&md, window, cx) {
             return;
         }
-        let typed = self
-            .version_name
-            .as_ref()
-            .map(|(f, _)| f.read(cx).text().trim().to_string())
-            .unwrap_or_default();
-        let base = if typed.is_empty() {
-            chrono::Local::now().format("%Y-%m-%d").to_string()
-        } else {
-            document::safe_file_name(&typed)
-        };
-        let name = unique_name(&base, &versions::list(&md).unwrap_or_default());
+        let name = unique_name(
+            &document::safe_file_name(&typed),
+            &versions::list(&md).unwrap_or_default(),
+        );
         let engine = self.preview.read(cx).engine();
         // Focus on Section affects only the preview, never the saved version.
         let text = self.editor.read(cx).text().to_string();
-        self.flash(format!("Saving version “{name}”…"), cx);
+        self.history.saving = true;
+        cx.notify();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -119,14 +157,26 @@ impl Workspace {
                 })
                 .await;
             this.update(cx, |this, cx| {
+                this.history.saving = false;
                 match result {
-                    Ok(_) => {
-                        if let Some((f, _)) = &this.version_name {
-                            f.update(cx, |f, cx| f.set_text("", cx));
-                        }
-                        this.flash(format!("Saved version “{name}”"), cx);
+                    Ok(v) => {
+                        field.update(cx, |f, cx| f.set_text("", cx));
+                        this.history.naming = false;
+                        this.toast(
+                            format!("Saved the version “{name}”."),
+                            super::Tone::Success,
+                            vec![super::toast_action("Show in Finder", move |_, _, cx| {
+                                cx.reveal_path(&v.path)
+                            })],
+                            cx,
+                        );
                     }
-                    Err(e) => this.flash(format!("Couldn't save the version: {e}"), cx),
+                    Err(e) => this.toast(
+                        format!("Couldn't save the version: {e}"),
+                        super::Tone::Error,
+                        Vec::new(),
+                        cx,
+                    ),
                 }
                 this.refresh_history(cx);
             })
@@ -168,10 +218,15 @@ impl Workspace {
                 match versions::restore(&md, &name) {
                     Ok(text) => {
                         this.load_text(text.trim_start_matches('\u{feff}'), cx);
-                        this.refresh_settings();
+                        this.refresh_settings(cx);
                         this.note_files();
                         this.typeset(window, cx);
-                        this.flash(format!("Opened version “{name}”"), cx);
+                        this.toast(
+                            format!("Opened the version “{name}”. The text it replaced is in backups."),
+                            super::Tone::Success,
+                            Vec::new(),
+                            cx,
+                        );
                     }
                     Err(e) => this.flash(format!("Couldn't open the version: {e}"), cx),
                 }
@@ -214,7 +269,12 @@ impl Workspace {
                         this.load_text(text.trim_start_matches('\u{feff}'), cx);
                         this.note_files();
                         this.typeset(window, cx);
-                        this.flash("Opened the backup".into(), cx);
+                        this.toast(
+                            "Opened the backup. The text it replaced is in backups.".into(),
+                            super::Tone::Success,
+                            Vec::new(),
+                            cx,
+                        );
                     }
                     Err(e) => this.flash(format!("Couldn't open the backup: {e}"), cx),
                 }
@@ -271,6 +331,7 @@ impl Workspace {
     fn backup_row(&self, b: &Backup, ix: usize, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme();
         let (path, saved) = (b.path.clone(), b.saved);
+        let shown = b.path.clone();
         div()
             .id(("backup", ix))
             .flex()
@@ -283,6 +344,19 @@ impl Workspace {
             .hover(|d| d.bg(t.hover))
             .child(icon("file-clock").size(px(13.)).text_color(t.muted))
             .child(div().flex_1().truncate().child(when_ms(b.saved)))
+            .child(
+                ribbon_button(
+                    ("backup-files", ix),
+                    "folder-search",
+                    "Show in Finder: reveal this backup",
+                    false,
+                    move |_, _, cx| {
+                        cx.stop_propagation();
+                        cx.reveal_path(&shown)
+                    },
+                )
+                .h(px(22.)),
+            )
             .tooltip(tooltip("Backup: open this autosaved copy"))
             .on_click(
                 cx.listener(move |this, _, w, cx| this.open_backup(path.clone(), saved, w, cx)),
@@ -292,6 +366,11 @@ impl Workspace {
     pub(super) fn render_versions(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme();
         let saved = self.path.is_some();
+        let field = self.version_name.as_ref().map(|(f, _)| f.clone());
+        let named = field
+            .as_ref()
+            .is_some_and(|f| !f.read(cx).text().trim().is_empty());
+        let can_save = named && !self.history.saving;
         let heading = |s: &str| {
             div()
                 .mt(px(10.))
@@ -365,10 +444,14 @@ impl Workspace {
                             .bg(t.accent)
                             .text_color(gpui::white())
                             .cursor_pointer()
-                            .when(!saved, |d| d.opacity(0.5))
-                            .child("Save Version")
-                            .tooltip(tooltip("Save Version: saves, then keeps a named copy with Word and PDF copies"))
-                            .on_click(cx.listener(|this, _, w, cx| this.save_version(w, cx))),
+                            .when(!can_save, |d| d.opacity(0.5))
+                            .child(if self.history.saving { "Saving…" } else { "Save Version" })
+                            .tooltip(tooltip("Save Version: keep a named copy of this document"))
+                            .on_click(cx.listener(move |this, _, w, cx| {
+                                if let Some(f) = field.clone() {
+                                    this.save_version(f, w, cx)
+                                }
+                            })),
                     ),
             )
             .child(
@@ -380,9 +463,9 @@ impl Workspace {
                     .child(heading("Versions"))
                     .when(self.history.versions.is_empty(), |d| {
                         d.child(div().px(px(8.)).text_color(t.muted).child(if saved {
-                            "No versions yet"
+                            "Name the document as it is now to keep it, with Word and PDF copies, and come back to it later."
                         } else {
-                            "Save the document to keep versions"
+                            "Saving a version saves the document first."
                         }))
                     })
                     .children(
@@ -406,6 +489,75 @@ impl Workspace {
                             .collect::<Vec<_>>(),
                     ),
             )
+    }
+
+    /// New Version, and under it while naming, the name field with Save.
+    fn new_version_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = theme();
+        let naming = self.history.naming;
+        let draft = self.history.draft.as_ref().map(|(f, _)| f.clone());
+        let saving = self.history.saving;
+        div()
+            .relative()
+            .child(big_button(
+                "new-version",
+                "milestone",
+                "New Version",
+                "New Version: keep the document as it is now as a named version, with Word and PDF copies",
+                naming,
+                cx.listener(|this, _, w, cx| this.toggle_naming(w, cx)),
+            ))
+            .when_some(draft.filter(|_| naming), |d, field| {
+                let can_save = !saving && !field.read(cx).text().trim().is_empty();
+                d.child(
+                    gpui::deferred(
+                        div()
+                            .absolute()
+                            .top(px(64.))
+                            .left_0()
+                            .flex()
+                            .gap(px(6.))
+                            .w(px(280.))
+                            .p(px(8.))
+                            .rounded(px(10.))
+                            .bg(t.surface)
+                            .border_1()
+                            .border_color(t.border)
+                            .shadow_lg()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .h(px(28.))
+                                    .px(px(8.))
+                                    .flex()
+                                    .items_center()
+                                    .rounded(px(6.))
+                                    .border_1()
+                                    .border_color(t.border)
+                                    .bg(t.field)
+                                    .child(field.clone()),
+                            )
+                            .child(
+                                div()
+                                    .id("save-draft-version")
+                                    .flex()
+                                    .items_center()
+                                    .px(px(10.))
+                                    .rounded(px(6.))
+                                    .bg(t.accent)
+                                    .text_color(gpui::white())
+                                    .cursor_pointer()
+                                    .when(!can_save, |d| d.opacity(0.5))
+                                    .child(if saving { "Saving…" } else { "Save" })
+                                    .tooltip(tooltip("Save Version: keep it under this name"))
+                                    .on_click(cx.listener(move |this, _, w, cx| {
+                                        this.save_version(field.clone(), w, cx)
+                                    })),
+                            ),
+                    )
+                    .with_priority(1),
+                )
+            })
     }
 
     /// The Versions ribbon tab: the newest versions and backups, New Version, All Versions, Word Stats.
@@ -477,21 +629,14 @@ impl Workspace {
                 "Versions",
                 row()
                     .gap(px(6.))
-                    .child(big_button(
-                        "new-version",
-                        "plus",
-                        "New Version",
-                        "New Version: save a named copy with Word and PDF copies",
-                        false,
-                        cx.listener(|this, _, w, cx| {
-                            if !this.show_versions {
-                                this.toggle_versions(w, cx);
-                            }
-                            this.save_version(w, cx)
-                        }),
-                    ))
+                    .child(self.new_version_button(cx))
                     .child(if versions.is_empty() {
-                        empty("No versions yet").into_any_element()
+                        empty(if self.path.is_some() {
+                            "No named versions yet"
+                        } else {
+                            "Save the document to keep versions"
+                        })
+                        .into_any_element()
                     } else {
                         columns(versions).into_any_element()
                     })
@@ -507,7 +652,12 @@ impl Workspace {
             .child(group(
                 "Backups",
                 if backups.is_empty() {
-                    empty("No backups yet").into_any_element()
+                    empty(if self.path.is_some() {
+                        "No backups yet"
+                    } else {
+                        "Backups start once it's saved"
+                    })
+                    .into_any_element()
                 } else {
                     columns(backups).into_any_element()
                 },
@@ -528,6 +678,7 @@ impl Workspace {
 
 /// Selecting the Versions tab reads the versions and backups afresh.
 pub(super) fn on_tab(ws: &mut Workspace, tab: Tab, cx: &mut Context<Workspace>) {
+    ws.history.naming = false;
     if tab == Tab::Versions {
         ws.refresh_history(cx);
     }

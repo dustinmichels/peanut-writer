@@ -127,7 +127,7 @@ impl Workspace {
 
     /// Shows, hides or calms Peanut as Settings say.
     pub(super) fn sync_peanut(&mut self, cx: &mut Context<Self>) {
-        let s = crate::settings::effective(self.path.as_deref());
+        let s = crate::settings::effective(self.sidecar_md());
         match (&self.extras.peanut, s.peanut()) {
             (Some((p, _)), true) => p.update(cx, |p, cx| p.set_busy(s.peanut_busy(), cx)),
             (None, true) => {

@@ -146,12 +146,15 @@ impl Render for InsertPictureDialog {
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Close)))
                         .into_any_element(),
                     btn("picture-choose", "Choose…", true)
-                        .tooltip(tooltip("Choose pictures"))
+                        .tooltip(tooltip("Choose pictures (↩)"))
                         .on_click(cx.listener(|_, _, _, cx| {
                             choose(true, cx, |this, paths, cx| this.insert(paths, cx))
                         }))
                         .into_any_element(),
                 ])),
         )
+        .on_submit(cx.listener(|_, _: &(), _, cx| {
+            choose(true, cx, |this, paths, cx| this.insert(paths, cx))
+        }))
     }
 }

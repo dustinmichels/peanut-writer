@@ -21,6 +21,8 @@ use crate::ui::{icon, modal, tooltip};
 
 pub enum StatsEvent {
     Close,
+    /// The word cloud was saved here.
+    Saved(PathBuf),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -67,6 +69,8 @@ pub struct StatsDialog {
     saving: bool,
     /// What saving did: (message, failed).
     message: Option<(String, bool)>,
+    /// The word pointed at, in the cloud (true) or the Most frequent list: the others dim.
+    hovered: Option<(String, bool)>,
 }
 
 impl EventEmitter<StatsEvent> for StatsDialog {}
@@ -111,8 +115,10 @@ impl StatsDialog {
             cloud: Rc::default(),
             saving: false,
             message: None,
+            hovered: None,
         };
         this.recount();
+        this.refreq();
         this
     }
 
@@ -130,7 +136,6 @@ impl StatsDialog {
             .chain([self.text.as_str()])
             .collect();
         self.table = stats::table(&copies, self.quotes);
-        self.refreq();
     }
 
     fn refreq(&mut self) {
@@ -138,7 +143,8 @@ impl StatsDialog {
             Some((_, r)) => &self.text[r.clone()],
             None => &self.text,
         };
-        self.freqs = Rc::new(stats::word_frequencies(text, self.phrases, self.quotes));
+        // The cloud is of every word, quoted or not, whatever the tables count.
+        self.freqs = Rc::new(stats::word_frequencies(text, self.phrases, true));
         self.freqs_gen += 1;
     }
 
@@ -155,8 +161,23 @@ impl StatsDialog {
         }
     }
 
-    /// Saves the cloud as drawn, at twice its size, on the dialog's background.
-    fn save_png(&mut self, cx: &mut Context<Self>) {
+    /// The pointer moved over the cloud onto `word`, or off its words (which leaves a word
+    /// pointed at in the list be).
+    fn cloud_hover(&mut self, word: Option<String>, cx: &mut Context<Self>) {
+        let next = match word {
+            Some(w) => Some((w, true)),
+            None if self.hovered.as_ref().is_some_and(|h| h.1) => None,
+            None => return,
+        };
+        if next != self.hovered {
+            self.hovered = next;
+            cx.notify();
+        }
+    }
+
+    /// Saves the cloud as drawn, at twice its size, on the dialog's background, where the
+    /// user picks.
+    fn save_png(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(((w, h, ..), placed)) = self.cloud.borrow().clone() else {
             return;
         };
@@ -174,28 +195,61 @@ impl StatsDialog {
                 .unwrap_or_default()
                 .join("Downloads")
         });
-        let path = dir.join(format!("{}-words.png", self.name));
-        self.saving = true;
-        self.message = None;
-        cx.notify();
-        cx.spawn(async move |this, cx| {
+        let name = format!(
+            "{} word cloud.png",
+            crate::document::safe_file_name(&self.name)
+        );
+        let rx = cx.prompt_for_new_path(&dir, Some(&name));
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(mut path))) = rx.await else {
+                return;
+            };
+            // The panel asked about the name as typed: one given ".png" here may be taken.
+            if !path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("png"))
+            {
+                path.as_mut_os_string().push(".png");
+                if path.exists() {
+                    let file = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+                    let Ok(answer) = this.update_in(cx, |_, window, cx| {
+                        window.prompt(
+                            gpui::PromptLevel::Warning,
+                            &format!("“{file}” already exists. Replace it?"),
+                            Some("Replacing it overwrites its contents."),
+                            &["Replace", "Cancel"],
+                            cx,
+                        )
+                    }) else {
+                        return;
+                    };
+                    if answer.await != Ok(0) {
+                        return;
+                    }
+                }
+            }
+            this.update(cx, |this, cx| {
+                this.saving = true;
+                this.message = None;
+                cx.notify();
+            })
+            .ok();
             let to = path.clone();
             let result = cx
                 .background_executor()
                 .spawn(async move {
                     let png = render::typst_png(&src, 2.0)?;
-                    std::fs::write(&to, png).map_err(|e| e.to_string())
+                    crate::atomicfile::write(&to, &png).map_err(|e| e.to_string())
                 })
                 .await;
             this.update(cx, |this, cx| {
                 this.saving = false;
-                this.message = Some(match result {
-                    Ok(()) => (
-                        format!("Saved the word cloud as {}.", path.display()),
-                        false,
-                    ),
-                    Err(e) => (format!("Couldn't save the word cloud: {e}"), true),
-                });
+                match result {
+                    Ok(()) => cx.emit(StatsEvent::Saved(path)),
+                    Err(e) => {
+                        this.message = Some((format!("Couldn't save the word cloud: {e}"), true))
+                    }
+                }
                 cx.notify();
             })
             .ok();
@@ -609,13 +663,39 @@ impl StatsDialog {
                 .tooltip(tooltip("Save as PNG: save the cloud as a picture"))
                 .when(self.freqs.is_empty() || self.saving, |d| d.opacity(0.5))
                 .when(!self.freqs.is_empty() && !self.saving, |d| {
-                    d.on_click(cx.listener(|this, _, _, cx| this.save_png(cx)))
+                    d.on_click(cx.listener(|this, _, w, cx| this.save_png(w, cx)))
                 }),
             );
         let colors = [t.roast, t.accent, t.ink, t.quote];
         let top: Vec<Frequency> = self.freqs.iter().take(15).cloned().collect();
+        let hovered = self.hovered.as_ref().map(|(w, _)| w.clone());
+        // A word pointed at in the cloud is named, with its count, under it.
+        let tip = self
+            .hovered
+            .as_ref()
+            .filter(|h| h.1)
+            .and_then(|(word, _)| {
+                let c = self.cloud.borrow();
+                let ((w, h, ..), placed) = c.as_ref()?;
+                let p = placed.iter().find(|p| &p.text == word)?;
+                Some(
+                    div()
+                        .absolute()
+                        .left(px(w / 2. + p.x))
+                        .top(px(h / 2. + p.y + p.size * 0.2 + 6.))
+                        .px(px(6.))
+                        .py(px(2.))
+                        .rounded(px(5.))
+                        .bg(t.shell)
+                        .text_color(t.surface)
+                        .text_size(px(11.5))
+                        .whitespace_nowrap()
+                        .child(format!("{} ({}×)", p.text, p.value)),
+                )
+            });
         let peak = top.first().map_or(1, |w| w.value) as f32;
         let cloud = div()
+            .relative()
             .flex_1()
             .min_h(px(300.))
             .rounded(px(14.))
@@ -630,15 +710,21 @@ impl StatsDialog {
                     .child("No words to show.")
                     .into_any_element()
             } else {
+                let view = cx.entity().downgrade();
                 cloud_canvas(
                     self.freqs.clone(),
                     (self.seed, self.count, self.freqs_gen),
                     self.cloud.clone(),
                     colors,
+                    hovered.clone(),
+                    Rc::new(move |word, cx| {
+                        view.update(cx, |this, cx| this.cloud_hover(word, cx)).ok();
+                    }),
                 )
                 .size_full()
                 .into_any_element()
-            });
+            })
+            .children(tip);
         let aside = div()
             .id("cloud-top")
             .w(px(240.))
@@ -653,12 +739,25 @@ impl StatsDialog {
                     .child("MOST FREQUENT"),
             )
             .children(top.into_iter().enumerate().map(|(i, w)| {
+                let on = hovered.as_ref() == Some(&w.text);
+                let word = w.text.clone();
                 div()
+                    .id(("cloud-top-word", i))
                     .flex()
                     .flex_col()
                     .gap(px(2.))
                     .px(px(6.))
                     .py(px(4.))
+                    .rounded(px(6.))
+                    .when(on, |d| d.bg(t.hover))
+                    .on_hover(cx.listener(move |this, over: &bool, _, cx| {
+                        if *over {
+                            this.hovered = Some((word.clone(), false));
+                        } else if this.hovered.as_ref().is_some_and(|h| h.0 == word && !h.1) {
+                            this.hovered = None;
+                        }
+                        cx.notify();
+                    }))
                     .child(
                         div()
                             .flex()
@@ -740,13 +839,14 @@ impl Render for StatsDialog {
                         cx.notify();
                     }))
             }));
-        let quotes = checkbox("stats-quotes", "Include quotes", self.quotes)
+        // The cloud counts every word: the choice isn't offered there.
+        let quotes = (self.tab != Tab::Cloud).then(|| checkbox("stats-quotes", "Include quotes", self.quotes)
             .tooltip(tooltip("Count the words of block quotes and callouts"))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.quotes = !this.quotes;
                 this.recount();
                 cx.notify();
-            }));
+            })));
         let panel = match self.tab {
             Tab::Sections => self.sections_tab(cx).into_any_element(),
             Tab::History => self.history_tab().into_any_element(),
@@ -768,6 +868,8 @@ impl Render for StatsDialog {
             "Word Stats",
             cx.listener(|_, _: &(), _, cx| cx.emit(StatsEvent::Close)),
             div()
+                .track_focus(&self.focus)
+                .on_key_down(cx.listener(Self::key_down))
                 .w(px(w))
                 .h(px(h))
                 .flex()
@@ -781,7 +883,7 @@ impl Render for StatsDialog {
                         .items_center()
                         .justify_between()
                         .child(tabs)
-                        .child(quotes),
+                        .children(quotes),
                 )
                 .child(panel)
                 .child(
@@ -800,8 +902,6 @@ impl Render for StatsDialog {
                     ),
                 ),
         )
-        .track_focus(&self.focus)
-        .on_key_down(cx.listener(Self::key_down))
     }
 }
 
@@ -1038,13 +1138,18 @@ fn history_chart(totals: Vec<usize>, labels: Vec<String>) -> impl IntoElement {
     .h(px(240.))
 }
 
+type OnHover = Rc<dyn Fn(Option<String>, &mut App)>;
+
 /// The cloud, laid out to fill its box (again when the box, seed, count or words change), drawn
-/// in `colors` by turns; `cache` keeps the layout for saving.
+/// in `colors` by turns; `cache` keeps the layout for saving. While `hovered` names one of its
+/// words the others dim; `on_hover` hears of the word the pointer moves onto, or None off them.
 fn cloud_canvas(
     freqs: Rc<Vec<Frequency>>,
     (seed, count, generation): (u32, usize, u64),
     cache: CloudCache,
     colors: [Hsla; 4],
+    hovered: Option<String>,
+    on_hover: OnHover,
 ) -> gpui::Canvas<Vec<Placed>> {
     canvas(
         move |b, window, _| {
@@ -1067,24 +1172,39 @@ fn cloud_canvas(
         },
         move |b, placed, window, cx| {
             let center = b.center();
+            let mut boxes = Vec::with_capacity(placed.len());
             for (i, p) in placed.iter().enumerate() {
+                let dim = hovered.as_ref().is_some_and(|h| *h != p.text);
+                let color = colors[i % colors.len()];
                 let line = shape(
                     window,
                     &p.text,
                     p.size,
-                    colors[i % colors.len()],
+                    if dim { color.opacity(0.7) } else { color },
                     true,
                     CLOUD_FONT,
                 );
-                paint_line(
-                    &line,
-                    center.x + px(p.x),
-                    center.y + px(p.y),
-                    0.5,
-                    window,
-                    cx,
-                );
+                let (x, y) = (center.x + px(p.x), center.y + px(p.y));
+                let half = line.width / 2.;
+                boxes.push((
+                    p.text.clone(),
+                    Bounds::from_corners(
+                        point(x - half, y - px(p.size * 0.72)),
+                        point(x + half, y + px(p.size * 0.2)),
+                    ),
+                ));
+                paint_line(&line, x, y, 0.5, window, cx);
             }
+            window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, _, cx| {
+                if phase != gpui::DispatchPhase::Bubble {
+                    return;
+                }
+                let hit = boxes
+                    .iter()
+                    .find(|(_, r)| b.contains(&e.position) && r.contains(&e.position))
+                    .map(|(w, _)| w.clone());
+                on_hover(hit, cx);
+            });
         },
     )
 }

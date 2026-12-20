@@ -4,8 +4,8 @@
 use std::ops::Range;
 
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, KeyDownEvent, ScrollHandle, Window, div,
-    prelude::*, px,
+    App, Context, EventEmitter, FocusHandle, Focusable, KeyDownEvent, MouseMoveEvent, Pixels,
+    Point, ScrollHandle, Window, div, prelude::*, px,
 };
 use render::items::{self, Item, Kind, RefAt};
 use render::notes::plain;
@@ -25,6 +25,8 @@ pub struct CrossRefDialog {
     kind: Option<Kind>,
     picked: usize,
     scroll: ScrollHandle,
+    /// Where the pointer last moved: a list scrolling under a resting pointer doesn't pick.
+    pointer: Point<Pixels>,
 }
 
 impl EventEmitter<DialogEvent> for CrossRefDialog {}
@@ -65,6 +67,7 @@ impl CrossRefDialog {
             kind: None,
             picked,
             scroll: ScrollHandle::new(),
+            pointer: Point::default(),
         }
     }
 
@@ -105,8 +108,6 @@ impl CrossRefDialog {
         match e.keystroke.key.as_str() {
             "down" => self.picked = (self.picked + 1).min(n.saturating_sub(1)),
             "up" => self.picked = self.picked.saturating_sub(1),
-            "enter" => return self.insert(self.picked, cx),
-            "escape" => return cx.emit(DialogEvent::Close),
             _ => return,
         }
         self.scroll.scroll_to_item(self.picked);
@@ -139,8 +140,9 @@ impl Render for CrossRefDialog {
                 .rounded(px(8.))
                 .cursor_pointer()
                 .when(i == self.picked, |d| d.bg(t.active))
-                .on_mouse_move(cx.listener(move |this, _, _, cx| {
-                    if this.picked != i {
+                .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, _, cx| {
+                    let moved = std::mem::replace(&mut this.pointer, e.position) != e.position;
+                    if moved && this.picked != i {
                         this.picked = i;
                         cx.notify();
                     }
@@ -285,5 +287,9 @@ impl Render for CrossRefDialog {
                         ]),
                 )),
         )
+        .on_submit(cx.listener(|this, _: &(), _, cx| {
+            let i = this.picked;
+            this.insert(i, cx)
+        }))
     }
 }

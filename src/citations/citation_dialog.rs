@@ -1438,12 +1438,17 @@ impl Render for CitationDialog {
             cx.listener(|_, _: &(), _, cx| cx.emit(CitationEvent::Close)),
             div()
                 .track_focus(&self.focus)
-                .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
-                    match e.keystroke.key.as_str() {
-                        "escape" if matches!(this.view, View::Bib(_)) => this.back(window, cx),
-                        "escape" => cx.emit(CitationEvent::Close),
-                        "enter" if e.keystroke.modifiers.platform => this.submit(cx),
-                        _ => {}
+                // Esc is the modal's (it closes); in a source's form it goes back first.
+                .on_action(cx.listener(|this, _: &crate::ui::Close, window, cx| {
+                    if matches!(this.view, View::Bib(_)) {
+                        this.back(window, cx)
+                    } else {
+                        cx.emit(CitationEvent::Close)
+                    }
+                }))
+                .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                    if e.keystroke.key == "enter" && e.keystroke.modifiers.platform {
+                        this.submit(cx)
                     }
                 }))
                 .w(px(640.))

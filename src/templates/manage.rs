@@ -93,7 +93,7 @@ impl ManageTemplates {
             f
         });
         let description = cx.new(|cx| {
-            let mut f = TextField::new("Description", cx);
+            let mut f = TextField::new("Description", cx).multiline(true);
             f.set_text(&t.description, cx);
             f
         });
@@ -278,7 +278,7 @@ impl Render for ManageTemplates {
                     .child("Name")
                     .child(field(name))
                     .child("Description")
-                    .child(field(description))
+                    .child(field(description).h_auto().py(px(5.)).items_start())
                     .child(div().text_size(px(12.)).text_color(t.muted).child("Shown when you point at the template in the Design tab."))
                     .child(
                         div()
@@ -298,7 +298,7 @@ impl Render for ManageTemplates {
                                 this.editing = None;
                                 cx.notify();
                             })))
-                            .child(btn(format!("edit-save-{id}"), "Save", true).on_click(cx.listener(|this, _, _, cx| this.save(cx)))),
+                            .child(btn(format!("edit-save-{id}"), "Save", true).tooltip(tooltip("Save (⌘↩)")).on_click(cx.listener(|this, _, _, cx| this.save(cx)))),
                     )
             } else {
                 let in_use = tpl.id == self.current;
@@ -396,9 +396,18 @@ impl Render for ManageTemplates {
                         .child(div().flex_1())
                         .child(
                             btn("manage-done", "Done", true)
+                                .tooltip(tooltip("Done (Esc)"))
                                 .on_click(cx.listener(|_, _, _, cx| cx.emit(ManageEvent::Close))),
                         ),
                 ),
         )
+        // ⌘↩ saves the template being edited, else is Done.
+        .on_submit(cx.listener(|this, _: &(), _, cx| {
+            if this.editing.is_some() {
+                this.save(cx)
+            } else {
+                cx.emit(ManageEvent::Close)
+            }
+        }))
     }
 }

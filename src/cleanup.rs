@@ -230,6 +230,8 @@ pub struct CleanupDialog {
     pictures: Vec<(PathBuf, bool)>,
     /// Each unused source: key, title, picked.
     sources: Vec<(String, String, bool)>,
+    /// The row ↑↓ highlight, which Space checks or unchecks.
+    row: usize,
     error: Option<String>,
 }
 
@@ -266,6 +268,7 @@ impl CleanupDialog {
             tab,
             pictures: pictures.into_iter().map(|p| (p, true)).collect(),
             sources: sources.into_iter().map(|(k, t)| (k, t, true)).collect(),
+            row: 0,
             error,
         }
     }
@@ -281,6 +284,23 @@ impl CleanupDialog {
         match self.tab {
             CleanupTab::Pictures => self.pictures[i].1 ^= true,
             CleanupTab::Sources => self.sources[i].2 ^= true,
+        }
+        self.row = i;
+        cx.notify();
+    }
+
+    /// ↑↓ move among the rows, Space checks one, ⌘↩ removes the checked.
+    fn key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let n = match self.tab {
+            CleanupTab::Pictures => self.pictures.len(),
+            CleanupTab::Sources => self.sources.len(),
+        };
+        match e.keystroke.key.as_str() {
+            "enter" if e.keystroke.modifiers.platform => return self.remove(cx),
+            "down" if n > 0 => self.row = (self.row + 1).min(n - 1),
+            "up" => self.row = self.row.saturating_sub(1),
+            "space" if self.row < n => return self.toggle(self.row, cx),
+            _ => return,
         }
         cx.notify();
     }
@@ -346,6 +366,7 @@ impl Render for CleanupDialog {
                 .child(label.to_string())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.tab = tab;
+                    this.row = 0;
                     cx.notify();
                 }))
         };
@@ -383,6 +404,7 @@ impl Render for CleanupDialog {
                 .collect(),
         };
         let picked = self.picked();
+        let row = self.row;
         let list = div()
             .id("cleanup-items")
             .flex()
@@ -404,7 +426,7 @@ impl Render for CleanupDialog {
                             .py(px(6.))
                             .rounded(px(10.))
                             .border_1()
-                            .border_color(t.border)
+                            .border_color(if i == row { t.accent } else { t.border })
                             .bg(t.field)
                             .text_size(px(13.))
                             .cursor_pointer()
@@ -453,13 +475,7 @@ impl Render for CleanupDialog {
             cx.listener(|_, _: &(), _, cx| cx.emit(CleanupEvent::Close)),
             div()
                 .track_focus(&self.focus)
-                .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
-                    match e.keystroke.key.as_str() {
-                        "escape" => cx.emit(CleanupEvent::Close),
-                        "enter" if e.keystroke.modifiers.platform => this.remove(cx),
-                        _ => {}
-                    }
-                }))
+                .on_key_down(cx.listener(Self::key))
                 .w(px(560.))
                 .flex()
                 .flex_col()

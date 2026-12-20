@@ -213,6 +213,24 @@ pub fn save_as(
 /// Gives `content` the core properties it lacks: a title (the document's name in title case),
 /// `author` and `today`. One already given, even hidden, is kept.
 pub fn fill_properties(content: &str, name: &str, author: &str, today: &str) -> String {
+    let title = render::mdfmt::title_case(name);
+    set_properties(
+        content,
+        &[
+            ("title", title.as_str(), false),
+            ("author", author, false),
+            ("date", today, false),
+        ],
+    )
+}
+
+/// Records the app's version as `peanut-version` in the front matter (old saving.ts stampVersion).
+pub fn stamp_version(content: &str, version: &str) -> String {
+    set_properties(content, &[("peanut-version", version, true)])
+}
+
+/// Sets front matter `(key, value, overwrite)`s: a key already given is kept unless `overwrite`.
+fn set_properties(content: &str, props: &[(&str, &str, bool)]) -> String {
     let nl = if content.starts_with("---\r\n") {
         "\r\n"
     } else {
@@ -245,22 +263,24 @@ pub fn fill_properties(content: &str, name: &str, author: &str, today: &str) -> 
         }
         (None, false)
     };
-    let title = render::mdfmt::title_case(name);
     let mut changed = false;
-    for (key, value) in [
-        ("title", title.as_str()),
-        ("author", author),
-        ("date", today),
-    ] {
+    for &(key, value, overwrite) in props {
         let (at, set) = key_at(&lines, key);
         let value = value.trim();
-        if set || value.is_empty() {
+        if (set && !overwrite) || value.is_empty() {
             continue;
         }
         let line = format!("{key}: {}", yaml_value(value));
-        changed = true;
         if let Some(i) = at {
-            lines[i] = line;
+            if lines[i] != line {
+                lines[i] = line;
+                changed = true;
+            }
+            continue;
+        }
+        changed = true;
+        if !["title", "author", "date"].contains(&key) {
+            lines.push(line);
             continue;
         }
         // The properties card's order: title, subtitle, author, topic, then the rest.
@@ -351,6 +371,20 @@ pub fn stamp(p: &Path) -> Stamp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stamps_the_version_last_and_updates_it() {
+        assert_eq!(
+            stamp_version("---\ntitle: A\n---\nBody\n", "1.2.0"),
+            "---\ntitle: A\npeanut-version: 1.2.0\n---\nBody\n"
+        );
+        assert_eq!(
+            stamp_version("---\npeanut-version: 1.0.0\ntitle: A\n---\n", "1.2.0"),
+            "---\npeanut-version: 1.2.0\ntitle: A\n---\n"
+        );
+        let same = "---\npeanut-version: 1.2.0\n---\nBody\n";
+        assert_eq!(stamp_version(same, "1.2.0"), same);
+    }
 
     #[test]
     fn fills_only_missing_properties_in_card_order() {

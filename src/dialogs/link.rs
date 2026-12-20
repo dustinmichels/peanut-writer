@@ -115,5 +115,6 @@ impl Render for LinkDialog {
                         ]),
                 )),
         )
+        .on_submit(cx.listener(|this, _: &(), _, cx| this.submit(cx)))
     }
 }

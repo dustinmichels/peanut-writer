@@ -40,6 +40,23 @@ pub struct Settings {
     /// How many heading levels the outline shows (remembered, global only).
     #[serde(default, deserialize_with = "setting")]
     pub outline_depth: Option<u8>,
+    /// The window layout new windows open with (remembered, global only): the outline (unset
+    /// means shown), preview (unset means shown), versions, Markdown, focus on section, the
+    /// editor's share of the width beside the preview, and line numbers.
+    #[serde(default, deserialize_with = "setting")]
+    pub outline: Option<bool>,
+    #[serde(default, deserialize_with = "setting")]
+    pub preview: Option<bool>,
+    #[serde(default, deserialize_with = "setting")]
+    pub versions: Option<bool>,
+    #[serde(default, deserialize_with = "setting")]
+    pub show_markdown: Option<bool>,
+    #[serde(default, deserialize_with = "setting")]
+    pub focus_section: Option<bool>,
+    #[serde(default, deserialize_with = "setting")]
+    pub split: Option<f32>,
+    #[serde(default, deserialize_with = "setting")]
+    pub line_numbers: Option<bool>,
     /// Show Peanut beside the ribbon tabs; unset means yes.
     #[serde(default, deserialize_with = "setting")]
     pub peanut: Option<bool>,
@@ -95,8 +112,15 @@ impl Settings {
     }
 }
 
-/// The app's folder in Application Support.
+/// The app's folder in Application Support ($PW_APP_DIR instead if set; a temporary folder in
+/// tests, so pane toggles never rewrite the user's settings).
 pub fn app_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("PW_APP_DIR") {
+        return Some(dir.into());
+    }
+    if cfg!(test) {
+        return Some(std::env::temp_dir().join("pw-test-app/Peanut Writer GPUI"));
+    }
     let home = std::env::var_os("HOME")?;
     Some(PathBuf::from(home).join("Library/Application Support/Peanut Writer GPUI"))
 }
@@ -130,6 +154,25 @@ fn read(p: &Path) -> Settings {
         .ok()
         .and_then(|b| serde_json::from_slice(b.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&b)).ok())
         .unwrap_or_default()
+}
+
+/// Why the global or the document's settings file can't be read (old settingsKeys reported it):
+/// `None` when both are fine or absent.
+pub fn problem(md: Option<&Path>) -> Option<String> {
+    let doc = md.map(|m| crate::document::sidecar(m, "settings.json"));
+    global_file().into_iter().chain(doc).find_map(|p| {
+        let bytes = match contents(&p) {
+            Ok(b) => b,
+            Err(e) => return Some(format!("Can't read the settings in {}: {e}", p.display())),
+        };
+        let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+        if bytes.iter().all(u8::is_ascii_whitespace) {
+            return None;
+        }
+        serde_json::from_slice::<Value>(bytes)
+            .err()
+            .map(|e| format!("The settings in {} are broken, so they're ignored: {e}", p.display()))
+    })
 }
 
 pub fn global() -> Settings {

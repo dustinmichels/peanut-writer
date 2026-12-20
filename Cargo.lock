@@ -646,6 +646,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "blocks"
+version = "0.1.0"
+dependencies = [
+ "regex",
+]
+
+[[package]]
 name = "borsh"
 version = "1.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1431,11 +1438,13 @@ name = "editor"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "blocks",
  "gpui",
  "gpui_platform",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
+ "regex",
  "theme",
  "unicode-segmentation",
 ]
@@ -5251,6 +5260,7 @@ name = "render"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "blocks",
  "chrono",
  "flate2",
  "image",

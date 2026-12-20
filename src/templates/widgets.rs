@@ -76,10 +76,30 @@ pub fn row(label: &str, control: impl IntoElement) -> Div {
         .child(div().flex_1().min_w_0().child(control))
 }
 
-/// One of `options` (value, label), as a row of chips.
-pub fn chips(id: &str, options: Vec<(String, String)>, current: &str, on_pick: OnPick) -> Div {
+/// One of `options` (value, label), as a row of chips: a radio group, one tab stop whose arrow
+/// keys move the choice round, Home and End to the first and last.
+pub fn chips(
+    id: &str,
+    options: Vec<(String, String)>,
+    current: &str,
+    on_pick: OnPick,
+) -> Stateful<Div> {
     let t = theme();
+    let values: Vec<String> = options.iter().map(|(v, _)| v.clone()).collect();
+    let at = values.iter().position(|v| v == current);
+    let keys = on_pick.clone();
     div()
+        .id(SharedString::from(id.to_string()))
+        .tab_index(0)
+        .rounded(px(6.))
+        .focus_visible(|s| s.bg(t.hover))
+        .on_key_down(move |e, w, cx| {
+            let key = e.keystroke.key.as_str();
+            if let Some(j) = radio_step(at, values.len(), key) {
+                keys(&values[j], w, cx);
+                cx.stop_propagation();
+            }
+        })
         .flex()
         .flex_wrap()
         .gap(px(4.))
@@ -98,6 +118,19 @@ pub fn chips(id: &str, options: Vec<(String, String)>, current: &str, on_pick: O
                 .child(label)
                 .on_click(move |_, w, cx| pick(&v, w, cx))
         }))
+}
+
+/// The choice a radio group's `key` moves to from `at` (none: the first) of `n`.
+fn radio_step(at: Option<usize>, n: usize, key: &str) -> Option<usize> {
+    let i = at.unwrap_or(0);
+    match key {
+        _ if n == 0 => None,
+        "right" | "down" => Some((i + 1) % n),
+        "left" | "up" => Some((i + n - 1) % n),
+        "home" => Some(0),
+        "end" => Some(n - 1),
+        _ => None,
+    }
 }
 
 /// `options` as (value, label) pairs from plain values.
@@ -147,45 +180,159 @@ impl Render for NoDragImage {
     }
 }
 
-/// A slider from `min` to `max` in `step`s, dragged along its track or nudged with − and +.
+/// `v` kept in `min`–`max` and on a `step`.
+fn snap(v: f64, (min, max, step): (f64, f64, f64)) -> f64 {
+    ((v.clamp(min, max) / step).round() * step * 100.).round() / 100.
+}
+
+/// A typed number kept in `min`–`max` (to a thousandth); None for nonsense.
+fn typed_number(raw: &str, (min, max): (f64, f64)) -> Option<f64> {
+    let v = raw.trim().parse::<f64>().ok().filter(|v| v.is_finite())?;
+    Some((v.clamp(min, max) * 1000.).round() / 1000.)
+}
+
+fn shown(value: f64, step: f64) -> String {
+    if step < 1. {
+        format!("{value:.2}")
+    } else {
+        format!("{value}")
+    }
+}
+
+/// A slider's state between frames: the value last set (so − and + and the keys step from it,
+/// not from the frame drawn before) and the box to type one in, which ↩ or leaving it commits.
+struct NumberBox {
+    field: Entity<TextField>,
+    value: f64,
+    range: (f64, f64, f64),
+    on_change: Option<OnNumber>,
+    _subs: [Subscription; 2],
+}
+
+impl NumberBox {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let field = cx.new(|cx| TextField::new("", cx));
+        let focus = field.focus_handle(cx);
+        let subs = [
+            cx.subscribe_in(&field, window, |this, _, e: &TextFieldEvent, w, cx| {
+                if let TextFieldEvent::Submit { .. } = e {
+                    this.commit(w, cx)
+                }
+            }),
+            cx.on_blur(&focus, window, |this, w, cx| this.commit(w, cx)),
+        ];
+        Self {
+            field,
+            value: f64::NAN,
+            range: (0., 1., 1.),
+            on_change: None,
+            _subs: subs,
+        }
+    }
+
+    /// The box shows what was kept: the value clamped, or the old one for nonsense.
+    fn commit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (min, max, _) = self.range;
+        if let Some(v) = typed_number(self.field.read(cx).text(), (min, max)) {
+            self.change(v, window, cx);
+        }
+        self.show(cx);
+    }
+
+    fn change(&mut self, v: f64, window: &mut Window, cx: &mut Context<Self>) {
+        if v != self.value {
+            self.value = v;
+            if let Some(f) = self.on_change.clone() {
+                f(v, window, cx);
+            }
+            self.show(cx);
+        }
+    }
+
+    fn show(&mut self, cx: &mut Context<Self>) {
+        let text = shown(self.value, self.range.2);
+        if self.field.read(cx).text() != text {
+            self.field.update(cx, |f, cx| f.set_text(&text, cx));
+        }
+    }
+}
+
+/// A slider from `min` to `max` in `step`s: dragged along its track, nudged with − and +, the
+/// arrow keys, Page Up/Down, Home and End, or typed in its box.
 pub fn slider(
     id: &str,
     value: f64,
-    (min, max, step): (f64, f64, f64),
+    range: (f64, f64, f64),
     unit: &str,
     on_change: OnNumber,
-) -> impl IntoElement {
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement + use<> {
     let t = theme();
+    let (min, max, step) = range;
     let id: SharedString = id.to_string().into();
-    let snap = move |v: f64| ((v.clamp(min, max) / step).round() * step * 100.).round() / 100.;
+    let state = window.use_keyed_state(
+        gpui::ElementId::Name(format!("{id}-state").into()),
+        cx,
+        NumberBox::new,
+    );
+    let field = state.update(cx, |b, cx| {
+        b.range = range;
+        b.on_change = Some(on_change);
+        // Typing isn't overwritten; a value changed elsewhere (undo, a guide) is shown.
+        if b.value != value {
+            b.value = value;
+            if !b.field.focus_handle(cx).is_focused(window) {
+                b.show(cx);
+            }
+        }
+        b.field.clone()
+    });
     let frac = ((value - min) / (max - min)).clamp(0., 1.) as f32;
-    let (dec, inc, drag) = (on_change.clone(), on_change.clone(), on_change);
     let drag_id = id.clone();
-    let nudge = |id: SharedString, label: &'static str, by: f64, f: OnNumber| {
+    let nudge = |id: SharedString, label: &'static str, by: f64| {
+        let state = state.clone();
         div()
             .id(id)
             .w(px(18.))
             .text_color(t.muted)
             .cursor_pointer()
             .child(label)
-            .on_click(move |_, w, cx| f(snap(value + by), w, cx))
+            .on_click(move |_, w, cx| {
+                state.update(cx, |b, cx| b.change(snap(b.value + by, range), w, cx))
+            })
     };
-    let shown = if step < 1. {
-        format!("{value:.2}")
-    } else {
-        format!("{value}")
-    };
+    let (keys, drag) = (state.clone(), state.clone());
     div()
         .flex()
         .items_center()
         .gap(px(6.))
-        .child(nudge(format!("{id}-dec").into(), "−", -step, dec))
+        .child(nudge(format!("{id}-dec").into(), "−", -step))
         .child(
             div()
                 .id(id.clone())
+                .tab_index(0)
+                .on_key_down(move |e, w, cx| {
+                    let page = step.max((max - min) / 10.);
+                    keys.update(cx, |b, cx| {
+                        let v = match e.keystroke.key.as_str() {
+                            "right" | "up" => b.value + step,
+                            "left" | "down" => b.value - step,
+                            "pageup" => b.value + page,
+                            "pagedown" => b.value - page,
+                            "home" => min,
+                            "end" => max,
+                            _ => return,
+                        };
+                        b.change(snap(v, range), w, cx);
+                        cx.stop_propagation();
+                    })
+                })
                 .relative()
                 .flex_1()
                 .h(px(18.))
+                .rounded(px(4.))
+                .focus_visible(|s| s.bg(t.hover))
                 .cursor_pointer()
                 .child(
                     div()
@@ -229,18 +376,25 @@ pub fn slider(
                     let b = e.bounds;
                     let f =
                         f64::from((e.event.position.x - b.origin.x) / b.size.width).clamp(0., 1.);
-                    let v = snap(min + f * (max - min));
-                    if v != value {
-                        drag(v, w, cx);
-                    }
+                    drag.update(cx, |b, cx| b.change(snap(min + f * (max - min), range), w, cx));
                 }),
         )
-        .child(nudge(format!("{id}-inc").into(), "+", step, inc))
+        .child(nudge(format!("{id}-inc").into(), "+", step))
         .child(
             div()
-                .w(px(64.))
-                .text_color(t.muted)
-                .child(format!("{shown} {unit}")),
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(4.))
+                .w(px(78.))
+                .h(px(24.))
+                .px(px(6.))
+                .rounded(px(5.))
+                .border_1()
+                .border_color(t.border)
+                .bg(t.field)
+                .child(div().flex_1().min_w_0().child(field))
+                .child(div().text_size(px(11.)).text_color(t.muted).child(unit.to_string())),
         )
 }
 
@@ -257,11 +411,35 @@ const SWATCHES: &[&str] = &[
     "8250DF", "F3F4F6", "FFFFFF",
 ];
 
-/// A color: preset swatches, an RRGGBB field, and ↺ back to the template's.
+/// A color typed in RRGGBB (or RGB, doubled), as `#abc` is.
+fn typed_color(raw: &str) -> Option<String> {
+    let v = raw.trim().trim_start_matches('#').to_uppercase();
+    if !v.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    match v.len() {
+        0 | 6 => Some(v),
+        3 => Some(v.chars().flat_map(|c| [c, c]).collect()),
+        _ => None,
+    }
+}
+
+/// What a color field's button beside it does.
+enum Clear {
+    /// ↺: back to the template's color ("" is it).
+    Reset,
+    /// ✕: no color, which this names ("None", "Text's").
+    None(SharedString),
+    /// No button: the color can't be left out.
+    Off,
+}
+
+/// A color: preset swatches, an RRGGBB field, and a button to reset or clear it.
 pub struct ColorField {
     field: Entity<TextField>,
     /// What none shows: the template's color.
     inherited: String,
+    clear: Clear,
     _sub: Subscription,
 }
 
@@ -274,26 +452,41 @@ impl ColorField {
             f.set_text(value, cx);
             f
         });
-        let sub = cx.subscribe(&field, |this, f, e: &TextFieldEvent, cx| {
-            if let TextFieldEvent::Changed | TextFieldEvent::Submit { .. } = e {
-                let v = f
-                    .read(cx)
-                    .text()
-                    .trim()
-                    .trim_start_matches('#')
-                    .to_uppercase();
-                if v.is_empty() || (v.len() == 6 && v.bytes().all(|b| b.is_ascii_hexdigit())) {
-                    cx.emit(ColorEvent::Changed(v));
+        let sub = cx.subscribe(&field, |_, f, e: &TextFieldEvent, cx| {
+            let text = f.read(cx).text().to_string();
+            match e {
+                // While typing only a whole RRGGBB counts: "abc" may be the start of "abcdef".
+                TextFieldEvent::Changed => {
+                    let partial = text.trim().trim_start_matches('#').len() == 3;
+                    if let Some(v) = typed_color(&text).filter(|_| !partial) {
+                        cx.emit(ColorEvent::Changed(v));
+                    }
                 }
-                cx.notify();
-                let _ = this;
+                TextFieldEvent::Submit { .. } => {
+                    if let Some(v) = typed_color(&text) {
+                        if v != text {
+                            f.update(cx, |f, cx| f.set_text(&v, cx));
+                        }
+                        cx.emit(ColorEvent::Changed(v));
+                    }
+                }
+                _ => return,
             }
+            cx.notify();
         });
         Self {
             field,
             inherited: inherited.into(),
+            clear: Clear::Reset,
             _sub: sub,
         }
+    }
+
+    /// For a color that can be left out, `none` naming what that shows; None for one that
+    /// can't. Instead of ↺ back to the template's.
+    pub fn clearable(mut self, none: Option<&str>) -> Self {
+        self.clear = none.map_or(Clear::Off, |n| Clear::None(n.to_string().into()));
+        self
     }
 
     pub fn set(&mut self, value: &str, inherited: &str, cx: &mut Context<Self>) {
@@ -369,15 +562,34 @@ impl Render for ColorField {
                             .on_click(cx.listener(move |this, _, _, cx| this.pick(s, cx)))
                     })),
             )
-            .child(div().id("color-reset").w(px(16.)).text_color(t.muted).when(
-                !own.is_empty(),
-                |d| {
-                    d.cursor_pointer()
-                        .child("↺")
-                        .tooltip(tooltip("Reset: go back to the template's value"))
-                        .on_click(cx.listener(|this, _, _, cx| this.pick("", cx)))
-                },
-            ))
+            .child(match &self.clear {
+                Clear::Reset => div().id("color-reset").w(px(16.)).text_color(t.muted).when(
+                    !own.is_empty(),
+                    |d| {
+                        d.cursor_pointer()
+                            .child("↺")
+                            .tooltip(tooltip("Reset: go back to the template's value"))
+                            .on_click(cx.listener(|this, _, _, cx| this.pick("", cx)))
+                    },
+                ),
+                Clear::None(none) => div()
+                    .id("color-clear")
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(20.))
+                    .rounded(px(5.))
+                    .text_color(t.muted)
+                    .child(icon("x").size(px(13.)))
+                    .tooltip(tooltip(format!("{none}: use no color")))
+                    .when(own.is_empty(), |d| d.opacity(0.35))
+                    .when(!own.is_empty(), |d| {
+                        d.cursor_pointer()
+                            .hover(|s| s.bg(t.hover).text_color(t.danger))
+                            .on_click(cx.listener(|this, _, _, cx| this.pick("", cx)))
+                    }),
+                Clear::Off => div().id("color-clear"),
+            })
     }
 }
 
@@ -394,6 +606,11 @@ pub struct FontPicker {
     value: String,
     inherited: String,
     open: bool,
+    /// The choice ↑↓ (or the pointer) highlight, which ↩ picks.
+    selected: usize,
+    scroll: gpui::ScrollHandle,
+    /// Where the pointer last moved: a list scrolling under a resting pointer doesn't select.
+    pointer: gpui::Point<gpui::Pixels>,
     search: Entity<TextField>,
     /// Fonts the window can draw.
     drawable: Option<Arc<std::collections::HashSet<String>>>,
@@ -412,11 +629,17 @@ impl FontPicker {
                     cx.notify();
                 }
                 TextFieldEvent::Submit { .. } => {
-                    if let Some(first) = this.choices(cx).into_iter().next() {
-                        this.pick(first, cx);
+                    if let Some(v) = this.choices(cx).into_iter().nth(this.selected) {
+                        this.pick(v, cx);
                     }
                 }
-                _ => cx.notify(),
+                TextFieldEvent::Up => this.step(-1, cx),
+                TextFieldEvent::Down => this.step(1, cx),
+                TextFieldEvent::Changed => {
+                    this.selected = 0;
+                    this.scroll.scroll_to_item(0);
+                    cx.notify()
+                }
             }),
             cx.observe_global::<super::Thumbnails>(|_, cx| cx.notify()),
         ];
@@ -424,6 +647,9 @@ impl FontPicker {
             value: value.into(),
             inherited: inherited.into(),
             open: false,
+            selected: 0,
+            scroll: gpui::ScrollHandle::new(),
+            pointer: Default::default(),
             search,
             drawable: None,
             _subs: subs,
@@ -433,6 +659,17 @@ impl FontPicker {
     pub fn set(&mut self, value: &str, inherited: &str, cx: &mut Context<Self>) {
         self.value = value.into();
         self.inherited = inherited.into();
+        cx.notify();
+    }
+
+    /// Moves the highlight `by` choices, wrapping round.
+    fn step(&mut self, by: isize, cx: &mut Context<Self>) {
+        let n = self.choices(cx).len();
+        if n == 0 {
+            return;
+        }
+        self.selected = (self.selected as isize + by).rem_euclid(n as isize) as usize;
+        self.scroll.scroll_to_item(self.selected);
         cx.notify();
     }
 
@@ -519,6 +756,14 @@ impl Render for FontPicker {
                 if this.open {
                     this.search.update(cx, |f, cx| f.set_text("", cx));
                     this.search.focus_handle(cx).focus(window, cx);
+                    // Opens on the current font.
+                    let value = this.value.clone();
+                    this.selected = this
+                        .choices(cx)
+                        .iter()
+                        .position(|v| *v == value)
+                        .unwrap_or(0);
+                    this.scroll.scroll_to_item(this.selected);
                 }
                 cx.notify();
             }));
@@ -531,6 +776,9 @@ impl Render for FontPicker {
         if self.open {
             let choices = self.choices(cx);
             let listed = super::typst_fonts(cx).is_some();
+            let not_found = !self.value.is_empty()
+                && super::typst_fonts(cx).is_some_and(|f| !f.contains(&self.value));
+            let selected = self.selected;
             root = root.child(
                 div()
                     .flex()
@@ -554,6 +802,7 @@ impl Render for FontPicker {
                             .id("font-list")
                             .max_h(px(260.))
                             .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
                             .when(!listed, |d| {
                                 d.child(div().p(px(8.)).text_color(t.muted).child("Listing fonts…"))
                             })
@@ -561,6 +810,11 @@ impl Render for FontPicker {
                                 let f = font_of(&v);
                                 let can = drawable.contains(&f);
                                 let on = v == self.value;
+                                let shown = if on && not_found {
+                                    format!("{v} (not found)")
+                                } else {
+                                    label(&v, &self.inherited)
+                                };
                                 div()
                                     .id(("font", i))
                                     .flex()
@@ -570,14 +824,24 @@ impl Render for FontPicker {
                                     .py(px(3.))
                                     .cursor_pointer()
                                     .when(on, |d| d.bg(t.active))
-                                    .hover(|s| s.bg(t.hover))
+                                    .when(i == selected, |d| d.bg(t.hover))
+                                    .on_mouse_move(cx.listener(
+                                        move |this, e: &gpui::MouseMoveEvent, _, cx| {
+                                            let moved = std::mem::replace(&mut this.pointer, e.position)
+                                                != e.position;
+                                            if moved && this.selected != i {
+                                                this.selected = i;
+                                                cx.notify();
+                                            }
+                                        },
+                                    ))
                                     .child(
                                         div()
                                             .text_size(px(15.))
                                             .when(can, |d| {
                                                 d.font_family(SharedString::from(f.clone()))
                                             })
-                                            .child(label(&v, &self.inherited)),
+                                            .child(shown),
                                     )
                                     .when(!can, |d| {
                                         d.child(
@@ -595,5 +859,41 @@ impl Render for FontPicker {
             );
         }
         root
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn radio_keys_wrap_and_jump() {
+        assert_eq!(radio_step(Some(2), 3, "right"), Some(0));
+        assert_eq!(radio_step(Some(0), 3, "up"), Some(2));
+        assert_eq!(radio_step(None, 3, "down"), Some(1));
+        assert_eq!(radio_step(Some(1), 3, "home"), Some(0));
+        assert_eq!(radio_step(Some(1), 3, "end"), Some(2));
+        assert_eq!(radio_step(Some(1), 3, "a"), None);
+        assert_eq!(radio_step(None, 0, "right"), None);
+    }
+
+    #[test]
+    fn typed_numbers_are_clamped_and_nonsense_kept_out() {
+        assert_eq!(typed_number(" 1.23456 ", (0., 3.)), Some(1.235));
+        assert_eq!(typed_number("9", (0.25, 3.)), Some(3.));
+        assert_eq!(typed_number("-1", (0.25, 3.)), Some(0.25));
+        assert_eq!(typed_number("", (0., 3.)), None);
+        assert_eq!(typed_number("abc", (0., 3.)), None);
+        assert_eq!(typed_number("inf", (0., 3.)), None);
+        assert_eq!(snap(1.07, (0.25, 3., 0.05)), 1.05);
+    }
+
+    #[test]
+    fn short_hex_colors_are_doubled() {
+        assert_eq!(typed_color("#abc").as_deref(), Some("AABBCC"));
+        assert_eq!(typed_color("1a2B3c").as_deref(), Some("1A2B3C"));
+        assert_eq!(typed_color("").as_deref(), Some(""));
+        assert_eq!(typed_color("abcd"), None);
+        assert_eq!(typed_color("xyz"), None);
     }
 }

@@ -100,8 +100,8 @@ pub struct Page {
     pub key: u64,
     pub width_pt: f32,
     pub height_pt: f32,
-    /// (1-based source line, y in pt from the page top), sorted by y.
-    pub marks: Vec<(u32, f32)>,
+    /// (1-based source line, y, x in pt from the page top left), sorted by y.
+    pub marks: Vec<(u32, f32, f32)>,
     /// The page's links (the table of contents', cross-references', URLs).
     /// Not in `key`: they don't change its pixels.
     pub links: Vec<PageLink>,
@@ -636,7 +636,7 @@ fn page(p: &typst_layout::Page, intro: &typst_layout::PagedIntrospector) -> Page
 /// What walking a page's frame collects.
 struct Found<'a> {
     h: &'a mut DefaultHasher,
-    marks: &'a mut Vec<(u32, f32)>,
+    marks: &'a mut Vec<(u32, f32, f32)>,
     links: &'a mut Vec<PageLink>,
     intro: &'a typst_layout::PagedIntrospector,
 }
@@ -647,7 +647,8 @@ fn walk_frame(frame: &Frame, ts: Transform, f: &mut Found) {
         match item {
             FrameItem::Link(Destination::Url(url), _) if url.starts_with("peanut") => {
                 if let Some(line) = url.strip_prefix("peanut:").and_then(|l| l.parse().ok()) {
-                    f.marks.push((line, pos.transform(ts).y.to_pt() as f32));
+                    let p = pos.transform(ts);
+                    f.marks.push((line, p.y.to_pt() as f32, p.x.to_pt() as f32));
                 }
             }
             FrameItem::Link(dest, size) => {

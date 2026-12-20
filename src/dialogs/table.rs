@@ -656,12 +656,17 @@ impl Render for TableDialog {
                                 .on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Close)))
                                 .into_any_element(),
                             btn("table-ok", if editing { "Done" } else { "Insert" }, true)
-                                .tooltip(tooltip(if editing { "Done" } else { "Insert the table" }))
+                                .tooltip(tooltip(if editing {
+                                    "Done (⌘↩)"
+                                } else {
+                                    "Insert the table (⌘↩)"
+                                }))
                                 .on_click(cx.listener(|this, _, _, cx| this.submit(cx)))
                                 .into_any_element(),
                         ]),
                 )),
         )
+        .on_submit(cx.listener(|this, _: &(), _, cx| this.submit(cx)))
     }
 }
 
@@ -775,10 +780,15 @@ impl Render for PasteTableDialog {
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Close)))
                         .into_any_element(),
                     disabled(btn("paste-ok", "Continue", true), none)
-                        .tooltip(tooltip("Continue: edit the pasted table"))
+                        .tooltip(tooltip("Continue: edit the pasted table (⌘↩)"))
                         .on_click(cx.listener(|this, _, _, cx| this.submit(cx)))
                         .into_any_element(),
                 ])),
         )
+        .on_submit(cx.listener(move |this, _: &(), _, cx| {
+            if !none {
+                this.submit(cx)
+            }
+        }))
     }
 }

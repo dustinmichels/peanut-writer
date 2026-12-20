@@ -1,63 +1,56 @@
 //! Help: Keyboard Shortcuts (⌥⌘/), Markdown Cheat Sheet, About.
 
-use gpui::{Context, div, prelude::*, px};
+use gpui::{Context, Focusable, KeyDownEvent, Window, div, prelude::*, px};
 use theme::{MONO_FONT, theme};
 
-use super::Workspace;
+use super::{NextTab, PreviousTab, Workspace, pill};
 use crate::ui::{modal, peanut};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Help {
-    Shortcuts,
+    /// `navigation`: the Navigation tab is shown, not Writing.
+    Shortcuts { navigation: bool },
     CheatSheet,
     About,
 }
 
-const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
-    (
-        "General",
-        &[
-            ("⇧⌘P", "Command palette"),
-            ("⌘P", "Go to a heading"),
-            ("⌘,", "Settings"),
-            ("⌥⌘/", "Keyboard shortcuts"),
-            ("⌃⇥  ⌃⇧⇥", "Next / previous ribbon tab"),
-        ],
-    ),
-    (
-        "File",
-        &[
-            ("⌘N", "New document"),
-            ("⇧⌘N", "New window"),
-            ("⌘O", "Open"),
-            ("⇧⌘O", "Open recent"),
-            ("⌘S", "Save"),
-            ("⇧⌘S", "Save as"),
-            ("⌘E", "Export as PDF"),
-            ("⇧⌘E", "Export as Word"),
-            ("⌥⌘E", "Export as web page"),
-            ("⇧⌘Y", "Sync files"),
-            ("⌘W", "Close window"),
-        ],
-    ),
+type Section = (&'static str, &'static [(&'static str, &'static str)]);
+
+/// Keyboard Shortcuts' Writing tab.
+const WRITING: &[Section] = &[
     (
         "Edit",
         &[
             ("⌘Z  ⇧⌘Z", "Undo / redo"),
-            ("⌘F", "Find"),
+            ("⌘X  ⌘C  ⌘V", "Cut / copy / paste"),
+            ("⌘F", "Find and replace"),
             ("⌘G  ⇧⌘G", "Next / previous match"),
+            ("↩  ⇧↩", "Next / previous match (in Find)"),
+            ("↩", "Replace (in Replace)"),
             ("⇧⌘K", "Delete line"),
             ("⌥↑  ⌥↓", "Move line up / down"),
             ("⇧⌥↑  ⇧⌥↓", "Copy line up / down"),
-            ("⌘⌫", "Delete the code block, quote or callout"),
+            ("⌘⌫", "Delete code block, quote or callout"),
+            ("⌥⌫  ⌥⌦", "Delete word before / after"),
+            ("⌃H  ⌃D", "Delete character before / after"),
+            ("⌘⌦  ⌃K", "Delete to end of line"),
+            ("⌃T", "Swap the characters around the cursor"),
+            ("⌃O", "Split line"),
         ],
     ),
     (
         "Selection",
         &[
+            ("⌘A", "Select all"),
             ("⌘L", "Select line (again: the next)"),
-            ("⌘←  ⌘→", "Previous / next block (⇧ selects)"),
-            ("⌘↑  ⌘↓", "Previous / next heading (⇧ selects)"),
+            ("⌘D", "Select next occurrence"),
+            ("⌘←  ⌘→", "Start / end of block (⇧ selects)"),
+            ("⌘Home  ⌘End", "Start / end of document (⇧ selects)"),
+            ("⌥⌘G", "Go to line"),
+            ("⌃A  ⌃E", "Start / end of line (⇧ selects)"),
+            ("⌃B  ⌃F", "Character left / right (⇧ selects)"),
+            ("⌃P  ⌃N", "Line up / down (⇧ selects)"),
+            ("⌥V  ⌃V", "Page up / down"),
         ],
     ),
     (
@@ -81,6 +74,7 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("⇧⌘8", "Bulleted list"),
             ("⇧⌘7", "Numbered list"),
             ("⇥  ⇧⇥", "Indent / outdent"),
+            ("⌘]  ⌘[", "Increase / decrease indent"),
         ],
     ),
     (
@@ -89,14 +83,47 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("/", "Insert menu (at a line start or after a space)"),
             ("⌥⌘F", "Footnote"),
             ("⌘↩", "Page break"),
+            ("⌃⌘Space", "Emoji and symbols"),
+        ],
+    ),
+];
+
+/// Keyboard Shortcuts' Navigation tab.
+const NAVIGATION: &[Section] = &[
+    (
+        "General",
+        &[
+            ("⇧⌘P", "Command palette"),
+            ("⌘,", "Settings"),
+            ("⌥⌘/", "Keyboard shortcuts"),
+            ("⌃⇥  ⌃⇧⇥", "Next / previous ribbon tab"),
+            ("Esc", "Close a dialog"),
+            ("⌘H  ⌥⌘H", "Hide PW / hide others"),
+            ("⌘M", "Minimize"),
+            ("⌃⌘F", "Full screen"),
+            ("⌘Q", "Quit"),
+        ],
+    ),
+    (
+        "File",
+        &[
+            ("⌘N", "New document"),
+            ("⇧⌘N", "New window"),
+            ("⌘O", "Open"),
+            ("⇧⌘O", "Open recent"),
+            ("⌘S", "Save"),
+            ("⇧⌘S", "Save as"),
+            ("⌘E", "Export as PDF"),
+            ("⇧⌘E", "Export as Word"),
+            ("⌥⌘E", "Export as web page"),
+            ("⇧⌘Y", "Sync files"),
+            ("⌘W", "Close window"),
         ],
     ),
     (
         "View",
         &[
-            ("⇧⌘B", "Outline"),
             ("⌘/", "Markdown"),
-            ("⇧⌘F", "Focus on section"),
             ("⌘R", "Preview"),
             ("⌥⌘Y", "Hide all panes / restore"),
             ("⌘=  ⌘-  ⌘0", "Zoom in / out / to fit"),
@@ -105,12 +132,17 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
     (
         "Outline",
         &[
-            ("⌥⌘O", "Focus the outline (Esc: back)"),
-            ("j  k", "Next / previous heading"),
-            ("⇧⌘]  ⇧⌘[", "Next / previous top-level section"),
-            ("←  →", "Fewer / more heading levels"),
-            ("⌥⌘[  ⌥⌘]", "Fold / unfold a heading level"),
-            ("↩", "Go to the heading"),
+            ("⇧⌘B", "Outline"),
+            ("⌥⌘O", "Focus the outline"),
+            ("⇧⌘F", "Focus on section"),
+            ("⌥⌘[  ⌥⌘]", "Fewer / more heading levels"),
+            ("⌘P", "Go to a heading"),
+            ("⌘↑  ⌘↓", "Previous / next heading (⇧ selects)"),
+            ("J  K", "Next / previous section (in the outline)"),
+            ("⇧⌘]  ⇧⌘[", "Next / previous top-level section (in the outline)"),
+            ("←  →", "Fewer / more heading levels (in the outline)"),
+            ("↩", "Go to the heading (in the outline)"),
+            ("Esc", "Leave the outline"),
         ],
     ),
 ];
@@ -156,22 +188,36 @@ const CHEAT: &[(&str, &str)] = &[
     ("---", "A divider line"),
 ];
 
-const DOCS: &str = "https://dustinmichels.github.io/peanut-writer/";
+pub(super) const DOCS: &str = "https://dustinmichels.github.io/peanut-writer/";
 const REPO: &str = "https://github.com/dustinmichels/peanut-writer";
 
 impl Workspace {
-    pub(super) fn show_help(&mut self, help: Help, cx: &mut Context<Self>) {
-        self.help = Some(help);
+    /// Shows `help`, with the keyboard (Esc and ↩ close it; Tab switches the shortcuts' tabs).
+    pub(super) fn show_help(&mut self, help: Help, window: &mut Window, cx: &mut Context<Self>) {
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
+        self.help = Some((help, focus));
         cx.notify();
+    }
+
+    fn close_help(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.help = None;
+        self.editor.focus_handle(cx).focus(window, cx);
+        cx.notify();
+    }
+
+    /// Keyboard Shortcuts: Writing ⇄ Navigation (with two tabs, either way lands on the other).
+    fn switch_shortcuts_tab(&mut self, cx: &mut Context<Self>) {
+        if let Some((Help::Shortcuts { navigation }, _)) = &mut self.help {
+            *navigation = !*navigation;
+            cx.notify();
+        }
     }
 
     pub(super) fn render_help(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let t = theme();
-        let help = self.help?;
-        let close = cx.listener(|this, _: &(), _, cx| {
-            this.help = None;
-            cx.notify();
-        });
+        let (help, focus) = self.help.as_ref()?;
+        let close = cx.listener(|this, _: &(), window, cx| this.close_help(window, cx));
         let code = |s: &str| {
             div()
                 .font_family(MONO_FONT)
@@ -183,20 +229,51 @@ impl Workspace {
                 .rounded(px(5.))
                 .child(s.to_string())
         };
-        Some(match help {
-            Help::Shortcuts => modal(
+        let (id, title, content) = match *help {
+            Help::Shortcuts { navigation } => (
                 "shortcuts",
                 "Keyboard Shortcuts",
-                close,
                 div()
-                    .id("shortcut-list")
-                    .w(px(760.))
-                    .max_h(px(520.))
-                    .overflow_y_scroll()
                     .flex()
-                    .flex_wrap()
-                    .gap(px(18.))
-                    .children(SHORTCUTS.iter().map(|(group, rows)| {
+                    .flex_col()
+                    .child(
+                        div()
+                            .flex()
+                            .self_start()
+                            .gap(px(4.))
+                            .mb(px(14.))
+                            .p(px(3.))
+                            .rounded(px(10.))
+                            .bg(t.panel)
+                            .children([(false, "Writing"), (true, "Navigation")].map(
+                                |(nav, label)| {
+                                    let on = nav == navigation;
+                                    div()
+                                        .id(label)
+                                        .px(px(14.))
+                                        .py(px(5.))
+                                        .rounded(px(8.))
+                                        .cursor_pointer()
+                                        .text_color(if on { t.roast } else { t.muted })
+                                        .when(on, |d| {
+                                            d.bg(t.surface)
+                                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                                .shadow_sm()
+                                        })
+                                        .child(label)
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            if nav != navigation {
+                                                this.switch_shortcuts_tab(cx);
+                                            }
+                                        }))
+                                },
+                            )),
+                    )
+                    .child(
+                        // A fixed height, so switching tabs keeps the dialog's size.
+                        div().id("shortcut-list").w(px(760.)).h(px(470.)).overflow_y_scroll().child(
+                            div().flex().flex_wrap().gap(px(18.)).children(
+                                if navigation { NAVIGATION } else { WRITING }.iter().map(|(group, rows)| {
                         div()
                             .w(px(230.))
                             .flex()
@@ -218,12 +295,22 @@ impl Workspace {
                                     .child(div().text_color(t.ink).child(*what))
                                     .child(div().flex_none().text_color(t.muted).child(*keys))
                             }))
-                    })),
+                                }),
+                            ),
+                        ),
+                    )
+                    .child(
+                        div().flex().justify_end().pt(px(14.)).child(
+                            pill("shortcuts-done", "check", "Got it", true).on_click(
+                                cx.listener(|this, _, window, cx| this.close_help(window, cx)),
+                            ),
+                        ),
+                    )
+                    .into_any_element(),
             ),
-            Help::CheatSheet => modal(
+            Help::CheatSheet => (
                 "cheatsheet",
                 "Markdown Cheat Sheet",
-                close,
                 div()
                     .id("cheat-list")
                     .w(px(760.))
@@ -246,12 +333,12 @@ impl Workspace {
                             .border_color(t.border)
                             .child(div().w(px(340.)).flex_none().child(code(md)))
                             .child(div().flex_1().child(*what))
-                    })),
+                    }))
+                    .into_any_element(),
             ),
-            Help::About => modal(
+            Help::About => (
                 "about",
                 "About PW",
-                close,
                 div()
                     .w(px(380.))
                     .flex()
@@ -279,9 +366,28 @@ impl Workspace {
                             .gap(px(14.))
                             .child(link("about-docs", "Documentation", DOCS))
                             .child(link("about-repo", "Source on GitHub", REPO)),
-                    ),
+                    )
+                    .into_any_element(),
             ),
-        })
+        };
+        Some(modal(
+            id,
+            title,
+            close,
+            div()
+                .key_context("HelpDialog")
+                .track_focus(focus)
+                // Tab, ⌃Tab (either with ⇧) switch the shortcuts' tabs, not fields or the ribbon's.
+                .on_action(cx.listener(|this, _: &NextTab, _, cx| this.switch_shortcuts_tab(cx)))
+                .on_action(cx.listener(|this, _: &PreviousTab, _, cx| this.switch_shortcuts_tab(cx)))
+                .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
+                    if matches!(e.keystroke.key.as_str(), "escape" | "enter") {
+                        this.close_help(window, cx);
+                        cx.stop_propagation();
+                    }
+                }))
+                .child(content),
+        ))
     }
 }
 

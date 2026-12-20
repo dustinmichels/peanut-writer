@@ -1123,5 +1123,6 @@ impl Render for FigureDialog {
                 )
                 .child(footer(buttons)),
         )
+        .on_submit(cx.listener(|this, _: &(), _, cx| this.submit(cx)))
     }
 }

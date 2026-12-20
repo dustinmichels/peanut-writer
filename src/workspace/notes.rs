@@ -115,9 +115,10 @@ impl Workspace {
             }));
     }
 
-    /// The document's BibLaTeX file, `Name.bib` beside it; None while it's untitled.
+    /// The document's BibLaTeX file, `Name.bib` beside it (untitled: `Untitled.bib` in its
+    /// scratch folder, carried over on first save).
     fn bib_path(&self) -> Option<PathBuf> {
-        self.path.as_deref().map(|p| document::sidecar(p, "bib"))
+        self.sidecar_md().map(|p| document::sidecar(p, "bib"))
     }
 
     /// The bib path, or (untitled) says why there's none and asks where to save.

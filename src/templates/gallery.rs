@@ -3,8 +3,8 @@
 //! goes back to the one it had.
 
 use gpui::{
-    AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, ObjectFit, PromptLevel,
-    SharedString, Subscription, Window, div, img, prelude::*, px,
+    AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, ObjectFit,
+    PromptLevel, SharedString, Subscription, Window, div, img, prelude::*, px,
 };
 use render::templates::{self, Custom, Template};
 use theme::{UI_FONT, theme};
@@ -35,6 +35,8 @@ pub struct TemplatesDialog {
     custom: Option<Custom>,
     picked: String,
     tag: String,
+    /// ↑↓ move through the tags (else the templates); ←→ or h/l switch.
+    in_tags: bool,
     search: Entity<TextField>,
     /// The document's pages, as the parent shows them.
     pages: Option<AnyView>,
@@ -64,8 +66,14 @@ impl TemplatesDialog {
             cx.subscribe(&search, |this, _, e: &TextFieldEvent, cx| match e {
                 TextFieldEvent::Cancel => this.cancel(cx),
                 TextFieldEvent::Submit { .. } => this.done(cx),
-                TextFieldEvent::Up => this.step(-1, cx),
-                TextFieldEvent::Down => this.step(1, cx),
+                TextFieldEvent::Up => {
+                    this.in_tags = false;
+                    this.step(-1, cx)
+                }
+                TextFieldEvent::Down => {
+                    this.in_tags = false;
+                    this.step(1, cx)
+                }
                 TextFieldEvent::Changed => {
                     // Typing searches All: a tag picked earlier would hide matches.
                     this.tag.clear();
@@ -82,6 +90,7 @@ impl TemplatesDialog {
             custom,
             picked: current.to_string(),
             tag: String::new(),
+            in_tags: false,
             search,
             pages,
             error: None,
@@ -153,6 +162,37 @@ impl TemplatesDialog {
         self.scroll.scroll_to_item(next + headers);
         let id = shown[next].id.clone();
         self.pick(&id, cx);
+    }
+
+    /// The keys outside the search field (old `DesignsDialog.vue` nav).
+    fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let m = &e.keystroke.modifiers;
+        if m.platform || m.control || m.alt || self.search.focus_handle(cx).is_focused(window) {
+            return;
+        }
+        let step = match e.keystroke.key.as_str() {
+            "left" | "h" => {
+                self.in_tags = true;
+                return cx.notify();
+            }
+            "right" | "l" => {
+                self.in_tags = false;
+                return cx.notify();
+            }
+            "down" | "j" => 1,
+            "up" | "k" => -1,
+            _ => return,
+        };
+        cx.stop_propagation();
+        if self.in_tags {
+            let tags = self.tags();
+            let at = tags.iter().position(|(n, _)| *n == self.tag).unwrap_or(0);
+            let next = at.saturating_add_signed(step).min(tags.len() - 1);
+            self.tag = tags[next].0.clone();
+            cx.notify();
+        } else {
+            self.step(step, cx);
+        }
     }
 
     fn done(&mut self, cx: &mut Context<Self>) {
@@ -356,11 +396,14 @@ impl Render for TemplatesDialog {
                     }))
             }));
         let picked = self.picked.clone();
+        let in_tags = self.in_tags;
         modal(
             "templates",
             "Templates",
             cx.listener(|this, _: &(), _, cx| this.cancel(cx)),
             div()
+                .track_focus(&self.focus)
+                .on_key_down(cx.listener(Self::key))
                 .w(px(1040.))
                 .flex()
                 .flex_col()
@@ -390,7 +433,10 @@ impl Render for TemplatesDialog {
                                         .bg(t.field)
                                         .child(self.search.clone()),
                                 )
-                                .child(super::widgets::heading("Tags"))
+                                .child(
+                                    super::widgets::heading("Tags")
+                                        .when(in_tags, |d| d.text_color(t.accent)),
+                                )
                                 .child(div().id("tags").flex_1().overflow_y_scroll().child(tag_list)),
                         )
                         .child(list)
@@ -436,5 +482,6 @@ impl Render for TemplatesDialog {
                         ),
                 ),
         )
+        .on_submit(cx.listener(|this, _: &(), _, cx| this.done(cx)))
     }
 }

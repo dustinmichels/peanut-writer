@@ -488,11 +488,20 @@ impl Render for CustomizePane {
             .bg(t.surface)
             .child(
                 div()
+                    .relative()
                     .px(px(18.))
                     .pt(px(14.))
                     .pb(px(8.))
                     .border_b_1()
                     .border_color(t.border)
+                    .child(
+                        crate::ui::ribbon_button("customize-close", "x", "Close Customize", false, cx.listener(|_, _, _, cx| {
+                            cx.emit(CustomizeEvent::Done)
+                        }))
+                        .absolute()
+                        .top(px(10.))
+                        .right(px(12.)),
+                    )
                     .child(div().text_size(px(17.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(t.roast).child(format!("Customize {}", self.base.name)))
                     .child(div().text_size(px(12.)).text_color(t.muted).child(hint)),
             )
@@ -651,5 +660,6 @@ impl Render for SaveTemplateDialog {
                         ),
                 ),
         )
+        .on_submit(cx.listener(|this, _: &(), _, cx| this.submit(cx)))
     }
 }

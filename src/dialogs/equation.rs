@@ -13,7 +13,7 @@ use image::{Frame, ImageBuffer};
 use render::{Engine, items};
 use theme::{UI_FONT, theme};
 
-use super::{DialogEvent, apply, btn, field, footer, icon_btn, input, segs};
+use super::{DialogEvent, apply, area, btn, field, footer, icon_btn, input, segs};
 use crate::text_field::{TextField, TextFieldEvent};
 use crate::ui::{modal, tooltip};
 
@@ -114,14 +114,10 @@ impl EquationDialog {
             .map_or(0, |x| x.number);
         let tex_text = found.map_or(tex, |e| e.tex.clone());
         let label_text = found.map(|e| e.label.clone()).unwrap_or_default();
-        // shortcut: one line of LaTeX (the original's text area took several); TeX reads a
-        // formula on one line the same.
+        // ↩ starts a new line; ⌘↩ is done (the dialog's).
         let tex = cx.new(|cx| {
-            let mut f = TextField::new("E = mc^2", cx);
-            f.set_text(
-                &tex_text.split_whitespace().collect::<Vec<_>>().join(" "),
-                cx,
-            );
+            let mut f = TextField::new("E = mc^2", cx).multiline(true);
+            f.set_text(&tex_text, cx);
             f
         });
         let label = cx.new(|cx| {
@@ -232,15 +228,9 @@ impl EquationDialog {
         let (_, _, before, after) = s;
         self.tex.update(cx, |f, cx| {
             let sel = f.selection();
-            let text = f.text().to_string();
-            let picked = &text[sel.clone()];
-            let new = format!(
-                "{}{before}{picked}{after}{}",
-                &text[..sel.start],
-                &text[sel.end..]
-            );
+            let picked = f.text()[sel.clone()].to_string();
             let at = sel.start + before.len() + picked.len();
-            f.set_text(&new, cx);
+            f.insert(&format!("{before}{picked}{after}"), cx);
             f.set_selection(at..at, cx);
         });
         self.tex.focus_handle(cx).focus(window, cx);
@@ -372,8 +362,8 @@ impl Render for EquationDialog {
                         .flex_col()
                         .gap(px(6.))
                         .child(tools)
-                        .child(input(&self.tex)),
-                    Some("Return is done.".into()),
+                        .child(area(&self.tex)),
+                    Some("Return starts a new line; ⌘Return is done.".into()),
                 ))
                 .child(drawing)
                 .child(field(
@@ -399,14 +389,15 @@ impl Render for EquationDialog {
                                 .into_any_element(),
                             btn("eq-ok", if editing { "Done" } else { "Insert" }, true)
                                 .tooltip(tooltip(if editing {
-                                    "Done (↩)"
+                                    "Done (⌘↩)"
                                 } else {
-                                    "Insert the equation (↩)"
+                                    "Insert the equation (⌘↩)"
                                 }))
                                 .on_click(cx.listener(|this, _, _, cx| this.submit(cx)))
                                 .into_any_element(),
                         ]),
                 )),
         )
+        .on_submit(cx.listener(|this, _: &(), _, cx| this.submit(cx)))
     }
 }

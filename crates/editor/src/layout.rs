@@ -72,13 +72,17 @@ pub enum BlockInput {
     /// A table's rows (the first the header), column alignments (see `items::table_rows`),
     /// and the caption.
     Table {
-        rows: Vec<Vec<String>>,
+        rows: Vec<Vec<Cell>>,
         aligns: Vec<i8>,
         caption: String,
     },
-    /// A display equation, typeset.
+    /// A display equation, typeset: its badge ("Equation 2"), its label ("@eq:x" or "Not
+    /// numbered") and its number, if it has one.
     Math {
         picture: Picture,
+        badge: String,
+        label: String,
+        number: Option<u32>,
     },
     /// The table of contents bar.
     Toc {
@@ -86,6 +90,12 @@ pub enum BlockInput {
         depth: u8,
     },
 }
+
+/// A table cell as it reads: its text, and its runs (byte length, `md` flags or `BROKEN`).
+pub type Cell = (String, Vec<(usize, u16)>);
+
+/// A table cell's run that's a broken reference or citation (red).
+pub const BROKEN: u16 = 1 << 15;
 
 /// An inline piece (line-relative source range) shown as other text.
 #[derive(Clone)]
@@ -135,11 +145,15 @@ pub enum Widget {
         cells: Vec<(usize, usize, f32, ShapedLine)>,
         caption: ShapedLine,
     },
-    /// A display equation, centered.
+    /// A display equation, centered under a bar with its badge and label; its number at the
+    /// right.
     Math {
         picture: Picture,
         w: f32,
         h: f32,
+        badge: ShapedLine,
+        label: ShapedLine,
+        number: Option<ShapedLine>,
     },
     /// The table of contents bar: its heading and depth.
     Toc {
@@ -196,6 +210,9 @@ struct Style {
     band: Option<Hsla>,
     rule: Option<(Hsla, f32)>,
 }
+
+/// The height of an equation's bar (its badge and label) above it.
+pub const MATH_BAR: f32 = 28.;
 
 /// The base font size and line height factor.
 pub fn base(show_markdown: bool) -> (f32, f32) {
@@ -476,20 +493,38 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                 let mut cells = Vec::new();
                 let mut natural = vec![24.0f32; n];
                 for (r, row) in rows.iter().enumerate() {
-                    for (c, text) in row.iter().enumerate() {
-                        let mut f = font(WRITING_FONT);
-                        if r == 0 {
-                            f.weight = FontWeight::SEMIBOLD;
+                    let cell_st = Style {
+                        family: WRITING_FONT,
+                        weight: if r == 0 {
+                            FontWeight::SEMIBOLD
+                        } else {
+                            FontWeight::NORMAL
+                        },
+                        italic: false,
+                        size,
+                        lh: size,
+                        color: t.ink,
+                        pad_top: 0.,
+                        inset: 0.,
+                        band: None,
+                        rule: None,
+                    };
+                    for (c, (text, parts)) in row.iter().enumerate() {
+                        let mut runs: Vec<TextRun> = parts
+                            .iter()
+                            .map(|&(len, flags)| {
+                                let mut r = run(len, &cell_st, flags & !BROKEN);
+                                if flags & BROKEN != 0 {
+                                    r.color = t.danger;
+                                    r.background_color = Some(t.danger.opacity(0.12));
+                                }
+                                r
+                            })
+                            .collect();
+                        if runs.is_empty() {
+                            runs.push(run(0, &cell_st, 0));
                         }
-                        let run = TextRun {
-                            len: text.len(),
-                            font: f,
-                            color: t.ink,
-                            background_color: None,
-                            underline: None,
-                            strikethrough: None,
-                        };
-                        let line = ts.shape_line(text.clone().into(), px(size), &[run], None);
+                        let line = ts.shape_line(text.clone().into(), px(size), &runs, None);
                         natural[c] = natural[c].max(line.width().as_f32() + 20.);
                         cells.push((r, c, line));
                     }
@@ -528,7 +563,14 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                 };
                 return out;
             }
-            BlockInput::Math { picture } => {
+            BlockInput::Math {
+                picture,
+                badge,
+                label,
+                number,
+            } => {
+                // Room for the number at the right, and as much at the left to stay centered.
+                let avail = if number.is_some() { avail - 96. } else { avail };
                 let (w, h) = match picture {
                     Picture::Ready(img) => {
                         // Typeset at twice the size drawn, for sharpness.
@@ -539,11 +581,15 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                     }
                     _ => (avail, st.lh),
                 };
-                out.height = h + 24.;
+                out.height = MATH_BAR + h + 24.;
                 out.widget = Widget::Math {
                     picture: picture.clone(),
                     w,
                     h,
+                    badge: shape_line(ts, badge.clone(), 12., UI_FONT, t.roast),
+                    label: shape_line(ts, label.clone(), 12., UI_FONT, t.muted),
+                    number: number
+                        .map(|n| shape_line(ts, format!("({n})"), s, WRITING_FONT, t.ink)),
                 };
                 return out;
             }
@@ -717,17 +763,37 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                     flags: pre_flags,
                 });
             }
-            segs.extend(md::inline(text, pre..text.len()).0);
-            if hidden
-                && inp.kind == Kind::Bullet
-                && let Some(item) = md::list_item(text)
-            {
-                let x = text[..item.indent]
-                    .chars()
-                    .map(|c| if c == '\t' { 4 } else { 1 })
-                    .sum::<usize>() as f32
-                    * s
-                    * 0.3;
+            // A heading's closing `#`s are marks.
+            let end = match inp.kind {
+                Kind::Heading(_) => md::heading_end(text).max(pre),
+                _ => text.len(),
+            };
+            segs.extend(md::inline(text, pre..end).0);
+            if end < text.len() {
+                segs.push(md::Seg {
+                    range: end..text.len(),
+                    flags: md::MARK,
+                });
+            }
+            // A bullet, also in a quote (after its bar).
+            let bullet = match inp.kind {
+                Kind::Bullet => md::list_item(text).map(|item| (0., 0, item)),
+                Kind::Quote => {
+                    let q = md::quote_prefix(text);
+                    md::list_item(&text[q..])
+                        .filter(|item| item.number.is_none())
+                        .map(|item| (st.inset, q, item))
+                }
+                _ => None,
+            };
+            if hidden && let Some((left, q, item)) = bullet {
+                let x = left
+                    + text[q..q + item.indent]
+                        .chars()
+                        .map(|c| if c == '\t' { 4 } else { 1 })
+                        .sum::<usize>() as f32
+                        * s
+                        * 0.3;
                 st.inset = x + s * 1.2;
                 let glyph = shape_line(ts, "•".into(), st.size, WRITING_FONT, t.accent_ink);
                 out.widget = Widget::Bullet { x, glyph };

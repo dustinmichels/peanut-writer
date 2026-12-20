@@ -8,7 +8,7 @@ use gpui::{
 use render::notes::{self, NoteRow};
 use theme::{UI_FONT, theme};
 
-use super::{DialogEvent, apply, btn, card, disabled, excerpt, field, footer, icon_btn, input};
+use super::{DialogEvent, apply, area, btn, card, disabled, excerpt, field, footer, icon_btn};
 use crate::text_field::{TextField, TextFieldEvent};
 use crate::ui::{modal, tooltip};
 
@@ -36,11 +36,10 @@ impl FootnoteDialog {
             .as_deref()
             .map(|l| notes::note_text(&markdown, l))
             .unwrap_or_default();
-        // shortcut: the field is one line (the original's Shift-Return new line isn't there);
-        // a note's further lines show joined by spaces.
+        // ↩ saves; ⇧↩ starts a new line.
         let note = cx.new(|cx| {
-            let mut f = TextField::new("The footnote's text", cx);
-            f.set_text(&existing.replace('\n', " "), cx);
+            let mut f = TextField::new("The footnote's text", cx).multiline(false);
+            f.set_text(&existing, cx);
             f
         });
         let _subs = vec![
@@ -99,8 +98,8 @@ impl Render for FootnoteDialog {
                 .font_family(UI_FONT)
                 .child(field(
                     "Note",
-                    input(&self.note),
-                    Some("It goes at the foot of the page.".into()),
+                    area(&self.note),
+                    Some("It goes at the foot of the page. ⇧↩ starts a new line.".into()),
                 ))
                 .child(footer([
                     div().flex_1().into_any_element(),
@@ -118,6 +117,7 @@ impl Render for FootnoteDialog {
                         .into_any_element(),
                 ])),
         )
+        .on_submit(cx.listener(|this, _: &(), _, cx| this.submit(cx)))
     }
 }
 
@@ -235,10 +235,11 @@ impl Render for FootnotesDialog {
                         .into_any_element(),
                     div().flex_1().into_any_element(),
                     btn("fn-done", "Done", true)
-                        .tooltip(tooltip("Done (Esc)"))
+                        .tooltip(tooltip("Done (↩)"))
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Close)))
                         .into_any_element(),
                 ])),
         )
+        .on_submit(cx.listener(|_, _: &(), _, cx| cx.emit(DialogEvent::Close)))
     }
 }

@@ -442,14 +442,12 @@ impl Workspace {
     /// Insert → Equation: text selected within a line becomes inline math; otherwise the
     /// Equation dialog, for the selected lines or a new equation at the cursor.
     pub(super) fn new_equation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let md = self.markdown(cx);
-        let sel = self.editor.read(cx).selection();
-        let picked = &md[sel.clone()];
-        if !picked.trim().is_empty() && !picked.contains('\n') {
-            self.edit(cx, |e, cx| e.make_inline_math(cx));
+        if self.editor.update(cx, |e, cx| e.make_inline_math(cx)) {
             return self.editor.focus_handle(cx).focus(window, cx);
         }
-        let tex = picked.trim().to_string();
+        let md = self.markdown(cx);
+        let sel = self.editor.read(cx).selection();
+        let tex = md[sel.clone()].trim().to_string();
         let replace = (!tex.is_empty()).then_some(sel);
         let engine = self.preview.read(cx).engine();
         let view = cx.new(|cx| EquationDialog::new(md, None, tex, replace, engine, window, cx));
@@ -536,20 +534,12 @@ impl Workspace {
         &mut self,
         range: Range<usize>,
         broken: Vec<String>,
+        name: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let md = self.markdown(cx);
-        let start = md[range.clone()].trim_start();
-        let name =
-            if start.starts_with("```") || start.starts_with("~~~") || start.starts_with("    ") {
-                "this code block"
-            } else if start.starts_with("> [!") {
-                "this callout"
-            } else {
-                "this quote"
-            };
-        let view = cx.new(|_| DeleteBlockDialog::new(md, range, name.into(), &broken));
+        let view = cx.new(|_| DeleteBlockDialog::new(md, range, name, &broken));
         self.show_dialog(view, window, cx);
     }
 }

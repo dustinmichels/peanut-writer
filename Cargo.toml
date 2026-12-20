@@ -65,8 +65,13 @@ ureq.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-foundation = { workspace = true, features = ["NSFileManager", "NSURL", "NSError"] }
 
+# Less debug info = faster links, smaller target/. Set `debug = true` when you need lldb variables.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.dev.package."*"]
 opt-level = 2
+debug = false
 
 [profile.release]
 lto = "thin"

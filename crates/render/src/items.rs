@@ -183,8 +183,11 @@ pub fn scan(text: &str) -> Scan {
         | Options::ENABLE_FOOTNOTES
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_MATH;
-    // Paragraphs and tables outside notes: (is table, range, nested).
+    // Paragraphs, tables and display equations outside notes, as goldmark reads them (the
+    // printed document's numbering): (is table, range, nested).
     let mut blocks: Vec<(bool, Range<usize>, bool)> = Vec::new();
+    let tree = blocks::read(text, fm, text[..fm].matches('\n').count());
+    tree_blocks(text, &tree, &tree.root().children, false, &mut blocks);
     let mut literal: Vec<Range<usize>> = Vec::new();
     // (label, range, top level)
     let mut defs: Vec<(String, Range<usize>, bool)> = Vec::new();
@@ -192,8 +195,6 @@ pub fn scan(text: &str) -> Scan {
     for (e, r) in Parser::new_ext(&text[fm..], opts).into_offset_iter() {
         let r = r.start + fm..r.end + fm;
         match e {
-            Event::Start(Tag::Paragraph) if in_note == 0 => blocks.push((false, r, containers > 0)),
-            Event::Start(Tag::Table(_)) if in_note == 0 => blocks.push((true, r, containers > 0)),
             Event::Start(Tag::List(_) | Tag::BlockQuote(_)) => containers += 1,
             Event::End(TagEnd::List(_) | TagEnd::BlockQuote(_)) => containers -= 1,
             Event::Start(Tag::FootnoteDefinition(l)) => {
@@ -368,6 +369,30 @@ pub fn scan(text: &str) -> Scan {
     }
 }
 
+/// The paragraphs, tables and display equations of `children`, outside notes, in order.
+fn tree_blocks(
+    text: &str,
+    tree: &blocks::Tree,
+    children: &[usize],
+    nested: bool,
+    out: &mut Vec<(bool, Range<usize>, bool)>,
+) {
+    use blocks::{BoxKind, Node, Piece};
+    for p in tree.pieces(text, children) {
+        match p {
+            Piece::Text(l) => out.push((false, l[0].from..l[l.len() - 1].to, nested)),
+            Piece::Table(l) => out.push((true, l[0].from..l[l.len() - 1].to, nested)),
+            Piece::Node(id) => match &tree.nodes[id] {
+                Node::Equation(eq) => out.push((false, eq.from..eq.to, nested)),
+                Node::Box(c) if c.kind != BoxKind::Note => {
+                    tree_blocks(text, tree, &c.children, true, out)
+                }
+                _ => {}
+            },
+        }
+    }
+}
+
 /// Where a block at `at` starts, and (nested) the prefix of its further lines: its line's
 /// markers, list markers as spaces.
 fn block_start(text: &str, at: usize, nested: bool) -> (usize, String) {
@@ -532,14 +557,18 @@ impl From<&Item> for FigureSpec {
 /// A paragraph holding only an image and maybe an attribute block, or a grid: two or more
 /// images apart only by white space, then a `Figure:` caption.
 fn figure_of(text: &str) -> Option<FigureSpec> {
-    if let Some(m) = FIGURE.captures(text) {
-        let a = parse_attrs(m.get(4).map(|g| g.as_str()));
+    // Code spans and math bind tighter than an alt text's brackets: matched with theirs
+    // hidden, read from the text.
+    let hidden = blocks::masked(text);
+    if let Some(m) = FIGURE.captures(&hidden) {
+        let g = |i: usize| m.get(i).map(|x| &text[x.range()]);
+        let a = parse_attrs(g(4));
         return Some(FigureSpec {
             pictures: vec![Picture {
-                src: image_src(&m),
+                src: image_src(g(2).or(g(3)).unwrap_or("")),
                 alt: String::new(),
             }],
-            caption: unescape_alt(&m[1]),
+            caption: unescape_alt(g(1).unwrap_or("")),
             label: a.id,
             width: a.width,
             position: a.position,
@@ -550,10 +579,11 @@ fn figure_of(text: &str) -> Option<FigureSpec> {
     }
     let mut pictures = Vec::new();
     let mut pos = 0;
-    while let Some(m) = IMAGE_AT.captures(&text[pos..]) {
+    while let Some(m) = IMAGE_AT.captures(&hidden[pos..]) {
+        let g = |i: usize| m.get(i).map(|x| &text[pos + x.start()..pos + x.end()]);
         pictures.push(Picture {
-            src: image_src(&m),
-            alt: unescape_alt(&m[1]),
+            src: image_src(g(2).or(g(3)).unwrap_or("")),
+            alt: unescape_alt(g(1).unwrap_or("")),
         });
         pos += m.get(0).unwrap().end();
         pos += GAP.find(&text[pos..]).map_or(0, |g| g.end());
@@ -583,8 +613,7 @@ fn figure_of(text: &str) -> Option<FigureSpec> {
 }
 
 /// An image's destination as goldmark reads it: escapes undone, then character references.
-fn image_src(m: &regex::Captures) -> String {
-    let raw = m.get(2).or(m.get(3)).map_or("", |g| g.as_str());
+fn image_src(raw: &str) -> String {
     let s = SRC_ESCAPE.replace_all(raw, "$1");
     let s = CHAR_REF.replace_all(&s, |c: &regex::Captures| {
         let code = match (c.get(1), c.get(2)) {
@@ -1080,6 +1109,39 @@ pub fn mentions(text: &str, s: &Scan, label: &str) -> Vec<(Range<usize>, crate::
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The dialogs number as print does: each sample's `.want` is what `doc::parse` numbers.
+    #[test]
+    fn numbering_samples() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/numbering");
+        for name in ["basics", "captions", "code", "images", "lists-and-quotes", "white-space"] {
+            let md = std::fs::read_to_string(dir.join(format!("{name}.md"))).unwrap();
+            let want = std::fs::read_to_string(dir.join(format!("{name}.want"))).unwrap();
+            let mut got = String::new();
+            for x in scan(&md).items {
+                let mut f = vec![x.kind.name().to_lowercase(), x.number.to_string()];
+                if !x.label.is_empty() {
+                    f.push(x.label.clone());
+                }
+                if x.kind == Kind::Figure {
+                    if x.pictures.len() > 1 {
+                        f.push(format!("pictures={} columns={}", x.pictures.len(), x.columns));
+                    }
+                    if x.width > 0. {
+                        f.push(format!("width={}", x.width));
+                    }
+                    if !x.position.is_empty() {
+                        f.push(format!("align={}", x.position));
+                    }
+                    if x.wrap {
+                        f.push("wrap".into());
+                    }
+                }
+                got += &(f.join(" ") + "\n");
+            }
+            assert_eq!(got, want, "{name}");
+        }
+    }
 
     #[test]
     fn finds_and_numbers_items() {

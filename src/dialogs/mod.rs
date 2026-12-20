@@ -105,6 +105,20 @@ fn input(f: &Entity<TextField>) -> Div {
         .child(f.clone())
 }
 
+/// A multiline text field in its box, growing with its text.
+fn area(f: &Entity<TextField>) -> Div {
+    let t = theme();
+    div()
+        .px(px(8.))
+        .py(px(5.))
+        .flex()
+        .rounded(px(6.))
+        .border_1()
+        .border_color(t.border)
+        .bg(t.field)
+        .child(f.clone())
+}
+
 /// A footer button; `primary` is the dialog's default.
 fn btn(id: impl Into<ElementId>, label: impl Into<SharedString>, primary: bool) -> Stateful<Div> {
     let t = theme();

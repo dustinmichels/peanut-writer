@@ -84,7 +84,9 @@ impl PropertiesDialog {
             .map(|&(k, _, placeholder, _)| {
                 let value = get(k);
                 let f = cx.new(|cx| {
-                    let mut f = TextField::new(placeholder, cx);
+                    let f = TextField::new(placeholder, cx);
+                    // The abstract's box takes several lines, like the original's text area.
+                    let mut f = if k == "abstract" { f.multiline(true) } else { f };
                     f.set_text(&value, cx);
                     f
                 });
@@ -188,10 +190,15 @@ impl Render for PropertiesDialog {
                             .child(
                                 div()
                                     .flex_1()
-                                    .h(px(28.))
+                                    .map(|d| {
+                                        if k == "abstract" {
+                                            d.py(px(5.)).items_start()
+                                        } else {
+                                            d.h(px(28.)).items_center()
+                                        }
+                                    })
                                     .px(px(8.))
                                     .flex()
-                                    .items_center()
                                     .gap(px(6.))
                                     .rounded(px(6.))
                                     .border_1()
@@ -315,16 +322,20 @@ impl Render for PropertiesDialog {
                         .justify_end()
                         .gap(px(8.))
                         .child(
-                            btn("props-cancel", "Cancel", false).on_click(
-                                cx.listener(|_, _, _, cx| cx.emit(PropertiesEvent::Close)),
-                            ),
+                            btn("props-cancel", "Cancel", false)
+                                .tooltip(tooltip("Cancel (Esc)"))
+                                .on_click(
+                                    cx.listener(|_, _, _, cx| cx.emit(PropertiesEvent::Close)),
+                                ),
                         )
                         .child(
                             btn("props-done", "Done", true)
+                                .tooltip(tooltip("Done (⌘↩)"))
                                 .on_click(cx.listener(|this, _, _, cx| this.done(cx))),
                         ),
                 ),
         )
+        .on_submit(cx.listener(|this, _: &(), _, cx| this.done(cx)))
     }
 }
 

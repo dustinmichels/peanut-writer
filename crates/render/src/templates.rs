@@ -1059,22 +1059,49 @@ pub fn user_dir() -> Option<PathBuf> {
     }
 }
 
-/// The built-in templates, then the user's, by name.
+/// The old Peanut Writer app's templates folder: read (never written) for templates made there.
+fn original_dir() -> Option<PathBuf> {
+    #[cfg(test)]
+    return None;
+    #[cfg(not(test))]
+    {
+        let home = std::env::var_os("HOME")?;
+        Some(PathBuf::from(home).join("Library/Application Support/Peanut Writer/templates"))
+    }
+}
+
+/// The old app's template `id`, when this app's templates folder has none of that id.
+fn original(id: &str) -> Result<Template, String> {
+    let dir = original_dir()
+        .filter(|_| !reserved(id) && is_local(id))
+        .map(|d| d.join(id))
+        .filter(|d| d.is_dir())
+        .ok_or_else(|| format!("there's no template \"{id}\""))?;
+    load_user(&dir)
+}
+
+/// The built-in templates, then the user's (with the old app's not made again here), by name.
 pub fn list() -> Vec<Template> {
     let mut out: Vec<Template> = BUILTIN
         .iter()
         .filter_map(|b| load_builtin(b.0).ok())
         .collect();
-    let Some(dir) = user_dir() else { return out };
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return out;
-    };
-    let mut user: Vec<Template> = entries
-        .flatten()
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-        .filter(|e| !reserved(&e.file_name().to_string_lossy()))
-        .filter_map(|e| load_user(&e.path()).ok())
-        .collect();
+    let mut user: Vec<Template> = Vec::new();
+    for dir in [user_dir(), original_dir()].into_iter().flatten() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for t in entries
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .filter(|e| !reserved(&e.file_name().to_string_lossy()))
+            .filter_map(|e| load_user(&e.path()).ok())
+        {
+            if !user.iter().any(|u| u.id == t.id) {
+                user.push(t);
+            }
+        }
+    }
     user.sort_by_key(|t| t.name.to_lowercase());
     out.extend(user);
     out
@@ -1084,7 +1111,11 @@ pub fn list() -> Vec<Template> {
 /// a document whose template changed on disk.
 pub fn stamp() -> u64 {
     let mut h = DefaultHasher::new();
-    if let Some(Ok(entries)) = user_dir().map(std::fs::read_dir) {
+    for entries in [user_dir(), original_dir()]
+        .into_iter()
+        .flatten()
+        .filter_map(|d| std::fs::read_dir(d).ok())
+    {
         for e in entries.flatten() {
             e.file_name().hash(&mut h);
             for f in ["template.typ", "template.json"] {
@@ -1100,7 +1131,7 @@ pub fn get(id: &str) -> Template {
     let found = if BUILTIN.iter().any(|b| b.0 == id) {
         load_builtin(id).ok()
     } else {
-        user(id).ok()
+        user(id).or_else(|_| original(id)).ok()
     };
     found.unwrap_or_else(|| load_builtin(DEFAULT).expect("embedded"))
 }

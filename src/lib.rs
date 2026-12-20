@@ -42,8 +42,16 @@ actions!(
         NewWindow,
         Open,
         OpenRecentDialog,
+        BrowseRecent,
         ClearRecent,
-        CheckForUpdates
+        CheckForUpdates,
+        Hide,
+        HideOthers,
+        ShowAll,
+        Minimize,
+        Zoom,
+        ToggleFullScreen,
+        BringAllToFront
     ]
 );
 
@@ -80,6 +88,7 @@ pub use assets::Assets;
 pub fn init(cx: &mut App) {
     editor::init(cx);
     text_field::init(cx);
+    ui::init(cx);
     workspace::init(cx);
 }
 
@@ -99,9 +108,13 @@ pub fn run() {
             KeyBinding::new("cmd-shift-n", NewWindow, None),
             KeyBinding::new("cmd-o", Open, None),
             KeyBinding::new("cmd-shift-o", OpenRecentDialog, None),
+            KeyBinding::new("cmd-h", Hide, None),
+            KeyBinding::new("alt-cmd-h", HideOthers, None),
+            KeyBinding::new("cmd-m", Minimize, None),
+            KeyBinding::new("ctrl-cmd-f", ToggleFullScreen, None),
         ]);
         cx.on_action(|_: &Quit, cx| quit(cx));
-        cx.on_action(|_: &NewDocument, cx| new_window(None, false, None, cx));
+        cx.on_action(|_: &NewDocument, cx| new_document(cx));
         cx.on_action(|_: &NewWindow, cx| start_window(cx));
         cx.on_action(|_: &Open, cx| open_prompt(cx));
         cx.on_action(|_: &OpenRecentDialog, cx| {
@@ -110,6 +123,30 @@ pub fn run() {
                     ws.update(cx, |ws, w, cx| ws.open_recent_dialog(w, cx)).ok();
                 }
                 None => start_window(cx),
+            }
+        });
+        cx.on_action(|_: &BrowseRecent, cx| {
+            match cx.active_window().and_then(|w| w.downcast::<Workspace>()) {
+                Some(ws) => {
+                    ws.update(cx, |ws, w, cx| ws.open_browse_recent(w, cx)).ok();
+                }
+                None => start_window(cx),
+            }
+        });
+        cx.on_action(|_: &Hide, cx| cx.hide());
+        cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
+        cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
+        cx.on_action(|_: &Minimize, cx| in_active_window(cx, |w| w.minimize_window()));
+        cx.on_action(|_: &Zoom, cx| in_active_window(cx, |w| w.zoom_window()));
+        cx.on_action(|_: &ToggleFullScreen, cx| in_active_window(cx, |w| w.toggle_fullscreen()));
+        cx.on_action(|_: &BringAllToFront, cx| {
+            let active = cx.active_window();
+            for w in cx.windows() {
+                w.update(cx, |_, w, _| w.activate_window()).ok();
+            }
+            // The window that was in front stays in front.
+            if let Some(w) = active {
+                w.update(cx, |_, w, _| w.activate_window()).ok();
             }
         });
         cx.on_action(|a: &OpenRecent, cx| open_path(&a.path, cx));
@@ -124,7 +161,12 @@ pub fn run() {
         })
         .detach();
 
-        let mut paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
+        // Flags (macOS passes `-psn_…`, `-NSDocumentRevisionsDebugMode`) aren't documents.
+        let mut paths: Vec<PathBuf> = std::env::args_os()
+            .skip(1)
+            .filter(|a| !a.to_string_lossy().starts_with('-'))
+            .map(PathBuf::from)
+            .collect();
         // A launch by Finder to open documents delivers them before this runs.
         while let Ok(urls) = opened_rx.try_recv() {
             paths.extend(file_urls(&urls));
@@ -193,6 +235,18 @@ pub fn open_welcome(cx: &mut App) {
 /// A blank window showing the Start dialog.
 pub fn start_window(cx: &mut App) {
     new_window(None, true, None, cx);
+}
+
+/// What New (⌘N) starts with: a title, author and date already filled in, like the old app's
+/// New Document (which then asked where to save; here it stays untitled until saved).
+pub fn new_document_text() -> String {
+    document::fill_properties("", "Untitled", &document::default_author(), &document::today())
+}
+
+/// New (⌘N): an untitled document in a window of its own, its front matter filled in.
+pub fn new_document(cx: &mut App) {
+    let doc = (new_document_text(), None, None, "Untitled".to_string());
+    new_window(Some(doc), false, None, cx);
 }
 
 /// The welcome guide, written with its pictures to a temporary folder so the preview finds them: (text, folder).
@@ -290,6 +344,19 @@ pub fn window_with(
 /// Opens the document at `path` (a package or a Markdown file) in a window of its own, or brings
 /// forward the window it's open in. A blank untitled window it opens from goes away.
 pub fn open_path(path: &Path, cx: &mut App) {
+    let known = path.extension().is_some_and(|x| {
+        ["peanut", "md", "markdown", "txt"]
+            .iter()
+            .any(|d| x.eq_ignore_ascii_case(d))
+    });
+    if !known {
+        let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
+        report(
+            &format!("{name} isn't a Peanut Writer, Markdown or text document"),
+            cx,
+        );
+        return;
+    }
     let opened = document::doc_file(path).and_then(|md| {
         let bytes = std::fs::read(&md)?;
         let text = String::from_utf8(bytes).map_err(|_| {
@@ -346,6 +413,13 @@ pub fn open_path(path: &Path, cx: &mut App) {
     );
 }
 
+/// Runs `f` on the window in front, if there is one.
+fn in_active_window(cx: &mut App, f: impl FnOnce(&mut gpui::Window)) {
+    if let Some(w) = cx.active_window() {
+        w.update(cx, |_, w, _| f(w)).ok();
+    }
+}
+
 /// Shows `message` in the active window's status bar (and on stderr, with no window).
 fn report(message: &str, cx: &mut App) {
     match cx.active_window().and_then(|w| w.downcast::<Workspace>()) {
@@ -357,24 +431,47 @@ fn report(message: &str, cx: &mut App) {
     }
 }
 
-/// Quits once every window's unsaved changes are dealt with: saved documents save, untitled ones
-/// with changes ask (each window closes once dealt with, and the app quits with the last).
+/// Quits once every window's unsaved changes are dealt with: each untitled document with changes
+/// asks first, one after another, and a Cancel closes nothing (old shouldQuit); then saved
+/// documents save, and the app quits only if all did.
 fn quit(cx: &mut App) {
-    let mut all_clean = true;
-    for handle in cx.windows() {
-        if let Some(ws) = handle.downcast::<Workspace>() {
-            let clean = ws
-                .update(cx, |ws, window, cx| ws.should_close(window, cx))
-                .unwrap_or(true);
-            if clean {
-                ws.update(cx, |_, window, _| window.remove_window()).ok();
+    let windows: Vec<WindowHandle<Workspace>> = cx
+        .windows()
+        .into_iter()
+        .filter_map(|h| h.downcast::<Workspace>())
+        .collect();
+    cx.spawn(async move |cx| {
+        for ws in &windows {
+            let Ok(asked) = ws.update(cx, |ws, window, cx| ws.ask_before_quit(window, cx)) else {
+                continue;
+            };
+            if !asked.await {
+                return;
             }
-            all_clean &= clean;
         }
-    }
-    if all_clean {
-        cx.quit();
-    }
+        cx.update(|cx| {
+            let all = windows.iter().all(|ws| {
+                ws.update(cx, |ws, window, cx| ws.should_close(window, cx))
+                    .unwrap_or(true)
+            });
+            if all {
+                cx.quit();
+            }
+        });
+    })
+    .detach();
+}
+
+/// Insert/Format → Callout: the five callout kinds.
+fn callouts() -> Menu {
+    use workspace::RunCommand;
+    Menu::new("Callout").items([
+        MenuItem::action("Note", RunCommand("Insert Note")),
+        MenuItem::action("Tip", RunCommand("Insert Tip")),
+        MenuItem::action("Important", RunCommand("Insert Important")),
+        MenuItem::action("Warning", RunCommand("Insert Warning")),
+        MenuItem::action("Caution", RunCommand("Insert Caution")),
+    ])
 }
 
 fn set_menus(cx: &mut App) {
@@ -390,10 +487,16 @@ fn set_menus(cx: &mut App) {
     open_recent.push(MenuItem::action("Clear Menu", ClearRecent).disabled(recent.is_empty()));
     cx.set_menus([
         Menu::new("PW").items([
-            MenuItem::action("Settings…", OpenSettings),
+            MenuItem::action("About PW", About),
             MenuItem::action("Check for Updates…", CheckForUpdates),
             MenuItem::separator(),
+            MenuItem::action("Settings…", OpenSettings),
+            MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
+            MenuItem::separator(),
+            MenuItem::action("Hide PW", Hide),
+            MenuItem::action("Hide Others", HideOthers),
+            MenuItem::action("Show All", ShowAll),
             MenuItem::separator(),
             MenuItem::action("Quit PW", Quit),
         ]),
@@ -401,8 +504,9 @@ fn set_menus(cx: &mut App) {
             MenuItem::action("New", NewDocument),
             MenuItem::action("New Window", NewWindow),
             MenuItem::action("Open…", Open),
-            MenuItem::submenu(Menu::new("Open Recent").items(open_recent)),
             MenuItem::action("Open Recent…", OpenRecentDialog),
+            MenuItem::submenu(Menu::new("Open Recent").items(open_recent)),
+            MenuItem::action("Browse Recent Documents…", BrowseRecent),
             MenuItem::separator(),
             MenuItem::action("Save", Save),
             MenuItem::action("Save As…", SaveAs),
@@ -420,8 +524,14 @@ fn set_menus(cx: &mut App) {
             MenuItem::action("Undo", Undo),
             MenuItem::action("Redo", Redo),
             MenuItem::separator(),
-            MenuItem::action("Find", Find),
-            MenuItem::action("Command Palette", CommandPalette),
+            MenuItem::os_action("Cut", editor::Cut, gpui::OsAction::Cut),
+            MenuItem::os_action("Copy", editor::Copy, gpui::OsAction::Copy),
+            MenuItem::os_action("Paste", editor::Paste, gpui::OsAction::Paste),
+            MenuItem::os_action("Select All", editor::SelectAll, gpui::OsAction::SelectAll),
+            MenuItem::separator(),
+            MenuItem::action("Find…", Find),
+            MenuItem::action("Find Next", FindNext),
+            MenuItem::action("Find Previous", FindPrevious),
             MenuItem::separator(),
             MenuItem::action("Select Line", editor::SelectLine),
             MenuItem::action("Delete Line", editor::DeleteLine),
@@ -451,6 +561,8 @@ fn set_menus(cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action("Increase All Heading Levels", editor::IncreaseHeadingLevels),
             MenuItem::action("Decrease All Heading Levels", editor::DecreaseHeadingLevels),
+            MenuItem::separator(),
+            MenuItem::submenu(callouts()),
         ]),
         Menu::new("Insert").items([
             MenuItem::action("Picture…", InsertPicture),
@@ -460,26 +572,70 @@ fn set_menus(cx: &mut App) {
             MenuItem::action("Equation…", InsertEquation),
             MenuItem::action("Cross-reference…", InsertCrossRef),
             MenuItem::action("Footnote", InsertFootnote),
+            MenuItem::action("All Footnotes", RunCommand("All Footnotes")),
+            MenuItem::action("Citation…", RunCommand("Citation…")),
+            MenuItem::action("Reference List", RunCommand("Insert Reference List")),
+            MenuItem::action("Table of Contents", RunCommand("Insert Table of Contents")),
             MenuItem::action("Divider", Divider),
             MenuItem::action("Page Break", editor::InsertPageBreak),
+            MenuItem::action("Lorem Ipsum", RunCommand("Insert Lorem Ipsum")),
+            MenuItem::separator(),
+            MenuItem::submenu(callouts()),
+        ]),
+        Menu::new("Design").items([
+            MenuItem::action("Change Template…", ChangeTemplate),
+            MenuItem::action("Customize Template", CustomizeTemplate),
+            MenuItem::action("Template Studio", OpenTemplateStudio),
+            MenuItem::action("Save as Template…", RunCommand("Save as Template…")),
+            MenuItem::separator(),
+            MenuItem::action("Manage Templates…", ManageTemplatesOpen),
+            MenuItem::action("Import Template…", RunCommand("Import Template…")),
+            MenuItem::action("Open Templates Folder", RunCommand("Open Templates Folder")),
+        ]),
+        Menu::new("Cleanup").items([
+            MenuItem::action("Unused Pictures…", UnusedPictures),
+            MenuItem::action("Unused Sources…", UnusedSources),
         ]),
         Menu::new("View").items([
-            MenuItem::action("Outline", ToggleOutline),
-            MenuItem::action("Markdown", ToggleMarkdown),
-            MenuItem::action("Focus on Section", ToggleFocus),
-            MenuItem::action("Versions", ToggleVersions),
-            MenuItem::action("Preview", TogglePreview),
-            MenuItem::action("Hide All Panes", HideAllPanes),
-            MenuItem::action("Word Stats", WordStats),
-            MenuItem::separator(),
             MenuItem::action("Zoom In", ZoomIn),
             MenuItem::action("Zoom Out", ZoomOut),
             MenuItem::action("Zoom to Fit", ZoomFit),
+            MenuItem::separator(),
+            MenuItem::action("Markdown", ToggleMarkdown),
+            MenuItem::action("Line Numbers", ToggleLineNumbers),
+            MenuItem::action("Outline", ToggleOutline),
+            MenuItem::action("Focus Outline", FocusOutline),
+            MenuItem::action("Focus on Section", ToggleFocus),
+            MenuItem::action("Outline: Fewer Levels", FoldOutline),
+            MenuItem::action("Outline: More Levels", UnfoldOutline),
+            MenuItem::action("Versions", ToggleVersions),
+            MenuItem::action("Preview", TogglePreview),
+            MenuItem::action("Hide All Panes", HideAllPanes),
+            MenuItem::action("Restore Default View", RestoreDefaultView),
+            MenuItem::action("Word Stats", WordStats),
+            MenuItem::separator(),
+            MenuItem::submenu(Menu::new("Appearance").items([
+                MenuItem::action("Light", AppearanceLight),
+                MenuItem::action("Dark", AppearanceDark),
+                MenuItem::action("Follow System", AppearanceSystem),
+            ])),
+            MenuItem::separator(),
+            MenuItem::action("Command Palette…", CommandPalette),
+            MenuItem::action("Go to Heading…", GotoHeading),
+        ]),
+        Menu::new("Window").items([
+            MenuItem::action("Minimize", Minimize),
+            MenuItem::action("Zoom", Zoom),
+            MenuItem::action("Enter Full Screen", ToggleFullScreen),
+            MenuItem::separator(),
+            MenuItem::action("Bring All to Front", BringAllToFront),
         ]),
         Menu::new("Help").items([
-            MenuItem::action("Keyboard Shortcuts", ShowShortcuts),
-            MenuItem::action("Markdown Cheat Sheet", CheatSheet),
             MenuItem::action("Welcome Guide", WelcomeGuide),
+            MenuItem::action("Markdown Cheat Sheet", CheatSheet),
+            MenuItem::action("Keyboard Shortcuts", ShowShortcuts),
+            MenuItem::action("Documentation", Documentation),
+            MenuItem::action("Start Screen", StartScreen),
             MenuItem::separator(),
             MenuItem::action("About PW", About),
         ]),

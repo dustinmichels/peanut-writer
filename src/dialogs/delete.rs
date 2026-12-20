@@ -115,10 +115,11 @@ impl Render for DeleteBlockDialog {
                 btn("delete-ok", "Delete", true)
                     .bg(t.danger)
                     .border_color(t.danger)
-                    .tooltip(tooltip("Delete"))
+                    .tooltip(tooltip("Delete (↩)"))
                     .on_click(cx.listener(|this, _, _, cx| this.remove(cx)))
                     .into_any_element(),
             ])),
         )
+        .on_submit(cx.listener(|this, _: &(), _, cx| this.remove(cx)))
     }
 }

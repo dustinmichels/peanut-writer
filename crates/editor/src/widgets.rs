@@ -53,6 +53,8 @@ pub(crate) enum PopupKind {
     Slash,
     Ref,
     Cite,
+    /// `\` at a line's start: `\pagebreak`.
+    Command,
     Choice(Choice, Vec<(String, String)>),
 }
 
@@ -61,7 +63,9 @@ pub(crate) enum Choice {
     CalloutKind(usize),
     TocDepth(usize),
     TocTitle(usize),
-    Spell(Range<usize>),
+    /// The right-click menu, and the misspelled word it was opened on.
+    Context(Option<Range<usize>>),
+    HeadingLevel(usize),
 }
 
 pub(crate) struct MenuItem {
@@ -81,6 +85,8 @@ pub(crate) enum Hot {
     Fold(usize),
     TocDepth(usize),
     TocTitle(usize),
+    /// A heading's mark: its level menu.
+    HeadingLevel(usize),
     /// A citation's hover card button: key, locator, what it does.
     Cite(String, String, CiteAction),
     /// The card itself: takes clicks so they don't reach the text under it.
@@ -100,6 +106,7 @@ impl Hot {
             Hot::Fold(_) => "Fold to the first line, or unfold",
             Hot::TocDepth(_) => "Contents depth: heading levels listed",
             Hot::TocTitle(_) => "Heading: rename or remove it",
+            Hot::HeadingLevel(_) => "Change heading level",
             Hot::Cite(_, _, CiteAction::Edit) => "Edit the reference",
             Hot::Cite(_, _, CiteAction::Add) => "Add this source to the document's references",
             Hot::Cite(_, _, CiteAction::Website) => "Open its web page",
@@ -126,7 +133,13 @@ pub(crate) enum Drag {
     },
 }
 
+/// Completion rows shown at once.
+const POPUP_ROWS: usize = 8;
+
 const CALLOUTS: [&str; 5] = ["note", "tip", "important", "warning", "caution"];
+
+/// The `[@` completion's one item while there are no references.
+const ADD_REFERENCE: &str = "\u{1}add";
 
 fn tint(kind: &str) -> Hsla {
     match kind {
@@ -152,6 +165,7 @@ pub(crate) fn scan(
     kinds: &[Kind],
     lines: &[Line],
     folds: &[usize],
+    tree: &crate::tree::Tree,
 ) -> Doc {
     let blocks = items::blocks(strs, kinds);
     let mut block_of = vec![None; lines.len()];
@@ -182,10 +196,9 @@ pub(crate) fn scan(
         }
     }
     Doc {
-        items: items::items(strs, &blocks),
+        items: items::items(text, tree),
         notes: if text.contains("[^") {
-            let starts: Vec<usize> = lines.iter().map(|l| l.start).collect();
-            items::footnotes(strs, &starts, kinds)
+            items::footnotes(text, tree)
         } else {
             Notes::default()
         },
@@ -259,28 +272,6 @@ impl Editor {
         cx.notify();
     }
 
-    /// Wraps the selected text (within a line) in `$…$`.
-    pub fn make_inline_math(&mut self, cx: &mut Context<Self>) {
-        let sel = self.sel();
-        if sel.is_empty() || self.line_of(sel.start) != self.line_of(sel.end) {
-            return;
-        }
-        let s = &self.text[sel.clone()];
-        let (a, b) = (
-            sel.start + s.len() - s.trim_start().len(),
-            sel.end - (s.len() - s.trim_end().len()),
-        );
-        if a >= b {
-            return;
-        }
-        self.edit(
-            vec![(a..a, "$".into()), (b..b, "$".into())],
-            Some((a, b + 2)),
-            EditKind::Other,
-            cx,
-        );
-    }
-
     /// Line layouts to redo: what lines draw besides their text has changed.
     pub(crate) fn invalidate(&mut self) {
         self.view.extras = vec![0; self.lines.len()];
@@ -351,12 +342,15 @@ impl Editor {
                         .unwrap_or_default(),
                 },
                 _ if widget(&b.block) && !first => BlockInput::Collapsed,
-                Block::Grid { caption: has } => {
-                    let images = b.lines.start..b.lines.end - usize::from(*has);
-                    let pictures: Vec<Picture> = images
-                        .map(|i| {
-                            self.picture_url(i)
-                                .and_then(|u| self.pictures.get(u))
+                Block::Grid { .. } => {
+                    // Rows of one picture or several; a caption line holds none.
+                    let pictures: Vec<Picture> = b
+                        .lines
+                        .clone()
+                        .flat_map(|i| self.picture_urls(i))
+                        .map(|u| {
+                            self.pictures
+                                .get(&*u)
                                 .cloned()
                                 .unwrap_or(Picture::Loading)
                         })
@@ -382,7 +376,10 @@ impl Editor {
                         .collect();
                     let (rows, aligns) = items::table_rows(&strs);
                     BlockInput::Table {
-                        rows,
+                        rows: rows
+                            .iter()
+                            .map(|r| r.iter().map(|c| self.cell(c)).collect())
+                            .collect(),
                         aligns,
                         caption: caption(ItemKind::Table),
                     }
@@ -395,7 +392,18 @@ impl Editor {
                     };
                     match self.math.get(&(items::math_tex(&strs, &shifted), true)) {
                         Some(Picture::Failed) | None => BlockInput::None,
-                        Some(p) => BlockInput::Math { picture: p.clone() },
+                        Some(p) => {
+                            let item = number(ItemKind::Equation);
+                            BlockInput::Math {
+                                picture: p.clone(),
+                                badge: item.map_or("Equation".into(), |i| {
+                                    format!("Equation {}", i.number)
+                                }),
+                                label: item
+                                    .map_or("Not numbered".into(), |i| format!("@{}", i.label)),
+                                number: item.map(|i| i.number),
+                            }
+                        }
                     }
                 }
                 Block::Toc => {
@@ -430,85 +438,9 @@ impl Editor {
         }
         if prose(line.kind) {
             // Only references, notes, citations and math can produce substitutions.
-            let segs = if text.contains(['@', '[', '$']) {
-                md::inline(text, md::prefix_len(text, line.kind)..text.len()).0
-            } else {
-                Vec::new()
-            };
-            for seg in &segs {
-                let r = seg.range.clone();
-                let src = &text[r.clone()];
-                if seg.flags & md::REF != 0 {
-                    let label = &src[1..];
-                    if label.starts_with("sec:") || label.starts_with("lst:") {
-                        continue;
-                    }
-                    let (text, style) = match self.doc.items.iter().find(|i| i.label == label) {
-                        Some(i) => (format!("{} {}", i.kind.name(), i.number), SubStyle::Pill),
-                        None => (src.to_string(), SubStyle::Broken),
-                    };
-                    e.subs.push(Sub {
-                        range: r,
-                        text,
-                        style,
-                    });
-                } else if seg.flags & md::FOOTNOTE != 0 {
-                    // Marks side by side share a run.
-                    let mut at = r.start;
-                    while let Some(p) = text[at..r.end].find("[^") {
-                        let s = at + p;
-                        let Some(e_) = text[s..r.end].find(']').map(|x| s + x + 1) else {
-                            break;
-                        };
-                        let label = &text[s + 2..e_ - 1];
-                        let head = s == 0 && text[e_..].starts_with(':');
-                        let n = self.doc.notes.numbers.get(label);
-                        let (t, style) = match n {
-                            Some(n) => (n.to_string(), SubStyle::Note),
-                            None if head && self.doc.notes.marks.iter().any(|m| m.1 == label) => {
-                                (label.to_string(), SubStyle::Note)
-                            }
-                            None => ("?".to_string(), SubStyle::Broken),
-                        };
-                        e.subs.push(Sub {
-                            range: s..e_,
-                            text: t,
-                            style,
-                        });
-                        at = e_;
-                    }
-                } else if seg.flags & md::CITE != 0 {
-                    let broken = items::cite_keys(src)
-                        .iter()
-                        .any(|k| self.cite_missing.contains(*k));
-                    let shown = self.cite_texts.get(src).cloned();
-                    if shown.is_none() && !broken {
-                        continue;
-                    }
-                    e.subs.push(Sub {
-                        range: r,
-                        text: shown.unwrap_or_else(|| src.to_string()),
-                        style: if broken {
-                            SubStyle::Broken
-                        } else {
-                            SubStyle::Pill
-                        },
-                    });
-                } else if seg.flags & md::MATH != 0
-                    && let Some(p @ Picture::Ready(img)) =
-                        self.math.get(&(src.trim_matches('$').to_string(), false))
-                {
-                    // Room for the picture: em spaces as wide as it.
-                    let (s, _) = layout::base(self.show_markdown);
-                    let sz = img.size(0);
-                    let w = sz.width.0 as f32 / 2.;
-                    let n = (w / s).ceil().max(1.) as usize;
-                    e.subs.push(Sub {
-                        range: r,
-                        text: "\u{2003}".repeat(n),
-                        style: SubStyle::Math(p.clone()),
-                    });
-                }
+            if text.contains(['@', '[', '$']) {
+                let segs = md::inline(text, md::prefix_len(text, line.kind)..text.len()).0;
+                e.subs.extend(self.subs_of(text, &segs, Some(line.start)));
             }
             if self.spell_on
                 && let Some(words) = self.spell.get(&hash(text))
@@ -517,6 +449,143 @@ impl Editor {
             }
         }
         e
+    }
+
+    /// A table cell as it reads: marks hidden, references, notes and citations as in the text.
+    pub(crate) fn cell(&self, raw: &str) -> layout::Cell {
+        let segs = md::inline(raw, 0..raw.len()).0;
+        let mut subs = self.subs_of(raw, &segs, None);
+        subs.retain(|s| !matches!(s.style, SubStyle::Math(_)));
+        let (mut text, mut runs) = (String::new(), Vec::new());
+        let mut push = |s: &str, flags: u16| {
+            if !s.is_empty() {
+                text.push_str(s);
+                runs.push((s.len(), flags));
+            }
+        };
+        let (mut covered, mut next) = (0, subs.iter().peekable());
+        for seg in &segs {
+            let mut a = seg.range.start.max(covered);
+            while a < seg.range.end {
+                match next.peek() {
+                    Some(sub) if sub.range.start <= a => {
+                        let flags = match sub.style {
+                            SubStyle::Note => md::FOOTNOTE | md::BOLD,
+                            SubStyle::Broken => md::REF | layout::BROKEN,
+                            _ => md::REF,
+                        };
+                        push(&sub.text, flags);
+                        covered = sub.range.end;
+                        a = covered;
+                        next.next();
+                    }
+                    Some(sub) if sub.range.start < seg.range.end => {
+                        if seg.flags & md::MARK == 0 {
+                            push(&raw[a..sub.range.start], seg.flags);
+                        }
+                        a = sub.range.start;
+                    }
+                    _ => {
+                        if seg.flags & md::MARK == 0 {
+                            push(&raw[a..seg.range.end], seg.flags);
+                        }
+                        a = seg.range.end;
+                    }
+                }
+            }
+        }
+        (text, runs)
+    }
+
+    /// The inline pieces of a line (or cell) drawn as something else: references, footnote
+    /// marks, citations and typeset math. `base`: where `text` starts in the document (a
+    /// table cell's text is unescaped, so it has none).
+    fn subs_of(&self, text: &str, segs: &[md::Seg], base: Option<usize>) -> Vec<Sub> {
+        let mut subs = Vec::new();
+        for seg in segs {
+            let r = seg.range.clone();
+            let src = &text[r.clone()];
+            if seg.flags & md::REF != 0 {
+                let label = &src[1..];
+                if label.starts_with("sec:") || label.starts_with("lst:") {
+                    continue;
+                }
+                let (text, style) = match self.doc.items.iter().find(|i| i.label == label) {
+                    Some(i) => (format!("{} {}", i.kind.name(), i.number), SubStyle::Pill),
+                    None => (src.to_string(), SubStyle::Broken),
+                };
+                subs.push(Sub {
+                    range: r,
+                    text,
+                    style,
+                });
+            } else if seg.flags & md::FOOTNOTE != 0 {
+                // Marks side by side share a run.
+                let mut at = r.start;
+                while let Some(p) = text[at..r.end].find("[^") {
+                    let s = at + p;
+                    let Some(e_) = text[s..r.end].find(']').map(|x| s + x + 1) else {
+                        break;
+                    };
+                    let label = &text[s + 2..e_ - 1];
+                    let head = s == 0 && text[e_..].starts_with(':');
+                    // Each mark its own number, as printed (a note marked twice prints twice);
+                    // a cell's, and one in a note's text, read their label's.
+                    let marks = &self.doc.notes.marks;
+                    let n = base
+                        .and_then(|b| {
+                            let i = marks.binary_search_by_key(&(b + s), |m| m.0.start).ok()?;
+                            Some(marks[i].2).filter(|&n| n > 0)
+                        })
+                        .or_else(|| self.doc.notes.numbers.get(label).copied());
+                    let (t, style) = match n {
+                        Some(n) => (n.to_string(), SubStyle::Note),
+                        None if head && self.doc.notes.marks.iter().any(|m| m.1 == label) => {
+                            (label.to_string(), SubStyle::Note)
+                        }
+                        None => ("?".to_string(), SubStyle::Broken),
+                    };
+                    subs.push(Sub {
+                        range: s..e_,
+                        text: t,
+                        style,
+                    });
+                    at = e_;
+                }
+            } else if seg.flags & md::CITE != 0 {
+                let broken = items::cite_keys(src)
+                    .iter()
+                    .any(|k| self.cite_missing.contains(*k));
+                let shown = self.cite_texts.get(src).cloned();
+                if shown.is_none() && !broken {
+                    continue;
+                }
+                subs.push(Sub {
+                    range: r,
+                    text: shown.unwrap_or_else(|| src.to_string()),
+                    style: if broken {
+                        SubStyle::Broken
+                    } else {
+                        SubStyle::Pill
+                    },
+                });
+            } else if seg.flags & md::MATH != 0
+                && let Some(p @ Picture::Ready(img)) =
+                    self.math.get(&(src.trim_matches('$').to_string(), false))
+            {
+                // Room for the picture: em spaces as wide as it.
+                let (s, _) = layout::base(self.show_markdown);
+                let sz = img.size(0);
+                let w = sz.width.0 as f32 / 2.;
+                let n = (w / s).ceil().max(1.) as usize;
+                subs.push(Sub {
+                    range: r,
+                    text: "\u{2003}".repeat(n),
+                    style: SubStyle::Math(p.clone()),
+                });
+            }
+        }
+        subs
     }
 
     /// The part of line l's layout key that its extras make.
@@ -546,8 +615,13 @@ impl Editor {
                 aligns,
                 caption,
             } => (3, rows, aligns, caption).hash(&mut h),
-            BlockInput::Math { picture } => {
-                4.hash(&mut h);
+            BlockInput::Math {
+                picture,
+                badge,
+                label,
+                number,
+            } => {
+                (4, badge, label, number).hash(&mut h);
                 pic(picture, &mut h)
             }
             BlockInput::Toc { title, depth } => (5, title, depth).hash(&mut h),
@@ -662,11 +736,29 @@ impl Editor {
                 self.doc
                     .items
                     .iter()
-                    .filter(|i| !i.label.is_empty() && i.label.to_lowercase().contains(&q))
+                    .filter(|i| items::referable(&i.label) && i.label.to_lowercase().contains(&q))
                     .map(|i| {
                         let detail = format!("{} {} · {}", i.kind.name(), i.number, i.caption);
                         item(&i.label, &format!("@{}", i.label), detail)
                     })
+                    .collect()
+            }
+            // Nothing to cite yet: the way to add a reference, whatever is typed.
+            PopupKind::Cite if self.bib.is_empty() => {
+                query()?;
+                let label = if self.cite_zotero {
+                    "Cite from Zotero…"
+                } else {
+                    "New reference…"
+                };
+                vec![item(ADD_REFERENCE, label, String::new())]
+            }
+            PopupKind::Command => {
+                let q = query()?;
+                ["pagebreak"]
+                    .into_iter()
+                    .filter(|c| c.starts_with(q))
+                    .map(|c| item(c, &format!("\\{c}"), "Start a new page".into()))
                     .collect()
             }
             PopupKind::Cite => {
@@ -719,6 +811,7 @@ impl Editor {
                 PopupKind::Cite
             }
             "@" if !prev.is_some_and(|c| c.is_alphanumeric() || c == '_') => PopupKind::Ref,
+            "\\" if before.is_empty() => PopupKind::Command,
             _ => return,
         };
         self.popup = Some(Popup {
@@ -727,10 +820,26 @@ impl Editor {
             selected: 0,
             anchor: None,
         });
-        if self.popup_items().is_none() {
-            self.popup = None;
-        }
+        self.check_popup(false);
         cx.notify();
+    }
+
+    /// After typing in an `@word`, `/word` or `\word` with no popup open (closed with Esc,
+    /// or the cursor came back into it), opens its completion again.
+    pub(crate) fn reopen_completion(&mut self, cx: &mut Context<Self>) {
+        let start = self.lines[self.line_of(self.head)].start;
+        let before: Vec<(usize, char)> = self.text[start..self.head].char_indices().collect();
+        for (i, c) in before.into_iter().rev() {
+            if matches!(c, '@' | '/' | '\\') {
+                self.open_completion(c.encode_utf8(&mut [0; 4]), start + i, cx);
+                // A `/` can be in a citation key: look on for its `@`.
+                if self.popup.is_some() || c != '/' {
+                    return;
+                }
+            } else if !(c.is_alphanumeric() || matches!(c, '_' | ':' | '-' | '.')) {
+                return;
+            }
+        }
     }
 
     /// Opens a choice for a widget at a window point.
@@ -762,6 +871,7 @@ impl Editor {
         let p = p.clone();
         let (trigger, ok_char): (u8, fn(char) -> bool) = match p.kind {
             PopupKind::Slash => (b'/', |c| c.is_alphanumeric() || c == '_'),
+            PopupKind::Command => (b'\\', |c| c.is_alphanumeric() || c == '_'),
             PopupKind::Ref => (b'@', |c| {
                 c.is_alphanumeric() || matches!(c, '_' | ':' | '-')
             }),
@@ -792,6 +902,21 @@ impl Editor {
         true
     }
 
+    /// PageUp/PageDown in the open popup: a page of rows, stopping at the ends; false if
+    /// there's none.
+    pub(crate) fn popup_page(&mut self, down: bool, cx: &mut Context<Self>) -> bool {
+        let (Some(items), Some(p)) = (self.popup_items(), self.popup.as_mut()) else {
+            return false;
+        };
+        p.selected = if down {
+            (p.selected + POPUP_ROWS - 1).min(items.len() - 1)
+        } else {
+            p.selected.saturating_sub(POPUP_ROWS - 1)
+        };
+        cx.notify();
+        true
+    }
+
     /// Takes the popup's highlighted item; false if there's none.
     pub(crate) fn popup_accept(&mut self, cx: &mut Context<Self>) -> bool {
         let (Some(items), Some(p)) = (self.popup_items(), self.popup.clone()) else {
@@ -810,7 +935,23 @@ impl Editor {
                 );
                 e.insert_item(&id, cx);
             }),
+            PopupKind::Command => self.transact(cx, |e, cx| {
+                e.edit(
+                    vec![(r.clone(), String::new())],
+                    Some((r.start, r.start)),
+                    EditKind::Other,
+                    cx,
+                );
+                e.insert_page_break(cx);
+            }),
             PopupKind::Ref => self.replace_range(r, &format!("@{id}"), cx),
+            PopupKind::Cite if id == ADD_REFERENCE => {
+                cx.emit(EditorEvent::SlashCommand(if self.cite_zotero {
+                    "citeZotero"
+                } else {
+                    "newReference"
+                }))
+            }
             PopupKind::Cite => {
                 let line_end = self.lines[self.line_of(r.end)].end;
                 let closed = self.text[r.end..line_end].contains(']');
@@ -886,25 +1027,62 @@ impl Editor {
                     _ => {}
                 }
             }
-            Choice::Spell(r) => {
-                let word = self.text[r.clone()].to_string();
-                match id {
-                    "\u{1}learn" => spell::learn(&word),
-                    "\u{1}ignore" => spell::ignore(&word),
-                    _ => {
-                        let p = r.start + id.len();
-                        return self.edit(
-                            vec![(r, id.to_string())],
-                            Some((p, p)),
-                            EditKind::Other,
-                            cx,
-                        );
+            Choice::HeadingLevel(l) => {
+                // The cursor in the heading, so the style goes on just its line.
+                let p = self.lines[l].end;
+                self.select(p, p, cx);
+                let style = match id.parse() {
+                    Ok(n @ 1..=6) => BlockStyle::Heading(n),
+                    _ => BlockStyle::Normal,
+                };
+                self.set_block_style(style, cx);
+            }
+            Choice::Context(r) => match (id, r) {
+                ("\u{1}cut", _) => self.cut(cx),
+                ("\u{1}copy", _) => self.copy(cx),
+                ("\u{1}paste", _) => self.paste(cx),
+                ("\u{1}all", _) => {
+                    self.select(0, self.text.len(), cx);
+                    self.autoscroll = false;
+                }
+                ("\u{1}lookup", _) => {
+                    if let Some(w) = self.lookup_word() {
+                        let q: String = w
+                            .bytes()
+                            .map(|b| {
+                                if b.is_ascii_alphanumeric() {
+                                    (b as char).to_string()
+                                } else {
+                                    format!("%{b:02X}")
+                                }
+                            })
+                            .collect();
+                        cx.open_url(&format!("dict://{q}"));
                     }
                 }
-                self.spell.clear();
-                self.invalidate();
-                cx.notify();
-            }
+                ("\u{1}spell", _) => self.set_spell_check(!self.spell_on, cx),
+                ("\u{1}learn" | "\u{1}ignore", Some(r)) => {
+                    let word = &self.text[r];
+                    if id == "\u{1}learn" {
+                        spell::learn(word);
+                    } else {
+                        spell::ignore(word);
+                    }
+                    self.spell.clear();
+                    self.invalidate();
+                    cx.notify();
+                }
+                (guess, Some(r)) if !guess.starts_with('\u{1}') => {
+                    let p = r.start + guess.len();
+                    self.edit(
+                        vec![(r, guess.to_string())],
+                        Some((p, p)),
+                        EditKind::Other,
+                        cx,
+                    );
+                }
+                _ => {}
+            },
         }
     }
 
@@ -1008,6 +1186,34 @@ impl Editor {
         cx.notify();
     }
 
+    /// What the delete dialog calls a block: "Figure 2", "this code block", "the page break"…
+    pub(crate) fn block_delete_name(&self, b: &BlockSpan) -> String {
+        // A figure inside a quote is numbered but isn't the quote.
+        let item = self.doc.items.iter().find(|i| {
+            i.lines == b.lines
+                && matches!(
+                    (&b.block, i.kind),
+                    (Block::Picture | Block::Grid { .. }, ItemKind::Figure)
+                        | (Block::Table { .. }, ItemKind::Table)
+                        | (Block::Math, ItemKind::Equation)
+                )
+        });
+        if let Some(i) = item {
+            return format!("{} {}", i.kind.name(), i.number);
+        }
+        match b.block {
+            Block::Code => "this code block",
+            Block::Quote => "this quote",
+            Block::Callout(_) => "this callout",
+            Block::Picture | Block::Grid { .. } => "this figure",
+            Block::Table { .. } => "this table",
+            Block::Math => "this equation",
+            Block::Toc => "the table of contents",
+            Block::PageBreak => "the page break",
+        }
+        .into()
+    }
+
     /// A quote's or callout's lines and the blank lines after them, as ⌘⌫ would delete them.
     fn quote_bytes(&self, lines: &Range<usize>) -> Range<usize> {
         let r = self.bytes_of(lines);
@@ -1050,7 +1256,14 @@ impl Editor {
                     &self.text[range.clone()],
                     &[&self.text[..range.start], &self.text[range.end..]],
                 );
-                cx.emit(EditorEvent::ConfirmDeleteBlock { range, broken });
+                let name = self
+                    .block_at(lines.start)
+                    .map_or("this block".into(), |b| self.block_delete_name(b));
+                cx.emit(EditorEvent::ConfirmDeleteBlock {
+                    range,
+                    broken,
+                    name,
+                });
             }
             Hot::Fold(l) => self.toggle_fold(l, cx),
             Hot::TocDepth(l) => {
@@ -1075,6 +1288,37 @@ impl Editor {
                 });
             }
             Hot::Card => {}
+            Hot::HeadingLevel(l) => {
+                let level = match self.lines[l].kind {
+                    Kind::Heading(n) => n,
+                    _ => 0,
+                };
+                // With "Make ## the top-level heading", ## is Heading 1, ### Heading 2…
+                let levels: &[(u8, &str)] = if self.top_level_h2 {
+                    &[
+                        (2, "Heading 1"),
+                        (3, "Heading 2"),
+                        (4, "Heading 3"),
+                        (0, "Text"),
+                    ]
+                } else {
+                    &[
+                        (1, "Heading 1"),
+                        (2, "Heading 2"),
+                        (3, "Heading 3"),
+                        (4, "Heading 4"),
+                        (0, "Text"),
+                    ]
+                };
+                let items = levels
+                    .iter()
+                    .map(|(n, s)| (n.to_string(), s.to_string()))
+                    .collect();
+                self.open_choice(Choice::HeadingLevel(l), items, at, cx);
+                if let Some(p) = self.popup.as_mut() {
+                    p.selected = levels.iter().position(|x| x.0 == level).unwrap_or(0);
+                }
+            }
             Hot::TocTitle(l) => {
                 let titled = items::toc(self.line_text(l)).is_some_and(|t| !t.1.is_empty());
                 let mut items = vec![("rename".to_string(), "Rename Heading".to_string())];
@@ -1164,6 +1408,12 @@ impl Editor {
                 return true;
             } else if src.starts_with('@') {
                 EditorEvent::EditCrossRef(range)
+            } else if let Some(mark) = self.note_head(l, &sub.range) {
+                // A note's head goes back to its mark.
+                if let Some(p) = mark {
+                    self.select(p, p, cx);
+                }
+                return true;
             } else if src.starts_with("[^") {
                 EditorEvent::EditFootnote(range)
             } else if src.starts_with('[') {
@@ -1185,6 +1435,10 @@ impl Editor {
         }
         let l = line_at(tops, y);
         let (hl, al) = (self.line_of(self.head), self.line_of(self.anchor));
+        if self.lines[l].kind == Kind::Meta && !self.revealed(l, hl, al) {
+            cx.emit(EditorEvent::EditProperties);
+            return true;
+        }
         let Some(b) = self.block_at(l).cloned() else {
             return false;
         };
@@ -1212,35 +1466,91 @@ impl Editor {
         true
     }
 
-    /// Right-click (or ⌃-click) on a misspelled word: its suggestions; true if it was one.
-    pub(crate) fn spell_menu(
+    /// A footnote's head (`[^x]:` at line l's start, its piece at `r`): where its mark ends
+    /// (one outside notes first), or None for a note nothing marks; None if it's no head.
+    fn note_head(&self, l: usize, r: &Range<usize>) -> Option<Option<usize>> {
+        let text = self.line_text(l);
+        let label = text[r.clone()].strip_prefix("[^")?.strip_suffix(']')?;
+        if r.start != 0 || !text[r.end..].starts_with(':') {
+            return None;
+        }
+        let notes = &self.doc.notes.notes;
+        let mut marks = self.doc.notes.marks.iter().filter(|m| m.1 == label);
+        let first = marks.clone().next();
+        let mark = marks
+            .find(|m| !notes.iter().any(|n| n.range.contains(&m.0.start)))
+            .or(first);
+        Some(mark.map(|m| m.0.end))
+    }
+
+    /// Right-click (or ⌃-click): the context menu. The cursor moves to the point unless it's in
+    /// the selection; on a misspelled word, its guesses and Learn/Ignore Spelling come first.
+    pub(crate) fn context_menu(
         &mut self,
         at: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> bool {
+    ) {
         let p = self.offset_at(at, window);
+        let sel = self.sel();
+        if sel.is_empty() || p < sel.start || p > sel.end {
+            self.select(p, p, cx);
+        }
         let l = self.line_of(p);
         let start = self.lines[l].start;
-        let Some(r) = self
-            .spell
-            .get(&hash(self.line_text(l)))
+        let word = self
+            .spell_on
+            .then(|| self.spell.get(&hash(self.line_text(l))))
+            .flatten()
             .and_then(|w| {
                 w.iter()
                     .find(|r| r.start + start <= p && p <= r.end + start)
             })
-            .map(|r| start + r.start..start + r.end)
-        else {
-            return false;
+            .map(|r| start + r.start..start + r.end);
+        let item = |id: &str, label: &str| (id.to_string(), label.to_string());
+        let mut items = Vec::new();
+        if let Some(r) = &word {
+            items.extend(
+                spell::guesses(&self.text[r.clone()])
+                    .into_iter()
+                    .map(|g| (g.clone(), g)),
+            );
+            if items.is_empty() {
+                items.push(item("\u{1}none", "No Guesses Found"));
+            }
+            items.push(item("\u{1}learn", "Learn Spelling"));
+            items.push(item("\u{1}ignore", "Ignore Spelling"));
+        }
+        if !self.sel().is_empty() {
+            items.push(item("\u{1}cut", "Cut"));
+            items.push(item("\u{1}copy", "Copy"));
+        }
+        items.push(item("\u{1}paste", "Paste"));
+        items.push(item("\u{1}all", "Select All"));
+        if cfg!(target_os = "macos")
+            && let Some(w) = self.lookup_word()
+        {
+            let w: String = w.chars().take(24).collect();
+            items.push(item("\u{1}lookup", &format!("Look Up “{w}”")));
+        }
+        let check = if self.spell_on { "✓ " } else { "    " };
+        items.push(item(
+            "\u{1}spell",
+            &format!("{check}Check Spelling While Typing"),
+        ));
+        self.open_choice(Choice::Context(word), items, at, cx);
+    }
+
+    /// What Look Up looks up: the selection (within a line), or the word at the cursor.
+    fn lookup_word(&self) -> Option<String> {
+        let sel = self.sel();
+        let r = if sel.is_empty() {
+            self.word_at(sel.start)
+        } else {
+            sel
         };
-        let mut items: Vec<(String, String)> = spell::guesses(&self.text[r.clone()])
-            .into_iter()
-            .map(|g| (g.clone(), g))
-            .collect();
-        items.push(("\u{1}learn".into(), "Learn Spelling".into()));
-        items.push(("\u{1}ignore".into(), "Ignore Spelling".into()));
-        self.open_choice(Choice::Spell(r), items, at, cx);
-        true
+        let s = self.text[r].trim();
+        (is_word(s) && !s.contains('\n') && s.len() <= 200).then(|| s.to_string())
     }
 
     /// Follows the mouse in a drag; true if there's one.
@@ -1293,6 +1603,49 @@ impl Editor {
                 let d = |t: usize| (tops.get(t).copied().unwrap_or(0.) - y).abs();
                 d(a).total_cmp(&d(b))
             })
+    }
+
+    /// While a block or text is dragged within 48px of the top or bottom, scrolls that way,
+    /// the drop mark following.
+    pub(crate) fn drag_autoscroll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let moving = matches!(self.drag, Some(Drag::Move { .. }));
+        if !moving && !matches!(self.text_drag, Some((_, Some(_)))) {
+            return;
+        }
+        const EDGE: f32 = 48.;
+        let b = self.view.bounds;
+        let (y, top, bottom) = (
+            self.mouse.y.as_f32(),
+            b.top().as_f32() + EDGE,
+            b.bottom().as_f32() - EDGE,
+        );
+        let dy = if y < top {
+            y - top
+        } else if y > bottom {
+            y - bottom
+        } else {
+            return;
+        };
+        self.scroll_by((dy / 2.).clamp(-24., 24.), cx);
+        if moving {
+            self.drag_move(self.mouse, cx);
+        } else {
+            let p = self.offset_at(self.mouse, window);
+            let p = self.clamp(p);
+            if let Some((_, drop)) = self.text_drag.as_mut() {
+                *drop = Some(p);
+            }
+        }
+        window.request_animation_frame();
+    }
+
+    /// Esc during a drag: the block or text stays where it was; true if there was one.
+    pub(crate) fn cancel_drag(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.drag.take().is_none() && self.text_drag.take().is_none() {
+            return false;
+        }
+        cx.notify();
+        true
     }
 
     /// Ends a drag: the move or resize goes in; true if there was one.
@@ -1362,10 +1715,27 @@ impl Editor {
         let my = m.y.as_f32() - b.top().as_f32() + self.scroll_y();
         let tops_ok = self.view.tops.len() >= 2;
         let in_column = m.x.as_f32() > tx - 48. && m.x.as_f32() < tx + width + 48.;
-        let hovered = (tops_ok && in_column && b.contains(&m) && self.drag.is_none())
-            .then(|| line_at(&self.view.tops, my.max(0.)))
-            .and_then(|l| self.block_at(l).cloned());
+        let hover_line = (tops_ok && in_column && b.contains(&m) && self.drag.is_none())
+            .then(|| line_at(&self.view.tops, my.max(0.)));
+        let hovered = hover_line.and_then(|l| self.block_at(l).cloned());
         let (hl, al) = (self.line_of(self.head), self.line_of(self.anchor));
+        // What hovering the line says without a button: a bad equation, the properties card.
+        let mut line_tip = None;
+        if let Some(l) = hover_line
+            && !self.hidden(l)
+        {
+            match self.lines[l].kind {
+                Kind::Heading(_) if self.block_at(l).is_none() => {
+                    let s = self.shaped(l, window);
+                    let y = top_of(self, l) + s.pad_top + (s.lh - 22.) / 2.;
+                    button(tx - 34., y, "#", Hot::HeadingLevel(l), &mut hot);
+                }
+                Kind::Meta if !self.revealed(l, hl, al) => {
+                    line_tip = Some("Document properties: edit title, author and more")
+                }
+                _ => {}
+            }
+        }
         if let Some(blk) = hovered
             && !self.hidden(blk.lines.start)
         {
@@ -1381,6 +1751,13 @@ impl Editor {
             );
             match &blk.block {
                 Block::Picture | Block::Grid { .. } if shown => {
+                    button(
+                        tx + width + 6.,
+                        y + 2.,
+                        "×",
+                        Hot::DeleteBlock(blk.lines.clone()),
+                        &mut hot,
+                    );
                     let al_line = self.figure_attr_line(&blk);
                     let x = tx + width - 3. * 26.;
                     for (i, (a, g)) in [("left", "⇤"), ("center", "↔"), ("right", "⇥")]
@@ -1420,6 +1797,13 @@ impl Editor {
                     }
                 }
                 Block::Toc if shown => {
+                    button(
+                        tx + width + 6.,
+                        y + 2.,
+                        "×",
+                        Hot::DeleteBlock(blk.lines.clone()),
+                        &mut hot,
+                    );
                     let h = self.view.heights[first];
                     hot.push((
                         bounds(tx + width - 140., y + 4., 140., h - 8.),
@@ -1430,6 +1814,40 @@ impl Editor {
                         Hot::TocTitle(first),
                     ));
                 }
+                Block::Math if shown => {
+                    let strs: Vec<&str> = blk.lines.clone().map(|i| self.line_text(i)).collect();
+                    let shifted = BlockSpan {
+                        lines: 0..strs.len(),
+                        block: Block::Math,
+                    };
+                    let key = (items::math_tex(&strs, &shifted), true);
+                    if matches!(self.math.get(&key), Some(Picture::Failed)) {
+                        line_tip = Some("Invalid TeX: this equation can't be read");
+                    }
+                    button(
+                        tx + width + 6.,
+                        y + 2.,
+                        "×",
+                        Hot::DeleteBlock(blk.lines.clone()),
+                        &mut hot,
+                    );
+                }
+                // Right of the column, as the code block's.
+                Block::Table { .. } | Block::PageBreak if shown => button(
+                    tx + width + 6.,
+                    y + 2.,
+                    "×",
+                    Hot::DeleteBlock(blk.lines.clone()),
+                    &mut hot,
+                ),
+                // Just right of the code's band: its language shows at the band's right end.
+                Block::Code => button(
+                    tx + width + 6.,
+                    y + 2.,
+                    "×",
+                    Hot::DeleteBlock(blk.lines.clone()),
+                    &mut hot,
+                ),
                 Block::Quote | Block::Callout(_) => {
                     let x = tx + width - 3. * 26.;
                     let folded = self.folds.contains(&self.lines[first].start);
@@ -1523,27 +1941,60 @@ impl Editor {
                 if self.drag.is_some() || !b.contains(&m) || in_card {
                     return None;
                 }
-                let (l, sub) = self.sub_at(m, window)?;
-                let src = &self.line_text(l)[sub.range.clone()];
+                let Some((l, sub)) = self.sub_at(m, window) else {
+                    return self
+                        .link_under(m, window)
+                        .map(|(_, url)| format!("{url}\nClick to edit the link"))
+                        .or(line_tip.map(str::to_string));
+                };
+                let text = self.line_text(l);
+                let src = &text[sub.range.clone()];
+                if self
+                    .note_head(l, &sub.range)
+                    .is_some_and(|mark| mark.is_some())
+                {
+                    return Some("Footnote: click to go back to its mark in the text".into());
+                }
                 self.sub_tip(src)
             });
         if let Some(tip) = tip {
-            let g = label(&tip, 12., t.surface);
-            let w = g.width().as_f32() + 16.;
+            let lines: Vec<ShapedLine> = tip.lines().map(|s| label(s, 12., t.surface)).collect();
+            let w = lines.iter().map(|g| g.width().as_f32()).fold(0., f32::max) + 16.;
             let x = (m.x.as_f32() + 12.).min(b.right().as_f32() - w - 4.);
             let y = m.y.as_f32() + 18.;
             quads.push(gpui::quad(
-                bounds(x, y, w, 22.),
+                bounds(x, y, w, 2. + 20. * lines.len() as f32),
                 gpui::Corners::all(gpui::px(5.)),
                 t.ink,
                 gpui::Edges::default(),
                 t.ink,
                 gpui::BorderStyle::Solid,
             ));
-            texts.push((gpui::point(gpui::px(x + 8.), gpui::px(y + 1.)), 20., g));
+            for (i, g) in lines.into_iter().enumerate() {
+                let gy = y + 1. + 20. * i as f32;
+                texts.push((gpui::point(gpui::px(x + 8.), gpui::px(gy)), 20., g));
+            }
         }
         self.view.hot = hot;
         (quads, texts)
+    }
+
+    /// The link under a window point on a line drawn with its marks hidden: its range and URL.
+    pub(crate) fn link_under(
+        &mut self,
+        m: Point<Pixels>,
+        window: &Window,
+    ) -> Option<(Range<usize>, String)> {
+        if self.show_markdown || !self.view.bounds.contains(&m) {
+            return None;
+        }
+        let p = self.offset_at(m, window);
+        let (hl, al) = (self.line_of(self.head), self.line_of(self.anchor));
+        if self.revealed(self.line_of(p), hl, al) {
+            return None;
+        }
+        let (range, _, url) = self.link_at(p)?;
+        Some((range, url))
     }
 
     /// A caption as it reads: citations as who and when, footnote marks as their numbers.
@@ -1834,15 +2285,19 @@ impl Editor {
 
     /// The popup as drawn: below the cursor (above, near the bottom) or at its anchor.
     pub(crate) fn popup_menu(&mut self, window: &Window) -> Option<(element::Menu, usize)> {
-        const ROWS: usize = 8;
         let items = self.popup_items()?;
         let p = self.popup.clone()?;
+        // A choice (the right-click menu) shows whole; completions scroll.
+        let shown = match p.kind {
+            PopupKind::Choice(..) => items.len(),
+            _ => POPUP_ROWS,
+        };
         let selected = p.selected.min(items.len() - 1);
-        let first = (selected + 1).saturating_sub(ROWS);
+        let first = (selected + 1).saturating_sub(shown);
         let t = theme::theme();
         let wide = items.iter().any(|i| !i.detail.is_empty());
         let w = if wide { 380. } else { 220. };
-        let rows: Vec<_> = items[first..(first + ROWS).min(items.len())]
+        let rows: Vec<_> = items[first..(first + shown).min(items.len())]
             .iter()
             .map(|i| {
                 let text = if i.detail.is_empty() {
@@ -1854,10 +2309,17 @@ impl Editor {
                 layout::shape_line(window.text_system(), text, 13., theme::UI_FONT, t.ink)
             })
             .collect();
+        let w = rows
+            .iter()
+            .map(|r| r.width().as_f32() + 24.)
+            .fold(w, f32::max);
         let row_h = 26.;
         let h = rows.len() as f32 * row_h + 8.;
         let b = self.view.bounds;
         let (left, top) = match p.anchor {
+            Some(a) if a.y.as_f32() + 4. + h > b.bottom().as_f32() => {
+                (a.x.as_f32(), (a.y.as_f32() - h - 4.).max(b.top().as_f32()))
+            }
             Some(a) => (a.x.as_f32(), a.y.as_f32() + 4.),
             None => {
                 let (x, y, lh) = self.caret_at(self.head, window);

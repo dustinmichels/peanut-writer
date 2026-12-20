@@ -48,7 +48,8 @@ pub(super) struct DesignState {
     custom_for: Option<PathBuf>,
     /// [`templates::stamp`] when the user's templates were last listed.
     stamp: u64,
-    action: Option<(SharedString, DesignAction)>,
+    /// What the last design toast's button (Undo / Use It) does.
+    action: Option<DesignAction>,
     _thumbs: Subscription,
 }
 
@@ -327,56 +328,37 @@ impl Workspace {
     }
 
     fn design_message(&mut self, message: String, action: DesignAction, cx: &mut Context<Self>) {
-        self.design.action = Some((message.clone().into(), action));
-        self.toast(message, None, cx);
+        let (label, tone) = match action {
+            DesignAction::Restore(_) => ("Undo", super::Tone::Info),
+            DesignAction::Use(_) => ("Use It", super::Tone::Success),
+        };
+        self.design.action = Some(action);
+        let undo = super::toast_action(label, |this, w, cx| this.run_design_action(w, cx));
+        self.toast(message, tone, vec![undo], cx);
     }
 
-    pub(super) fn design_toast_action(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (text, action) = self.design.action.as_ref()?;
-        if self.message.as_ref()? != text {
-            return None;
-        }
-        let label = match action {
-            DesignAction::Restore(_) if self.design.custom.is_none() => "Undo",
-            DesignAction::Restore(_) => return None,
-            DesignAction::Use(_) => "Use It",
+    /// The design toast's Undo / Use It.
+    fn run_design_action(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(action) = self.design.action.take() else {
+            return;
         };
-        Some(
-            div()
-                .id("design-toast-action")
-                .px(px(6.))
-                .rounded(px(4.))
-                .border_1()
-                .border_color(theme().border_strong)
-                .cursor_pointer()
-                .child(label)
-                .on_click(cx.listener(|this, _, window, cx| {
-                    let Some((_, action)) = this.design.action.take() else {
-                        return;
-                    };
-                    this.message = None;
-                    match action {
-                        DesignAction::Restore(mut c) => {
-                            if this.design.custom.is_some() {
-                                return;
-                            }
-                            if let Err(e) =
-                                crate::templates::write_custom(this.path.as_deref(), &mut c)
-                            {
-                                this.flash(format!("Couldn't restore the customization: {e}"), cx);
-                                return;
-                            }
-                            this.design.custom = Some(*c);
-                            this.use_custom(window, cx);
-                        }
-                        DesignAction::Use(id) => {
-                            this.set_template(&id, cx);
-                            this.close_design_pane(window, cx);
-                        }
-                    }
-                }))
-                .into_any_element(),
-        )
+        match action {
+            DesignAction::Restore(mut c) => {
+                if self.design.custom.is_some() {
+                    return;
+                }
+                if let Err(e) = crate::templates::write_custom(self.path.as_deref(), &mut c) {
+                    self.flash(format!("Couldn't restore the customization: {e}"), cx);
+                    return;
+                }
+                self.design.custom = Some(*c);
+                self.use_custom(window, cx);
+            }
+            DesignAction::Use(id) => {
+                self.set_template(&id, cx);
+                self.close_design_pane(window, cx);
+            }
+        }
     }
 
     fn custom_changed(&mut self, c: &Custom, window: &mut Window, cx: &mut Context<Self>) {

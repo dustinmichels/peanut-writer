@@ -1,7 +1,7 @@
 //! Paints what `Editor::prepaint` laid out.
 
 use crate::Editor;
-use crate::layout::{Picture, Shaped, Widget};
+use crate::layout::{MATH_BAR, Picture, Shaped, Widget};
 use gpui::{
     App, BorderStyle, Bounds, ContentMask, Corners, Edges, Element, ElementId, ElementInputHandler,
     Entity, GlobalElementId, InspectorElementId, LayoutId, PaintQuad, Pixels, Point, ShapedLine,
@@ -18,6 +18,8 @@ pub struct Frame {
     /// Bands, rules, the active line and the selection, under the text.
     pub quads: Vec<PaintQuad>,
     pub cursor: Option<Bounds<Pixels>>,
+    /// Line numbers and the empty document's hint, over the lines.
+    pub labels: Vec<(Point<Pixels>, f32, ShapedLine)>,
     pub scrollbar: Option<Bounds<Pixels>>,
     pub menu: Option<Menu>,
     /// Widget buttons, drop marks and tooltips, over everything.
@@ -98,6 +100,10 @@ impl Element for EditorElement {
             }
             for (y, s) in &frame.lines {
                 paint_line(frame.text_x, frame.width, *y, s, window, cx);
+            }
+            for (p, lh, line) in &frame.labels {
+                line.paint(*p, px(*lh), TextAlign::Left, None, window, cx)
+                    .ok();
             }
             if let Some(c) = frame.cursor {
                 window.paint_quad(fill(c, t.roast));
@@ -347,12 +353,62 @@ fn paint_line(x: f32, width: f32, y: f32, s: &Shaped, window: &mut Window, cx: &
             }
             centered(caption, top + row_h * *rows as f32 + 8., window, cx);
         }
-        Widget::Math { picture, w, h } => {
+        Widget::Math {
+            picture,
+            w,
+            h,
+            badge,
+            label,
+            number,
+        } => {
+            // The bar: the badge as a tag, then the label.
+            let bw = f32::from(badge.width()) + 16.;
+            window.paint_quad(quad(
+                rect(x, y + 4., bw, 20.),
+                Corners::all(px(10.)),
+                t.cream,
+                Edges::all(px(1.)),
+                t.border,
+                BorderStyle::Solid,
+            ));
+            badge
+                .paint(
+                    point(px(x + 8.), px(y + 4.)),
+                    px(20.),
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                )
+                .ok();
+            label
+                .paint(
+                    point(px(x + bw + 8.), px(y + 4.)),
+                    px(20.),
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                )
+                .ok();
+            let top = y + MATH_BAR + 12.;
             if let Picture::Ready(img) = picture {
-                let b = rect(x + (width - w) / 2., y + 12., *w, *h);
+                let b = rect(x + (width - w) / 2., top, *w, *h);
                 window
                     .paint_image(b, b, Corners::default(), img.clone(), 0, false)
                     .ok();
+            }
+            if let Some(n) = number {
+                let nw = f32::from(n.width());
+                n.paint(
+                    point(px(x + width - nw - 8.), px(top + h / 2. - s.lh / 2.)),
+                    px(s.lh),
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                )
+                .ok();
             }
         }
         Widget::Toc { title, depth } => {

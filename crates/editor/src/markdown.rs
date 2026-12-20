@@ -1,6 +1,9 @@
 //! Line-level Markdown: block kinds, inline marks, and the editing rules built on them.
 
+use regex::Regex;
+use std::borrow::Cow;
 use std::ops::Range;
+use std::sync::LazyLock;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Kind {
@@ -91,7 +94,7 @@ fn plain_kind(line: &str) -> Kind {
         } else {
             Kind::Bullet
         }
-    } else if image_line(line).is_some() {
+    } else if pictures(line).is_some() {
         Kind::Image
     } else if t.starts_with('|') {
         Kind::Table
@@ -202,17 +205,14 @@ pub fn list_item(line: &str) -> Option<ListItem> {
     })
 }
 
-/// A picture line's caption and path ranges and its `width=NN%` as a fraction.
+/// A picture line's caption and path ranges (the path as written, inside any `<…>`; see
+/// `image_src`) and its `width=NN%` as a fraction.
 pub fn image_line(line: &str) -> Option<(Range<usize>, Range<usize>, Option<f32>)> {
     let start = line.len() - line.trim_start().len();
-    if !line[start..].starts_with("![") {
-        return None;
-    }
-    let close = start + line[start..].find("](")?;
-    let url = close + 2;
-    let end = url + line[url..].find(')')?;
-    let rest = line[end + 1..].trim();
-    if !(rest.is_empty() || (rest.starts_with('{') && rest.ends_with('}'))) {
+    let (caption, url, end) = image_at(line, start)?;
+    let rest = line[end..].trim();
+    // A `\` line break ends a grid's row.
+    if !(rest.is_empty() || rest == "\\" || (rest.starts_with('{') && rest.ends_with('}'))) {
         return None;
     }
     let width = rest
@@ -220,7 +220,156 @@ pub fn image_line(line: &str) -> Option<(Range<usize>, Range<usize>, Option<f32>
         .find_map(|a| a.trim_matches(['{', '}']).strip_prefix("width="))
         .and_then(|w| w.strip_suffix('%')?.parse::<f32>().ok())
         .map(|w| (w / 100.).clamp(0.05, 1.));
-    Some((start + 2..close, url..end, width))
+    Some((caption, url, width))
+}
+
+/// A line of pictures (a grid's row, maybe ending in a `\` line break): each one's path range,
+/// and where a `Figure:` caption after them starts. One picture alone may carry its
+/// attributes instead (see `image_line`).
+pub fn pictures(line: &str) -> Option<(Vec<Range<usize>>, Option<usize>)> {
+    let gap = |s: &str| s.len() - s.trim_start().len();
+    let mut i = gap(line);
+    let mut paths = Vec::new();
+    while let Some((_, path, end)) = image_at(line, i) {
+        paths.push(path);
+        i = end + gap(&line[end..]);
+    }
+    let rest = line[i..].trim_end();
+    if paths.is_empty() {
+        None
+    } else if rest.is_empty() || rest == "\\" {
+        Some((paths, None))
+    } else if rest
+        .get(..7)
+        .is_some_and(|p| p.eq_ignore_ascii_case("figure:"))
+    {
+        Some((paths, Some(i)))
+    } else {
+        (paths.len() == 1 && image_line(line).is_some()).then_some((paths, None))
+    }
+}
+
+/// The picture `![alt](path "title")` at `at`, as goldmark reads it: its alt text's range
+/// (balanced brackets), its path's (`<…>` with spaces, or bare with balanced parentheses),
+/// and its end.
+pub fn image_at(s: &str, at: usize) -> Option<(Range<usize>, Range<usize>, usize)> {
+    let b = s.as_bytes();
+    if !s[at..].starts_with("![") {
+        return None;
+    }
+    let mut i = at + 2;
+    let mut depth = 0;
+    loop {
+        match *b.get(i)? {
+            b'\\' => i += 1,
+            b'[' => depth += 1,
+            b']' if depth == 0 => break,
+            b']' => depth -= 1,
+            _ => {}
+        }
+        i += 1;
+    }
+    let alt = at + 2..i;
+    if b.get(i + 1) != Some(&b'(') {
+        return None;
+    }
+    let spaces = |i: usize| {
+        b[i.min(b.len())..]
+            .iter()
+            .take_while(|c| matches!(c, b' ' | b'\t'))
+            .count()
+    };
+    i += 2;
+    i += spaces(i);
+    let path = if b.get(i) == Some(&b'<') {
+        let from = i + 1;
+        i = from;
+        loop {
+            match *b.get(i)? {
+                b'\\' => i += 1,
+                b'>' => break,
+                b'<' | b'\n' => return None,
+                _ => {}
+            }
+            i += 1;
+        }
+        i += 1;
+        from..i - 1
+    } else {
+        let (from, mut depth) = (i, 0);
+        loop {
+            match b.get(i) {
+                Some(b'\\') => i += 1,
+                Some(b'(') => depth += 1,
+                Some(b')') if depth > 0 => depth -= 1,
+                None | Some(b')' | b' ' | b'\t') => break,
+                _ => {}
+            }
+            i += 1;
+        }
+        from..i.min(b.len())
+    };
+    let gap = spaces(i);
+    i += gap;
+    if gap > 0
+        && let Some(&open) = b.get(i).filter(|c| matches!(c, b'"' | b'\'' | b'('))
+    {
+        let close = if open == b'(' { b')' } else { open };
+        i += 1;
+        loop {
+            match *b.get(i)? {
+                b'\\' => i += 1,
+                c if c == close => break,
+                _ => {}
+            }
+            i += 1;
+        }
+        i += 1;
+        i += spaces(i);
+    }
+    (b.get(i) == Some(&b')')).then_some((alt, path, i + 1))
+}
+
+/// A picture's path as goldmark reads it: backslash escapes undone, then numeric and named
+/// character references (`&#38;`, `&amp;`).
+pub fn image_src(raw: &str) -> Cow<'_, str> {
+    static ESCAPE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\([!-/:-@\[-`{-~])").unwrap());
+    static NUMERIC: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"&#(?:[xX]([0-9a-fA-F]+)|([0-9]{1,7}));").unwrap());
+    static NAMED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"&[A-Za-z0-9]+;").unwrap());
+    if !raw.contains(['\\', '&']) {
+        return Cow::Borrowed(raw);
+    }
+    let s = ESCAPE.replace_all(raw, "$1");
+    let s = NUMERIC.replace_all(&s, |c: &regex::Captures| {
+        // goldmark reads decimal ones with Go's base prefixes: a leading 0 is octal, and 0
+        // when it isn't.
+        let code = match (c.get(1), c.get(2)) {
+            (Some(h), _) => u32::from_str_radix(h.as_str(), 16).ok(),
+            (_, Some(d)) if d.len() > 1 && d.as_str().starts_with('0') => {
+                Some(u32::from_str_radix(d.as_str(), 8).unwrap_or(0))
+            }
+            (_, Some(d)) => d.as_str().parse().ok(),
+            _ => None,
+        };
+        code.filter(|&c| c > 0)
+            .and_then(char::from_u32)
+            .unwrap_or('\u{fffd}')
+            .to_string()
+    });
+    let s = NAMED.replace_all(&s, |c: &regex::Captures| {
+        match &c[0] {
+            "&amp;" => "&",
+            "&lt;" => "<",
+            "&gt;" => ">",
+            "&quot;" => "\"",
+            "&apos;" => "'",
+            "&nbsp;" => "\u{a0}",
+            other => other,
+        }
+        .to_string()
+    });
+    Cow::Owned(s.into_owned())
 }
 
 // Inline styles, as bit flags on a run of text.
@@ -366,21 +515,47 @@ impl Inline<'_> {
                 });
                 Some(close)
             }
-            b'$' if prev != Some(&b'$') && !space(s.get(i + 1)) && s.get(i + 1) != Some(&b'$') => {
-                let j = (i + 2..end).find(|&j| {
-                    s[j] == b'$'
-                        && !space(s.get(j - 1))
-                        && s[j - 1] != b'\\'
-                        && !s.get(j + 1).is_some_and(u8::is_ascii_digit)
-                })?;
+            // `$$…$$`, or `$…$` whose content doesn't start or end with a space and whose
+            // closing `$` isn't followed by a digit ("costs $5 or $10" stays text).
+            b'$' => {
+                let open = if s.get(i + 1) == Some(&b'$') { 2 } else { 1 };
+                if open == 1 && space(s.get(i + 1)) {
+                    return None;
+                }
+                let mut j = i + open;
+                let close = loop {
+                    if j >= end {
+                        return None;
+                    }
+                    match s[j] {
+                        b'\\' => j += 2,
+                        b'$' if open == 2 => {
+                            if j + 1 < end && s[j + 1] == b'$' {
+                                break j;
+                            }
+                            j += 1;
+                        }
+                        b'$' => {
+                            if space(s.get(j - 1)) || s.get(j + 1).is_some_and(u8::is_ascii_digit) {
+                                return None;
+                            }
+                            break j;
+                        }
+                        _ => j += 1,
+                    }
+                };
                 self.push(plain..i, flags);
-                self.push(i..j + 1, flags | MATH);
-                Some(j + 1)
+                self.push(i..close + open, flags | MATH);
+                Some(close + open)
             }
-            b'[' if s[i + 1..end].starts_with(b"@") || s[i + 1..end].starts_with(b"-@") => {
+            b'[' if s[i + 1..end].starts_with(b"@") => {
                 let j = i + s[i..end].iter().position(|&b| b == b']')?;
                 if s.get(j + 1) == Some(&b'(') {
                     return self.link(i, end, flags, plain);
+                }
+                // `[` and `]` bound it, so it's whole characters.
+                if !is_citation(std::str::from_utf8(&s[i..=j]).ok()?) {
+                    return None;
                 }
                 self.push(plain..i, flags);
                 self.push(i..j + 1, flags | CITE);
@@ -500,6 +675,39 @@ impl Inline<'_> {
     }
 }
 
+/// Whether `[…]` is a citation as the document reads it: Pandoc keys (`[@a, p. 4; @b]`),
+/// none a cross-reference's label (`[@fig:a]`).
+fn is_citation(s: &str) -> bool {
+    const KEY: &str = r"[\p{L}\p{N}_](?:[\p{L}\p{N}_]|[:.#$%&\-+?<>~/][\p{L}\p{N}_])*";
+    static CITE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(
+            r"^\[(@{KEY}[^\[\]@;]*(?:;\s*@{KEY}[^\[\]@;]*)*)\]$"
+        ))
+        .unwrap()
+    });
+    CITE.is_match(s)
+        && s[1..s.len() - 1].split(';').all(|item| {
+            let key = item.trim_start().trim_start_matches('@');
+            !["fig:", "tbl:", "eq:"].iter().any(|p| key.starts_with(p))
+        })
+}
+
+/// Where an ATX heading's text ends: before its closing `#`s and the space before them.
+pub fn heading_end(line: &str) -> usize {
+    let Some((_, pre)) = heading(line) else {
+        return line.len();
+    };
+    let t = line.trim_end_matches([' ', '\t']);
+    let body = t.trim_end_matches('#');
+    if body.len() <= pre {
+        pre.min(line.len())
+    } else if body.len() == t.len() || !body.ends_with([' ', '\t']) {
+        line.len()
+    } else {
+        body.trim_end_matches([' ', '\t']).len()
+    }
+}
+
 /// A line internal/doc reads as a page break.
 pub fn is_page_break(line: &str) -> bool {
     matches!(line.trim(), "\\pagebreak" | "\\newpage")
@@ -509,7 +717,13 @@ pub fn is_page_break(line: &str) -> bool {
 pub fn prefix_len(line: &str, kind: Kind) -> usize {
     match kind {
         Kind::Heading(_) => heading(line).map_or(0, |h| h.1),
-        Kind::Quote => quote_prefix(line),
+        // A bullet in a quote is drawn as one; a number shows.
+        Kind::Quote => {
+            let q = quote_prefix(line);
+            q + list_item(&line[q..])
+                .filter(|i| i.number.is_none())
+                .map_or(0, |i| i.content)
+        }
         Kind::Bullet | Kind::Ordered => list_item(line).map_or(0, |l| l.content),
         _ => 0,
     }
@@ -647,6 +861,51 @@ mod tests {
         assert_eq!(
             image_line("![c](p.png){width=50%}"),
             Some((2..3, 5..10, Some(0.5)))
+        );
+    }
+
+    fn flagged(s: &str, flag: u16) -> Vec<&str> {
+        let (segs, _) = inline(s, 0..s.len());
+        segs.iter()
+            .filter(|g| g.flags & flag != 0)
+            .map(|g| &s[g.range.clone()])
+            .collect()
+    }
+
+    #[test]
+    fn math_citations_and_closing_marks() {
+        assert_eq!(flagged("a $$x y$$ b", MATH), ["$$x y$$"]);
+        // A closing `$` after a space closes nothing, so the next `$` opens.
+        assert_eq!(flagged("$a $b$", MATH), ["$b$"]);
+        // A cross-reference's label isn't a citation key.
+        assert_eq!(
+            flagged("See [@smith, p. 4] and [@fig:a].", CITE),
+            ["[@smith, p. 4]"]
+        );
+        assert_eq!(flagged("[@fig:a]", REF), ["@fig:a"]);
+        assert_eq!(heading_end("## Title ##"), 8);
+        assert_eq!(heading_end("# C#"), 4);
+        assert_eq!(heading_end("## ##"), 3);
+        assert_eq!(prefix_len("> - item", Kind::Quote), 4);
+        assert_eq!(prefix_len("> 1. item", Kind::Quote), 2);
+    }
+
+    #[test]
+    fn picture_paths() {
+        let path = |l: &str| image_line(l).map(|(_, p, _)| image_src(&l[p]).into_owned());
+        assert_eq!(
+            path("![x](<my picture.png>){#fig:a}").as_deref(),
+            Some("my picture.png")
+        );
+        assert_eq!(
+            path("![x](shot(1).png \"A title\")").as_deref(),
+            Some("shot(1).png")
+        );
+        // As the document reads them (the original's "image sources" test).
+        assert_eq!(path("![x](R&amp;D\\_1.png)").as_deref(), Some("R&D_1.png"));
+        assert_eq!(
+            path("![x](<a&#38;b&#x26;c &#38;amp; &#0065; &foo;.png>)").as_deref(),
+            Some("a&b&c & 5 &foo;.png")
         );
     }
 
