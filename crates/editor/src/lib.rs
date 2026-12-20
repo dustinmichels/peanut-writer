@@ -107,7 +107,10 @@ pub enum EditorEvent {
     Changed,
     SelectionChanged,
     Scrolled,
-    /// A `/` menu item the app does (picture, pictureGrid, pasteTable, link, citation, crossref).
+    /// Focus on Section started, moved to another section, or ended.
+    SectionFocused,
+    /// A `/` menu item the app does (picture, pictureGrid, pasteTable, link, citation, crossref);
+    /// ⌘K sends `link`.
     SlashCommand(&'static str),
     /// ⌘⌫ would delete labels other text refers to; `delete_range(range)` once confirmed.
     ConfirmDeleteBlock {
@@ -134,6 +137,36 @@ pub enum EditorEvent {
     EditFootnote(Range<usize>),
     /// A citation was clicked: its `[@…]`.
     EditCitation(Range<usize>),
+    /// A button on a citation's hover card: for the source of `key`, cited at `locator`.
+    CiteAction {
+        key: String,
+        locator: String,
+        action: CiteAction,
+    },
+}
+
+/// What a citation's hover card does for one of its sources.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CiteAction {
+    /// Edit its reference.
+    Edit,
+    /// Add a reference for a key the references lack (or find it in Zotero).
+    Add,
+    /// Open the web page it links to.
+    Website,
+    /// Open the file it links to.
+    File,
+}
+
+/// A reference as hovering a citation of it shows it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CiteInfo {
+    /// "Smith & Doe 2021. The DNA of Peanuts. Nut Science 7."
+    pub text: String,
+    /// "From Zotero (My Library)", "Entered by hand".
+    pub origin: String,
+    pub website: bool,
+    pub file: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -263,6 +296,8 @@ struct View {
     menu: Option<(gpui::Bounds<Pixels>, f32, usize)>,
     /// Widget buttons, as last drawn.
     hot: Vec<(gpui::Bounds<Pixels>, Hot)>,
+    /// A citation's hover card as last drawn: its box, and the citation's line and range in it.
+    card: Option<(gpui::Bounds<Pixels>, usize, Range<usize>)>,
     /// Each line's extras key (0 to work out again).
     extras: Vec<u64>,
 }
@@ -299,7 +334,9 @@ pub struct Editor {
     math: HashMap<(String, bool), Picture>,
     cite_texts: HashMap<String, String>,
     cite_missing: HashSet<String>,
-    ref_summaries: HashMap<String, String>,
+    ref_summaries: HashMap<String, CiteInfo>,
+    /// The document syncs with Zotero: a missing source is found there, not entered.
+    cite_zotero: bool,
     bib: Vec<(String, String, String, String)>,
     /// Misspelled words by line text (its hash).
     spell: HashMap<u64, Vec<Range<usize>>>,
@@ -376,6 +413,7 @@ impl Editor {
             cite_texts: HashMap::new(),
             cite_missing: HashSet::new(),
             ref_summaries: HashMap::new(),
+            cite_zotero: false,
             bib: Vec::new(),
             spell: HashMap::new(),
             // Not in tests: the system's dictionary would make them depend on the machine.
@@ -525,7 +563,6 @@ impl Editor {
             }
             "pageBreak" => self.insert_page_break(cx),
             "toc" => self.insert_block(|_| "[TOC]".into(), None, cx),
-            "footnote" => self.insert_footnote(cx),
             "lorem" => self.insert_lorem(cx),
             "quote" => {
                 let style = if self.block_style() == BlockStyle::Quote {
@@ -556,41 +593,6 @@ impl Editor {
             }
         }
         true
-    }
-
-    /// A numbered footnote: its mark at the cursor, its note at the end, the cursor in it.
-    pub fn insert_footnote(&mut self, cx: &mut Context<Self>) {
-        let n = self
-            .text
-            .match_indices("[^")
-            .filter_map(|(i, _)| {
-                let rest = &self.text[i + 2..];
-                let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-                (digits > 0 && rest.as_bytes().get(digits) == Some(&b']'))
-                    .then(|| rest[..digits].parse::<u64>().ok())
-                    .flatten()
-            })
-            .max()
-            .unwrap_or(0)
-            + 1;
-        let p = self.head.max(self.lines[self.body_line()].start);
-        let end = self.text.len();
-        let gap = if self.text.ends_with("\n\n") || end == 0 {
-            ""
-        } else if self.text.ends_with('\n') {
-            "\n"
-        } else {
-            "\n\n"
-        };
-        let mark = format!("[^{n}]");
-        let note = format!("{gap}[^{n}]: ");
-        let cursor = end + mark.len() + note.len();
-        self.edit(
-            vec![(p..p, mark), (end..end, note)],
-            Some((cursor, cursor)),
-            EditKind::Other,
-            cx,
-        );
     }
 
     /// The sample text (`LOREM`) at the cursor, its pictures stored in the document's folder.
@@ -763,28 +765,6 @@ impl Editor {
             EditKind::Other,
             cx,
         );
-    }
-
-    /// Makes the selection a link, `[text](url)`, with the part to fill in selected.
-    pub fn insert_link(&mut self, cx: &mut Context<Self>) {
-        let sel = self.sel();
-        let s = sel.start;
-        if sel.is_empty() {
-            self.edit(
-                vec![(sel, "[link](url)".into())],
-                Some((s + 1, s + 5)),
-                EditKind::Other,
-                cx,
-            );
-        } else {
-            let url = sel.end + 3;
-            self.edit(
-                vec![(s..s, "[".into()), (sel.end..sel.end, "](url)".into())],
-                Some((url, url + 3)),
-                EditKind::Other,
-                cx,
-            );
-        }
     }
 
     /// Takes the inline marks off the selection, or off the cursor's line.
@@ -1316,11 +1296,17 @@ impl Editor {
             }
             None => self.autoscroll = true,
         }
+        cx.emit(EditorEvent::SectionFocused);
         cx.notify();
     }
 
     pub fn section_focused(&self) -> bool {
         self.section.is_some()
+    }
+
+    /// The focused section's lines (0-based), while focused on one.
+    pub fn focused_lines(&self) -> Option<Range<usize>> {
+        self.section.clone()
     }
 
     /// View → Markdown: all marks shown, in mono.
@@ -1538,8 +1524,35 @@ impl Editor {
     }
 
     /// Edits the text; `sel` (anchor, head) is the selection after, else the old one mapped.
-    /// A footnote mark deleted takes its note too (in the same step), once no mark is left.
+    /// Typing in a figure's, table's or equation's label takes the references to it along, in
+    /// the same step (the app's dialogs do so themselves).
     fn edit(
+        &mut self,
+        changes: Vec<(Range<usize>, String)>,
+        sel: Option<(usize, usize)>,
+        kind: EditKind,
+        cx: &mut Context<Self>,
+    ) {
+        let touches_item = |e: &Self| {
+            e.doc.items.iter().any(|i| {
+                let r = e.lines[i.lines.start].start..e.lines[i.lines.end - 1].end;
+                changes.iter().any(|(c, _)| c.start <= r.end && r.start <= c.end)
+            })
+        };
+        if kind == EditKind::Other || !touches_item(self) {
+            return self.edit_notes(changes, sel, kind, cx);
+        }
+        let before: Vec<_> = self.doc.items.iter().map(|i| (i.kind, i.label.clone())).collect();
+        self.transact(cx, |e, cx| {
+            e.edit_notes(changes, sel, kind, cx);
+            let follow = items::follow_labels(&before, &e.doc.items, &e.text);
+            e.edit_raw(follow, None, EditKind::Other, cx);
+        });
+    }
+
+    /// `edit`, and a footnote mark deleted takes its note too (in the same step), once no mark
+    /// is left.
+    fn edit_notes(
         &mut self,
         changes: Vec<(Range<usize>, String)>,
         sel: Option<(usize, usize)>,
@@ -2709,7 +2722,12 @@ impl Editor {
             let sub = self
                 .sub_at(ev.position, window)
                 .map(|(l, s)| (l, s.range.start));
-            let sig = hash((line, button, sub));
+            let on_card = self
+                .view
+                .card
+                .as_ref()
+                .is_some_and(|(r, ..)| r.dilate(gpui::px(6.)).contains(&ev.position));
+            let sig = hash((line, button, sub, on_card));
             if sig != self.hover {
                 self.hover = sig;
                 cx.notify();
@@ -3045,7 +3063,8 @@ impl Render for Editor {
             .on_action(cx.listener(|e, _: &Italic, _, cx| e.toggle_inline("_", cx)))
             .on_action(cx.listener(|e, _: &Strikethrough, _, cx| e.toggle_inline("~~", cx)))
             .on_action(cx.listener(|e, _: &InlineCode, _, cx| e.toggle_inline("`", cx)))
-            .on_action(cx.listener(|e, _: &Link, _, cx| e.insert_link(cx)))
+            // ⌘K: the app's Link dialog adds or edits it.
+            .on_action(cx.listener(|_, _: &Link, _, cx| cx.emit(EditorEvent::SlashCommand("link"))))
             .on_action(
                 cx.listener(|e, _: &Heading1, _, cx| e.set_block_style(BlockStyle::Heading(1), cx)),
             )
@@ -3345,6 +3364,35 @@ mod tests {
     }
 
     #[gpui::test]
+    fn cite_completion(cx: &mut gpui::TestAppContext) {
+        let (editor, cx) = open(cx, "As shown ");
+        editor.update(cx, |e, cx| {
+            e.set_bib_entries(vec![
+                ("smith2021".into(), "Smith & Doe".into(), "2021".into(), "Peanuts".into()),
+                ("lee2019".into(), "Lee".into(), "2019".into(), "Shells".into()),
+            ]);
+            e.select_range(9..9, cx);
+        });
+        // Matched by author, year or title too; Enter closes the brackets.
+        cx.simulate_input("[@shel");
+        let first = editor.read_with(cx, |e, _| e.popup_items().map(|i| i[0].id.clone()));
+        assert_eq!(first.as_deref(), Some("lee2019"));
+        cx.simulate_keystrokes("enter");
+        assert_eq!(state(&editor, cx), ("As shown [@lee2019]".into(), 18, 18));
+    }
+
+    #[gpui::test]
+    fn deleting_a_mark_deletes_its_note(cx: &mut gpui::TestAppContext) {
+        let doc = "a[^1] b\n\n[^1]: x";
+        let (editor, cx) = open(cx, doc);
+        editor.update(cx, |e, cx| e.select_range(5..5, cx));
+        cx.simulate_keystrokes("backspace");
+        assert_eq!(state(&editor, cx).0, "a b");
+        cx.simulate_keystrokes("cmd-z");
+        assert_eq!(state(&editor, cx).0, doc);
+    }
+
+    #[gpui::test]
     fn slash_menu(cx: &mut gpui::TestAppContext) {
         let (editor, cx) = open(cx, "Text ");
         let log = events(&editor, cx);
@@ -3378,17 +3426,12 @@ mod tests {
             cx.simulate_input("/");
             assert_eq!(open(cx), None, "{doc}");
         }
-        // A callout and a footnote.
+        // A callout; a footnote is the app's (its dialog asks for the note).
         editor.update(cx, |e, cx| e.set_text("Hi", cx));
         editor.update(cx, |e, cx| e.select_range(2..2, cx));
         editor.update(cx, |e, cx| e.insert_item("callout-tip", cx));
         assert_eq!(state(&editor, cx).0, "> [!TIP]\n> Hi");
-        editor.update(cx, |e, cx| {
-            e.set_text("a[^1] b\n\n[^1]: x", cx);
-            e.select_range(7..7, cx);
-            e.insert_item("footnote", cx)
-        });
-        assert_eq!(state(&editor, cx).0, "a[^1] b[^2]\n\n[^1]: x\n\n[^2]: ");
+        assert!(!editor.update(cx, |e, cx| e.insert_item("footnote", cx)));
     }
 
     #[gpui::test]

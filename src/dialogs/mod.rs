@@ -23,10 +23,9 @@ pub use crossref::CrossRefDialog;
 pub use delete::DeleteBlockDialog;
 pub use equation::EquationDialog;
 pub use figure::FigureDialog;
-pub use files::{add_image_file, rename_images, store_image};
 pub use footnote::{FootnoteDialog, FootnotesDialog};
 pub use link::LinkDialog;
-pub use picture::InsertPictureDialog;
+pub use picture::{InsertPictureDialog, add_files, new_figure};
 pub use table::{PasteTableDialog, TableDialog, TableSizePicker, TableSizePicked};
 
 use crate::text_field::TextField;

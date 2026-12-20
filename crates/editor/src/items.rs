@@ -487,10 +487,68 @@ pub fn table_rows(lines: &[&str]) -> (Vec<Vec<String>>, Vec<i8>) {
     (rows, aligns)
 }
 
+/// The edits pointing references at labels an edit renamed: `before` is the items' (kind,
+/// label) before it, `after` the items after, `text` the text after. Items pair up by kind
+/// and order; a label still in use after, or one in use before, is left alone, so moving
+/// items or reusing a label doesn't steal references (render's `follow_labels`).
+pub fn follow_labels(
+    before: &[(ItemKind, String)],
+    after: &[Item],
+    text: &str,
+) -> Vec<(Range<usize>, String)> {
+    let had: Vec<&str> = before.iter().map(|x| x.1.as_str()).collect();
+    let has: Vec<&str> = after.iter().map(|x| x.label.as_str()).collect();
+    let mut edits = Vec::new();
+    for kind in [ItemKind::Figure, ItemKind::Table, ItemKind::Equation] {
+        let a = before.iter().filter(|x| x.0 == kind).map(|x| x.1.as_str());
+        let b: Vec<&str> = after.iter().filter(|x| x.kind == kind).map(|x| x.label.as_str()).collect();
+        if a.clone().count() != b.len() {
+            continue;
+        }
+        for (from, &to) in a.zip(&b) {
+            if !from.is_empty() && !to.is_empty() && from != to && !has.contains(&from) && !had.contains(&to) {
+                edits.extend(relabel(text, from, to));
+            }
+        }
+    }
+    edits
+}
+
+/// The replacements pointing every `@from` in `text` at `to`.
+fn relabel(text: &str, from: &str, to: &str) -> Vec<(Range<usize>, String)> {
+    let needle = format!("@{from}");
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    text.match_indices(&needle)
+        .filter(|&(i, _)| !text[..i].chars().next_back().is_some_and(word))
+        .filter(|&(i, _)| {
+            // Not a longer label: `@fig:a-b` isn't `@fig:a`.
+            let rest = text[i + needle.len()..].chars().take_while(|&c| word(c) || c == ':' || c == '-');
+            !rest.into_iter().any(word)
+        })
+        .map(|(i, _)| (i + 1..i + needle.len(), to.to_string()))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::markdown::kinds;
+
+    #[test]
+    fn references_follow_a_renamed_label() {
+        let before = "![A](a.png){#fig:cat}\n\nSee @fig:cat and @fig:cats.";
+        let after = "![A](a.png){#fig:dog}\n\nSee @fig:cat and @fig:cats.";
+        let (_, a) = scan(before);
+        let (_, b) = scan(after);
+        let was: Vec<_> = a.iter().map(|x| (x.kind, x.label.clone())).collect();
+        assert_eq!(follow_labels(&was, &b, after), [(28..35, "fig:dog".to_string())]);
+        // A label another figure already had isn't taken over.
+        let two = "![A](a.png){#fig:cat}\n\n![B](b.png){#fig:dog}\n\n@fig:cat";
+        let (_, a) = scan(two);
+        let (_, b) = scan(&two.replacen("fig:cat}", "fig:dog}", 1));
+        let was: Vec<_> = a.iter().map(|x| (x.kind, x.label.clone())).collect();
+        assert!(follow_labels(&was, &b, two).is_empty());
+    }
 
     fn scan(doc: &str) -> (Vec<BlockSpan>, Vec<Item>) {
         let lines: Vec<&str> = doc.split('\n').collect();

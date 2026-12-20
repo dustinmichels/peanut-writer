@@ -171,10 +171,15 @@ fn paint_line(x: f32, width: f32, y: f32, s: &Shaped, window: &mut Window, cx: &
     }
     let rect =
         |x: f32, y: f32, w: f32, h: f32| Bounds::new(point(px(x), px(y)), gpui::size(px(w), px(h)));
+    // Inline math is drawn with its baseline at its middle: that goes on the text's baseline.
+    let baseline = s.text.as_ref().map_or(s.lh / 2., |t| {
+        let l = &t.unwrapped_layout;
+        (s.lh - f32::from(l.ascent + l.descent)) / 2. + f32::from(l.ascent)
+    });
     for (shown, picture, w, h) in &s.images {
         if let Picture::Ready(img) = picture {
             let (ix, iy) = s.pos_of_shown(*shown);
-            let b = rect(x + ix + 1., y + iy + (s.lh - h) / 2., *w, *h);
+            let b = rect(x + ix + 1., y + s.pad_top + iy + baseline - h / 2., *w, *h);
             window
                 .paint_image(b, b, Corners::default(), img.clone(), 0, false)
                 .ok();

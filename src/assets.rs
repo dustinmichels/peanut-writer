@@ -12,6 +12,18 @@ impl AssetSource for Assets {
                 Some(Cow::Borrowed(include_bytes!("../assets/icons/at-sign.svg")))
             }
             "icons/bold.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/bold.svg"))),
+            "icons/circle-check.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/circle-check.svg"))),
+            "icons/circle.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/circle.svg"))),
+            "icons/library.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/library.svg"))),
+            "icons/zap.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/zap.svg"))),
+            "icons/wrench.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/wrench.svg"))),
+            "icons/book-marked.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/book-marked.svg"))),
+            "icons/notebook-text.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/notebook-text.svg"))),
+            "icons/swatch-book.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/swatch-book.svg"))),
+            "icons/bookmark-plus.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/bookmark-plus.svg"))),
+            "icons/folder-cog.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/folder-cog.svg"))),
+            "icons/layout-grid.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/layout-grid.svg"))),
+            "icons/settings-2.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/settings-2.svg"))),
             "icons/eye.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/eye.svg"))),
             "icons/eye-off.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/eye-off.svg"))),
             "icons/pencil.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/pencil.svg"))),

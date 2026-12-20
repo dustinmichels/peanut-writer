@@ -103,15 +103,6 @@ fn trash(_: &Path) -> Result<(), String> {
     Err("moving files to the Trash needs macOS".into())
 }
 
-/// The keys of the sources in `bib` (the document's BibLaTeX file; none if it's missing) that
-/// `text` doesn't cite, in the file's order.
-pub fn unused_sources(bib: &Path, text: &str) -> io::Result<Vec<String>> {
-    Ok(unused_entries(&read_bib(bib)?, text)
-        .into_iter()
-        .map(|(k, _)| k)
-        .collect())
-}
-
 /// The entries of `src` that `text` doesn't cite: key and title.
 fn unused_entries(src: &[u8], text: &str) -> Vec<(String, String)> {
     let mut d = render::doc::parse(text, None);
@@ -555,7 +546,7 @@ mod tests {
             [("a".to_string(), "The A Book".to_string()), ("c".to_string(), String::new())]
         );
         let dir = temp("sources");
-        assert!(unused_sources(&dir.join("Doc.bib"), "").unwrap().is_empty());
+        assert!(unused_entries(&read_bib(&dir.join("Doc.bib")).unwrap(), "").is_empty());
         std::fs::remove_dir_all(&dir).ok();
     }
 

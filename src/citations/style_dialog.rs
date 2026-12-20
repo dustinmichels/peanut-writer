@@ -72,20 +72,34 @@ impl StyleDialog {
         let current = current.trim().to_lowercase();
         Self {
             focus,
-            current: if current.is_empty() { doc::STYLES[0].into() } else { current },
+            current: if current.is_empty() {
+                doc::STYLES[0].into()
+            } else {
+                current
+            },
         }
     }
 }
 
 /// `xs` as one run of text, italic and bold kept.
-fn styled(xs: &[doc::Inline], out: &mut String, marks: &mut Vec<(std::ops::Range<usize>, HighlightStyle)>) {
+fn styled(
+    xs: &[doc::Inline],
+    out: &mut String,
+    marks: &mut Vec<(std::ops::Range<usize>, HighlightStyle)>,
+) {
     for x in xs {
         let start = out.len();
         out.push_str(&x.text);
         styled(&x.children, out, marks);
         let style = match x.ty {
-            doc::EMPH => HighlightStyle { font_style: Some(FontStyle::Italic), ..Default::default() },
-            doc::STRONG => HighlightStyle { font_weight: Some(FontWeight::BOLD), ..Default::default() },
+            doc::EMPH => HighlightStyle {
+                font_style: Some(FontStyle::Italic),
+                ..Default::default()
+            },
+            doc::STRONG => HighlightStyle {
+                font_weight: Some(FontWeight::BOLD),
+                ..Default::default()
+            },
             _ => continue,
         };
         if out.len() > start {
@@ -119,11 +133,18 @@ impl Render for StyleDialog {
                     .gap(px(4.))
                     .font_family(WRITING_FONT)
                     .child(div().child(text(
-                        &[c.cites.first().map_or(&[][..], |x| x), c.cites.get(1).map_or(&[][..], |x| x)],
+                        &[
+                            c.cites.first().map_or(&[][..], |x| x),
+                            c.cites.get(1).map_or(&[][..], |x| x),
+                        ],
                         &["As shown ", ", and before ", "."],
                     )))
                     .children(c.entries.iter().map(|e| {
-                        div().pl(px(12.)).text_size(px(12.)).text_color(t.quote).child(text(&[e], &[]))
+                        div()
+                            .pl(px(12.))
+                            .text_size(px(12.))
+                            .text_color(t.quote)
+                            .child(text(&[e], &[]))
                     })),
             };
             div()
@@ -142,7 +163,12 @@ impl Render for StyleDialog {
                     this.current = id.into();
                     cx.emit(StyleEvent::SetStyle(id.into()));
                 }))
-                .child(div().w(px(18.)).flex_none().when(on, |d| d.child(icon("check"))))
+                .child(
+                    div()
+                        .w(px(18.))
+                        .flex_none()
+                        .when(on, |d| d.child(icon("check"))),
+                )
                 .child(
                     div()
                         .flex()

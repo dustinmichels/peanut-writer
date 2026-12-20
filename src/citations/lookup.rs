@@ -29,12 +29,17 @@ pub fn norm_doi(s: &str) -> String {
         "doi.org/",
         "doi:",
     ] {
-        if s.len() >= p.len() && s.is_char_boundary(p.len()) && s[..p.len()].eq_ignore_ascii_case(p) {
+        if s.len() >= p.len() && s.is_char_boundary(p.len()) && s[..p.len()].eq_ignore_ascii_case(p)
+        {
             s = s[p.len()..].trim();
             break;
         }
     }
-    if DOI_RE.is_match(s) { s.to_lowercase() } else { String::new() }
+    if DOI_RE.is_match(s) {
+        s.to_lowercase()
+    } else {
+        String::new()
+    }
 }
 
 /// The details of the source `id` names, a DOI or an ISBN, as a new reference (without a key).
@@ -42,7 +47,11 @@ pub fn norm_doi(s: &str) -> String {
 pub fn lookup(id: &str) -> Result<Reference, String> {
     let d = norm_doi(id);
     if !d.is_empty() {
-        let b = get(&format!("{DOI_URL}{d}"), "application/vnd.citationstyles.csl+json", None)?;
+        let b = get(
+            &format!("{DOI_URL}{d}"),
+            "application/vnd.citationstyles.csl+json",
+            None,
+        )?;
         let mut r = from_csl(&b)?;
         if r.doi.is_empty() {
             r.doi = d;
@@ -50,7 +59,10 @@ pub fn lookup(id: &str) -> Result<Reference, String> {
         return Ok(r);
     }
     let isbn = id.trim().replace(['-', ' '], "").to_uppercase();
-    let isbn = isbn.strip_prefix("ISBN:").or(isbn.strip_prefix("ISBN")).unwrap_or(&isbn);
+    let isbn = isbn
+        .strip_prefix("ISBN:")
+        .or(isbn.strip_prefix("ISBN"))
+        .unwrap_or(&isbn);
     if !ISBN_RE.is_match(isbn) {
         return Err("That isn't a DOI (10.…) or an ISBN".into());
     }
@@ -63,12 +75,15 @@ fn get(url: &str, accept: &str, bibkeys: Option<&str>) -> Result<String, String>
         .timeout_global(Some(Duration::from_secs(10)))
         .build()
         .into();
-    let mut req = agent
-        .get(url)
-        .header("Accept", accept)
-        .header("User-Agent", "Peanut Writer (https://github.com/dustinmichels/peanut-writer)");
+    let mut req = agent.get(url).header("Accept", accept).header(
+        "User-Agent",
+        "Peanut Writer (https://github.com/dustinmichels/peanut-writer)",
+    );
     if let Some(k) = bibkeys {
-        req = req.query("bibkeys", k).query("format", "json").query("jscmd", "data");
+        req = req
+            .query("bibkeys", k)
+            .query("format", "json")
+            .query("jscmd", "data");
     }
     let host = url.split('/').nth(2).unwrap_or(url);
     match req.call() {
@@ -155,7 +170,8 @@ fn csl_type(t: &str) -> &'static str {
 
 /// The reference a CSL-JSON item describes.
 pub fn from_csl(b: &str) -> Result<Reference, String> {
-    let c: Value = serde_json::from_str(b).map_err(|e| format!("couldn't read the source's details: {e}"))?;
+    let c: Value =
+        serde_json::from_str(b).map_err(|e| format!("couldn't read the source's details: {e}"))?;
     let f = |k: &str| plain(&c[k]);
     let mut r = Reference {
         ty: csl_type(c["type"].as_str().unwrap_or_default()).into(),
@@ -172,7 +188,9 @@ pub fn from_csl(b: &str) -> Result<Reference, String> {
     for a in c["author"].as_array().into_iter().flatten() {
         let s = |k: &str| a[k].as_str().unwrap_or_default();
         match (s("family"), s("given"), s("literal")) {
-            (fam, giv, _) if !fam.is_empty() && !giv.is_empty() => r.authors.push(format!("{fam}, {giv}")),
+            (fam, giv, _) if !fam.is_empty() && !giv.is_empty() => {
+                r.authors.push(format!("{fam}, {giv}"))
+            }
             (fam, _, _) if !fam.is_empty() => r.authors.push(fam.into()),
             (_, _, lit) if !lit.is_empty() => r.authors.push(format!("{{{lit}}}")),
             _ => {}
@@ -189,13 +207,17 @@ pub fn from_csl(b: &str) -> Result<Reference, String> {
 
 /// The book Open Library's books API describes for `isbn`.
 pub fn from_open_library(b: &str, isbn: &str) -> Result<Reference, String> {
-    let books: Value = serde_json::from_str(b).map_err(|e| format!("couldn't read the book's details: {e}"))?;
+    let books: Value =
+        serde_json::from_str(b).map_err(|e| format!("couldn't read the book's details: {e}"))?;
     let x = books.get(format!("ISBN:{isbn}")).ok_or(NOT_FOUND)?;
     let s = |k: &str| x[k].as_str().unwrap_or_default();
     let mut r = Reference {
         ty: "book".into(),
         title: s("title").into(),
-        year: YEAR_RE.find(s("publish_date")).map_or("", |m| m.as_str()).into(),
+        year: YEAR_RE
+            .find(s("publish_date"))
+            .map_or("", |m| m.as_str())
+            .into(),
         url: s("url").into(),
         ..Default::default()
     };
@@ -204,7 +226,11 @@ pub fn from_open_library(b: &str, isbn: &str) -> Result<Reference, String> {
     }
     for a in x["authors"].as_array().into_iter().flatten() {
         // Open Library writes "First Last".
-        let f: Vec<&str> = a["name"].as_str().unwrap_or_default().split_whitespace().collect();
+        let f: Vec<&str> = a["name"]
+            .as_str()
+            .unwrap_or_default()
+            .split_whitespace()
+            .collect();
         match f.as_slice() {
             [] => {}
             [one] => r.authors.push((*one).into()),
@@ -264,6 +290,9 @@ mod tests {
         ] {
             assert_eq!(norm_doi(input), want, "{input}");
         }
-        assert_eq!(lookup("hello").unwrap_err(), "That isn't a DOI (10.…) or an ISBN");
+        assert_eq!(
+            lookup("hello").unwrap_err(),
+            "That isn't a DOI (10.…) or an ISBN"
+        );
     }
 }

@@ -121,7 +121,11 @@ impl Field {
 
     /// The value as the dialog shows it: inside its braces, or as written.
     pub fn get(&self) -> &str {
-        if self.raw.is_empty() { &self.value } else { &self.raw }
+        if self.raw.is_empty() {
+            &self.value
+        } else {
+            &self.raw
+        }
     }
 }
 
@@ -234,7 +238,10 @@ mod tests {
     fn entries_skip_comments_and_keep_text() {
         let src = "% a comment\n@comment{x}\n@string{n = \"N\"}\n@article{a, title = {T {x}}}\nnot @ entry\n@book(b, title = \"B\")";
         let es = entries(src);
-        assert_eq!(es.iter().map(|e| e.key.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+        assert_eq!(
+            es.iter().map(|e| e.key.as_str()).collect::<Vec<_>>(),
+            ["a", "b"]
+        );
         assert_eq!(es[0].text, "@article{a, title = {T {x}}}");
         let (typ, fs) = fields(&es[1]);
         assert_eq!(typ, "book");
@@ -252,7 +259,8 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let e = &entries("@article{k, title = {On {DNA}, and}, year = 2020, month = may # \"x\"}")[0];
+        let e =
+            &entries("@article{k, title = {On {DNA}, and}, year = 2020, month = may # \"x\"}")[0];
         let (typ, fs) = fields(e);
         let out = format(&typ, &e.key, &fs);
         assert_eq!(

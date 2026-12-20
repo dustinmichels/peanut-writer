@@ -14,23 +14,35 @@ use crate::ui::{modal, tooltip};
 pub struct DeleteBlockDialog {
     markdown: String,
     range: Range<usize>,
-    /// What it is: "Figure 2", "the code block".
+    /// What it is: "Figure 2", "this code block".
     name: String,
-    label: String,
-    mentions: Vec<(Range<usize>, Excerpt)>,
+    /// It has labels (its own, or its figures').
+    labelled: bool,
+    /// References from outside it: where, the sentence, what they read as.
+    mentions: Vec<(Range<usize>, Excerpt, String)>,
 }
 
 impl EventEmitter<DialogEvent> for DeleteBlockDialog {}
 
 impl DeleteBlockDialog {
-    /// The block at `range` of `markdown`, named `name`, with its label (or "").
-    pub fn new(markdown: String, range: Range<usize>, name: String, label: String) -> Self {
-        let mentions = items::mentions(&markdown, &items::scan(&markdown), &label);
+    /// The block at `range` of `markdown`, named `name`, with the labels in it.
+    pub fn new(markdown: String, range: Range<usize>, name: String, labels: &[String]) -> Self {
+        let scan = items::scan(&markdown);
+        let mentions = labels
+            .iter()
+            .flat_map(|l| {
+                let text = scan.ref_text(l);
+                items::mentions(&markdown, &scan, l)
+                    .into_iter()
+                    .filter(|(r, _)| r.end <= range.start || r.start >= range.end)
+                    .map(move |(r, e)| (r, e, text.clone()))
+            })
+            .collect();
         Self {
             markdown,
             range,
             name,
-            label,
+            labelled: !labels.is_empty(),
             mentions,
         }
     }
@@ -63,7 +75,7 @@ impl Render for DeleteBlockDialog {
                 if n == 1 { "once".to_string() } else { format!("{n} times") },
                 if n == 1 { "That reference" } else { "Those references" }
             )));
-            for (i, (r, e)) in self.mentions.iter().enumerate() {
+            for (i, (r, e, text)) in self.mentions.iter().enumerate() {
                 let at = r.start;
                 body = body.child(
                     card(("delete-mention", i))
@@ -72,10 +84,10 @@ impl Render for DeleteBlockDialog {
                             cx.emit(DialogEvent::GoTo(at));
                             cx.emit(DialogEvent::Close);
                         }))
-                        .child(excerpt(e, self.name.clone())),
+                        .child(excerpt(e, text.clone())),
                 );
             }
-        } else if !self.label.is_empty() {
+        } else if self.labelled {
             body = body.child(div().text_color(t.muted).child("Nothing in the text refers to it."));
         }
         modal(

@@ -1,26 +1,53 @@
 //! Draws the welcome window off screen (real fonts, Metal) into a PNG, to compare with the
 //! original's screenshots: `cargo run --example screenshot --features screenshot -- out.png [actions…]`,
-//! where actions are workspace actions run first, e.g. `ToggleOutline`, `NextTab`, `CommandPalette`.
+//! where actions are workspace actions run first, e.g. `ToggleOutline`, `NextTab`, `CommandPalette`,
+//! or clicks: `Click:x,y` (`Click:x,y,2` double-clicks), in window pixels.
 
 use std::sync::Arc;
 
-use gpui::{Action, AppContext, HeadlessAppContext, px, size};
+use gpui::{
+    Action, AppContext, HeadlessAppContext, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent,
+    PlatformInput, point, px, size,
+};
 use peanut_writer::workspace::{self, Workspace};
 
 fn main() -> anyhow::Result<()> {
     let mut args = std::env::args().skip(1);
     let out = args.next().unwrap_or_else(|| "screenshot.png".into());
-    let actions: Vec<Box<dyn Action>> = args
-        .map(|name| -> anyhow::Result<Box<dyn Action>> {
-            Ok(match name.as_str() {
+    let actions: Vec<Step> = args
+        .map(|name| -> anyhow::Result<Step> {
+            if let Some(at) = name.strip_prefix("Move:") {
+                let n: Vec<f32> = at.split(',').map(str::parse).collect::<Result<_, _>>()?;
+                return Ok(Step::Move(n[0], n[1]));
+            }
+            if let Some(at) = name.strip_prefix("Click:") {
+                let n: Vec<f32> = at.split(',').map(str::parse).collect::<Result<_, _>>()?;
+                return Ok(Step::Click(n[0], n[1], n.get(2).map_or(1, |&c| c as usize)));
+            }
+            Ok(Step::Action(match name.as_str() {
+                "InsertTable" => Box::new(workspace::InsertTable),
+                "InsertEquation" => Box::new(workspace::InsertEquation),
+                "InsertPicture" => Box::new(workspace::InsertPicture),
+                "PasteTable" => Box::new(workspace::PasteTable),
+                "InsertCrossRef" => Box::new(workspace::InsertCrossRef),
+                "Link" => Box::new(workspace::Link),
+                "InsertFootnote" => Box::new(workspace::InsertFootnote),
                 "ToggleOutline" => Box::new(workspace::ToggleOutline),
                 "ToggleMarkdown" => Box::new(workspace::ToggleMarkdown),
                 "NextTab" => Box::new(workspace::NextTab),
                 "CommandPalette" => Box::new(workspace::CommandPalette),
                 "Find" => Box::new(workspace::Find),
                 "ToggleFocus" => Box::new(workspace::ToggleFocus),
+                "UnusedPictures" => Box::new(workspace::UnusedPictures),
+                "UnusedSources" => Box::new(workspace::UnusedSources),
+                "PeanutController" => Box::new(workspace::PeanutControllerOpen),
+                "ChangeTemplate" => Box::new(workspace::ChangeTemplate),
+                "CustomizeTemplate" => Box::new(workspace::CustomizeTemplate),
+                "TemplateStudio" => Box::new(workspace::OpenTemplateStudio),
+                "ManageTemplates" => Box::new(workspace::ManageTemplatesOpen),
+                "Properties" => Box::new(workspace::DocumentProperties),
                 other => anyhow::bail!("unknown action {other}"),
-            })
+            }))
         })
         .collect::<anyhow::Result<_>>()?;
     let text_system = gpui_platform::current_platform(true).text_system();
@@ -30,15 +57,67 @@ fn main() -> anyhow::Result<()> {
         gpui_platform::current_headless_renderer,
     );
     cx.update(peanut_writer::init);
-    let (text, base) = peanut_writer::welcome();
+    // $PW_DOC: a saved Markdown file to show instead of the welcome guide.
+    let doc = std::env::var_os("PW_DOC").map(std::path::PathBuf::from);
+    let (text, base) = match &doc {
+        Some(md) => (std::fs::read_to_string(md)?, md.parent().map(Into::into)),
+        None => peanut_writer::welcome(),
+    };
     let window = cx.open_window(size(px(1440.), px(900.)), |window, cx| {
-        cx.new(|cx| Workspace::new(&text, None, base, "Welcome", window, cx))
+        cx.new(|cx| Workspace::new(&text, doc.clone(), base, "Welcome", window, cx))
     })?;
     cx.run_until_parked();
-    for action in actions {
-        cx.update_window(window.into(), |_, window, cx| {
-            window.dispatch_action(action, cx)
-        })?;
+    for step in actions {
+        match step {
+            Step::Action(action) => {
+                cx.update_window(window.into(), |_, window, cx| {
+                    window.dispatch_action(action, cx)
+                })?;
+            }
+            Step::Move(x, y) => {
+                for _ in 0..3 {
+                    cx.update_window(window.into(), |_, window, _| window.refresh())?;
+                    cx.run_until_parked();
+                }
+                cx.update_window(window.into(), |_, window, cx| {
+                    window.dispatch_event(
+                        PlatformInput::MouseMove(gpui::MouseMoveEvent {
+                            position: point(px(x), px(y)),
+                            pressed_button: None,
+                            modifiers: Modifiers::default(),
+                        }),
+                        cx,
+                    );
+                })?;
+            }
+            Step::Click(x, y, clicks) => {
+                // Clicks hit what was drawn: draw first.
+                for _ in 0..3 {
+                    cx.update_window(window.into(), |_, window, _| window.refresh())?;
+                    cx.run_until_parked();
+                }
+                let position = point(px(x), px(y));
+                for click_count in 1..=clicks {
+                    let (button, modifiers) = (MouseButton::Left, Modifiers::default());
+                    cx.update_window(window.into(), |_, window, cx| {
+                        window.dispatch_event(
+                            PlatformInput::MouseDown(MouseDownEvent {
+                                button,
+                                position,
+                                modifiers,
+                                click_count,
+                                first_mouse: false,
+                            }),
+                            cx,
+                        );
+                        window.dispatch_event(
+                            PlatformInput::MouseUp(MouseUpEvent { button, position, modifiers, click_count }),
+                            cx,
+                        );
+                    })?;
+                }
+            }
+        }
         cx.run_until_parked();
     }
     // Let the background compile finish and the pages arrive, drawing frames meanwhile.
@@ -49,4 +128,12 @@ fn main() -> anyhow::Result<()> {
     }
     cx.capture_screenshot(window.into())?.save(&out)?;
     Ok(())
+}
+
+enum Step {
+    Action(Box<dyn Action>),
+    /// A click (or double click) at window x, y.
+    Click(f32, f32, usize),
+    /// The mouse moved to window x, y (hovering).
+    Move(f32, f32),
 }

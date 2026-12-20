@@ -81,6 +81,10 @@ pub(crate) enum Hot {
     Fold(usize),
     TocDepth(usize),
     TocTitle(usize),
+    /// A citation's hover card button: key, locator, what it does.
+    Cite(String, String, CiteAction),
+    /// The card itself: takes clicks so they don't reach the text under it.
+    Card,
 }
 
 impl Hot {
@@ -96,6 +100,11 @@ impl Hot {
             Hot::Fold(_) => "Fold to the first line, or unfold",
             Hot::TocDepth(_) => "Contents depth: heading levels listed",
             Hot::TocTitle(_) => "Heading: rename or remove it",
+            Hot::Cite(_, _, CiteAction::Edit) => "Edit the reference",
+            Hot::Cite(_, _, CiteAction::Add) => "Add this source to the document's references",
+            Hot::Cite(_, _, CiteAction::Website) => "Open its web page",
+            Hot::Cite(_, _, CiteAction::File) => "Open its file, at the cited page",
+            Hot::Card => "",
         }
     }
 }
@@ -218,9 +227,16 @@ impl Editor {
         cx.notify();
     }
 
-    /// Each bibliography key's reference, as hovering a citation shows it.
-    pub fn set_reference_summaries(&mut self, summaries: HashMap<String, String>) {
+    /// Each bibliography key's reference, as hovering a citation shows it; `zotero`: the
+    /// document syncs with Zotero (a missing source is found there).
+    pub fn set_reference_summaries(&mut self, summaries: HashMap<String, CiteInfo>, zotero: bool) {
         self.ref_summaries = summaries;
+        self.cite_zotero = zotero;
+    }
+
+    /// Whether the document syncs with Zotero (a missing source is found there).
+    pub fn set_cites_zotero(&mut self, zotero: bool) {
+        self.cite_zotero = zotero;
     }
 
     /// The bibliography, for `[@` completion: (key, author, year, title).
@@ -305,7 +321,7 @@ impl Editor {
                     if i.caption.is_empty() {
                         format!("{} {}", kind.name(), i.number)
                     } else {
-                        format!("{} {}: {}", kind.name(), i.number, i.caption)
+                        format!("{} {}: {}", kind.name(), i.number, self.caption_text(&i.caption))
                     }
                 })
             };
@@ -317,6 +333,9 @@ impl Editor {
                         Some("right") => 1.,
                         _ => 0.5,
                     },
+                    caption: md::image_line(text)
+                        .map(|(cap, ..)| self.caption_text(&text[cap]))
+                        .unwrap_or_default(),
                 },
                 _ if widget(&b.block) && !first => BlockInput::Collapsed,
                 Block::Grid { caption: has } => {
@@ -495,7 +514,7 @@ impl Editor {
         match &e.block {
             BlockInput::None => 0.hash(&mut h),
             BlockInput::Collapsed => 1.hash(&mut h),
-            BlockInput::Picture { align } => align.to_bits().hash(&mut h),
+            BlockInput::Picture { align, caption } => (align.to_bits(), caption).hash(&mut h),
             BlockInput::Grid {
                 pictures,
                 columns,
@@ -1005,6 +1024,11 @@ impl Editor {
                     .collect();
                 self.open_choice(Choice::TocDepth(l), items, at, cx);
             }
+            Hot::Cite(key, locator, action) => {
+                self.view.card = None;
+                cx.emit(EditorEvent::CiteAction { key, locator, action });
+            }
+            Hot::Card => {}
             Hot::TocTitle(l) => {
                 let titled = items::toc(self.line_text(l)).is_some_and(|t| !t.1.is_empty());
                 let mut items = vec![("rename".to_string(), "Rename Heading".to_string())];
@@ -1363,13 +1387,39 @@ impl Editor {
             _ => {}
         }
 
+        // A citation's hover card: the citation under the mouse's, or the one the mouse is on.
+        let on_card = self
+            .view
+            .card
+            .as_ref()
+            .filter(|(r, ..)| r.dilate(gpui::px(6.)).contains(&m))
+            .map(|(_, l, r)| (*l, r.clone()));
+        let cite = (self.drag.is_none() && b.contains(&m))
+            .then(|| self.sub_at(m, window))
+            .flatten()
+            .filter(|(l, s)| {
+                let src = &self.line_text(*l)[s.range.clone()];
+                src.starts_with('[') && !src.starts_with("[^") && !src.starts_with("[!")
+            })
+            .map(|(l, s)| (l, s.range));
+        self.view.card = None;
+        if let Some((l, range)) = on_card.or(cite)
+            && l < self.lines.len()
+            && range.end <= self.line_text(l).len()
+        {
+            let card = self.cite_card(l, range, window, &mut quads, &mut texts);
+            hot.splice(0..0, card);
+        }
+
         // A tooltip: the button's, or the inline piece's.
+        let in_card = self.view.card.as_ref().is_some_and(|(r, ..)| r.contains(&m));
         let tip = hot
             .iter()
             .find(|(r, _)| r.contains(&m))
             .map(|(_, h)| h.tip().to_string())
+            .filter(|s| !s.is_empty())
             .or_else(|| {
-                if self.drag.is_some() || !b.contains(&m) {
+                if self.drag.is_some() || !b.contains(&m) || in_card {
                     return None;
                 }
                 let (l, sub) = self.sub_at(m, window)?;
@@ -1395,6 +1445,30 @@ impl Editor {
         (quads, texts)
     }
 
+    /// A caption as it reads: citations as who and when, footnote marks as their numbers.
+    fn caption_text(&self, raw: &str) -> String {
+        let mut out = String::new();
+        let mut at = 0;
+        while let Some(p) = raw[at..].find('[').map(|p| at + p) {
+            let Some(end) = raw[p..].find(']').map(|e| p + e + 1) else { break };
+            let src = &raw[p..end];
+            let shown = match src.strip_prefix("[^").and_then(|s| s.strip_suffix(']')) {
+                Some(label) => Some(self.doc.notes.numbers.get(label).map_or("?".into(), |n| n.to_string())),
+                None => self.cite_texts.get(src).cloned(),
+            };
+            let Some(shown) = shown else {
+                out.push_str(&raw[at..=p]);
+                at = p + 1;
+                continue;
+            };
+            out.push_str(&raw[at..p]);
+            out.push_str(&shown);
+            at = end;
+        }
+        out.push_str(&raw[at..]);
+        out
+    }
+
     /// What hovering an inline piece reads.
     fn sub_tip(&self, src: &str) -> Option<String> {
         if let Some(label) = src.strip_prefix('@') {
@@ -1414,18 +1488,130 @@ impl Editor {
         if src.starts_with("[!") {
             return Some("Callout kind".into());
         }
+        // A citation shows its card instead.
         if src.starts_with('[') {
-            let tips: Vec<String> = items::cite_keys(src)
-                .into_iter()
-                .map(|k| match self.ref_summaries.get(k) {
-                    Some(s) => s.clone(),
-                    None if self.cite_missing.contains(k) => format!("No reference for @{k}"),
-                    None => format!("@{k}"),
-                })
-                .collect();
-            return Some(tips.join(" · "));
+            return None;
         }
         Some("Double-click to edit the equation".into())
+    }
+
+    /// Draws a citation's hover card above it (below when there's no room): each source it
+    /// cites, described, with buttons (Edit, Website, Open file; Add reference… or Find in
+    /// Zotero… for one the references lack). Returns the buttons and the card.
+    fn cite_card(
+        &mut self,
+        l: usize,
+        range: Range<usize>,
+        window: &Window,
+        quads: &mut Vec<PaintQuad>,
+        texts: &mut Vec<OverlayText>,
+    ) -> Vec<(Bounds<Pixels>, Hot)> {
+        const MAX_W: f32 = 380.;
+        const PAD: f32 = 10.;
+        const LINE_H: f32 = 19.;
+        const BTN_H: f32 = 22.;
+        let t = theme::theme();
+        let src = &self.line_text(l)[range.clone()];
+        // Each source: its key and locator (`@a, p. 4`).
+        let cited: Vec<(String, String)> = src
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .split(';')
+            .filter_map(|item| {
+                let item = item.trim().trim_start_matches('-').strip_prefix('@')?;
+                let end = item.find(|c: char| c == ',' || c.is_whitespace()).unwrap_or(item.len());
+                let loc = item[end..].trim_start().trim_start_matches(',').trim();
+                Some((item[..end].to_string(), loc.to_string()))
+            })
+            .collect();
+        let shape = |s: &str, size: f32, color: Hsla| {
+            layout::shape_line(window.text_system(), s.to_string(), size, theme::UI_FONT, color)
+        };
+        let fit = |s: &str, size: f32, color: Hsla| {
+            let g = shape(s, size, color);
+            let w = g.width().as_f32();
+            if w <= MAX_W - 2. * PAD {
+                return g;
+            }
+            let keep = (s.chars().count() as f32 * (MAX_W - 2. * PAD) / w) as usize;
+            let cut: String = s.chars().take(keep.saturating_sub(2)).collect();
+            shape(&format!("{}…", cut.trim_end()), size, color)
+        };
+        let mut rows = Vec::new();
+        for (key, loc) in cited {
+            let (lines, acts) = match self.ref_summaries.get(&key) {
+                Some(info) => {
+                    let mut acts = vec![("Edit", CiteAction::Edit)];
+                    if info.website {
+                        acts.push(("Website", CiteAction::Website));
+                    }
+                    if info.file {
+                        acts.push(("Open file", CiteAction::File));
+                    }
+                    (vec![fit(&info.text, 13., t.ink), fit(&info.origin, 12., t.muted)], acts)
+                }
+                None if self.cite_missing.contains(&key) => (
+                    vec![fit(&format!("@{key}: not in this document's references"), 13., t.muted)],
+                    vec![(
+                        if self.cite_zotero { "Find in Zotero…" } else { "Add reference…" },
+                        CiteAction::Add,
+                    )],
+                ),
+                None => continue,
+            };
+            let buttons: Vec<_> = acts
+                .into_iter()
+                .map(|(name, a)| (shape(name, 13., t.accent_ink), Hot::Cite(key.clone(), loc.clone(), a)))
+                .collect();
+            rows.push((lines, buttons));
+        }
+        if rows.is_empty() {
+            return Vec::new();
+        }
+        let w = rows
+            .iter()
+            .flat_map(|(ls, _)| ls.iter().map(|g| g.width().as_f32()))
+            .fold(200f32, f32::max)
+            .min(MAX_W - 2. * PAD)
+            + 2. * PAD;
+        let h = rows.iter().map(|(ls, _)| ls.len() as f32 * LINE_H + BTN_H).sum::<f32>()
+            + 2. * PAD
+            + (rows.len() - 1) as f32 * 8.;
+        // Over the citation, touching it, so the mouse can move onto it.
+        let s = self.shaped(l, window);
+        let (x0, y0) = s.caret(range.start);
+        let b = self.view.bounds;
+        let top = b.top().as_f32() - self.scroll_y() + self.view.tops[l] + y0;
+        let x = (self.view.text_x + x0).min(b.right().as_f32() - w - 8.).max(b.left().as_f32() + 4.);
+        let y = if top - h >= b.top().as_f32() { top - h } else { top + s.lh };
+        let card = bounds(x, y, w, h);
+        quads.push(gpui::quad(
+            card,
+            gpui::Corners::all(gpui::px(10.)),
+            t.surface,
+            gpui::Edges::all(gpui::px(1.)),
+            t.border_strong,
+            gpui::BorderStyle::Solid,
+        ));
+        let mut hot = Vec::new();
+        let mut cy = y + PAD;
+        for (lines, buttons) in rows {
+            for g in lines {
+                texts.push((gpui::point(gpui::px(x + PAD), gpui::px(cy)), LINE_H, g));
+                cy += LINE_H;
+            }
+            let mut bx = x + PAD;
+            for (g, h) in buttons {
+                let bw = g.width().as_f32();
+                texts.push((gpui::point(gpui::px(bx), gpui::px(cy + 1.)), 20., g));
+                hot.push((bounds(bx - 3., cy, bw + 6., BTN_H), h));
+                bx += bw + 16.;
+            }
+            cy += BTN_H + 8.;
+        }
+        hot.push((card, Hot::Card));
+        self.view.card = Some((card, l, range));
+        hot
     }
 
     /// The popup as drawn: below the cursor (above, near the bottom) or at its anchor.

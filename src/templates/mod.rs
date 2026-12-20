@@ -22,7 +22,7 @@ use render::templates::{self, Custom, Template};
 pub use customize::{CustomizeEvent, CustomizePane, SaveTemplateDialog, SaveTemplateEvent};
 pub use gallery::{TemplatesDialog, TemplatesEvent};
 pub use manage::{ManageEvent, ManageTemplates};
-pub use properties::{PropertiesDialog, PropertiesEvent, set_properties};
+pub use properties::{PropertiesDialog, PropertiesEvent, read_properties, set_properties};
 pub use studio::{StudioEvent, TemplateStudio};
 
 /// Pixels a point of the gallery's sample pages: a letter page 306 px wide.
@@ -53,7 +53,10 @@ fn thumb_key(t: &Template, custom: Option<&Custom>) -> String {
 
 /// The engine the thumbnails, fonts and Template Studio's pages share.
 pub(crate) fn shared_engine(cx: &mut App) -> Arc<Mutex<Option<Engine>>> {
-    cx.default_global::<Thumbnails>().engine.clone()
+    match cx.try_global::<Thumbnails>() {
+        Some(g) => g.engine.clone(),
+        None => cx.default_global::<Thumbnails>().engine.clone(),
+    }
 }
 
 /// The first page of a sample document in template `t` (the document's own, `custom`, for
@@ -61,10 +64,11 @@ pub(crate) fn shared_engine(cx: &mut App) -> Arc<Mutex<Option<Engine>>> {
 /// [`Thumbnails`] global changes when it's ready). Drawings are cached on disk across runs.
 pub fn thumbnail(t: &Template, custom: Option<&Custom>, cx: &mut App) -> Option<Arc<Image>> {
     let key = thumb_key(t, custom);
-    let g = cx.default_global::<Thumbnails>();
-    if let Some(img) = g.images.get(&key) {
+    // Reading must not touch the global mutably: that notifies its observers, who redraw.
+    if let Some(img) = cx.try_global::<Thumbnails>().and_then(|g| g.images.get(&key)) {
         return img.clone();
     }
+    let g = cx.default_global::<Thumbnails>();
     g.images.insert(key.clone(), None);
     let engine = g.engine.clone();
     let (id, custom) = (t.id.clone(), custom.cloned());
@@ -91,10 +95,12 @@ pub fn thumbnail(t: &Template, custom: Option<&Custom>, cx: &mut App) -> Option<
 /// The font families Typst can use; None while they're listed (the [`Thumbnails`] global
 /// changes when they are).
 pub fn typst_fonts(cx: &mut App) -> Option<Arc<Vec<String>>> {
-    let g = cx.default_global::<Thumbnails>();
-    if g.fonts.is_some() || g.fonts_asked {
+    if let Some(g) = cx.try_global::<Thumbnails>()
+        && (g.fonts.is_some() || g.fonts_asked)
+    {
         return g.fonts.clone();
     }
+    let g = cx.default_global::<Thumbnails>();
     g.fonts_asked = true;
     let engine = g.engine.clone();
     cx.spawn(async move |cx| {

@@ -57,8 +57,9 @@ pub enum BlockInput {
     None,
     /// A block's line drawn by its first line: no height.
     Collapsed,
-    /// A picture alone on its line, at 0 (left), 0.5 (center) or 1 (right).
-    Picture { align: f32 },
+    /// A picture alone on its line, at 0 (left), 0.5 (center) or 1 (right), and its caption
+    /// as it reads.
+    Picture { align: f32, caption: String },
     /// A figure's pictures (with their width fraction), in columns, and the caption.
     Grid {
         pictures: Vec<Picture>,
@@ -612,8 +613,9 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                         Picture::Loading => (avail, 120.),
                         Picture::Failed => (avail, 0.),
                     };
-                    let caption = match picture {
-                        Picture::Failed => format!("Picture not found: {}", &text[path]),
+                    let caption = match (&picture, &inp.block) {
+                        (Picture::Failed, _) => format!("Picture not found: {}", &text[path]),
+                        (_, BlockInput::Picture { caption, .. }) => caption.clone(),
                         _ => text[cap].to_string(),
                     };
                     let caption = shape_line(ts, caption, 13., UI_FONT, t.muted);
@@ -625,7 +627,7 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                         height: h,
                         caption,
                         align: match inp.block {
-                            BlockInput::Picture { align } => align,
+                            BlockInput::Picture { align, .. } => align,
                             _ => 0.5,
                         },
                     };

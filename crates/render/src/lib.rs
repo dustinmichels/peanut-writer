@@ -276,6 +276,13 @@ impl Engine {
         }
     }
 
+    /// One formula drawn as PNG (see `draw_math`), `pixels_per_pt` pixels a point; None for
+    /// math mitex can't read.
+    pub fn math_png(&mut self, tex: &str, display: bool, size_pt: f64, pixels_per_pt: f64) -> Option<Vec<u8>> {
+        let page = self.draw_math(&[(tex.to_string(), display)], size_pt).pop().flatten()?;
+        Self::png(&page, pixels_per_pt)
+    }
+
     /// The page as PNG, `pixels_per_pt` pixels a point, transparent where
     /// nothing is drawn.
     fn png(page: &typst_layout::Page, pixels_per_pt: f64) -> Option<Vec<u8>> {

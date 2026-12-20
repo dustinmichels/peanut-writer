@@ -6,7 +6,7 @@ use std::{cell::Cell, rc::Rc, time::Instant};
 
 use gpui::{
     App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, KeyDownEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollWheelEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollEvent,
     SharedString, Subscription, Window, canvas, div, prelude::*, px, rgb,
 };
 use theme::{MONO_FONT, UI_FONT, theme};
@@ -255,7 +255,7 @@ impl Render for PeanutController {
                     .flex_1()
                     .flex()
                     .flex_col()
-                    .on_scroll_wheel(cx.listener(|this, e: &ScrollWheelEvent, _, cx| {
+                    .on_scroll(cx.listener(|this, e: &ScrollEvent, _, cx| {
                         // A line per notch; a trackpad's small deltas add up to one.
                         this.wheeled += f32::from(e.delta.pixel_delta(px(20.)).y);
                         if this.wheeled.abs() >= 30. {

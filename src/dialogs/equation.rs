@@ -124,7 +124,7 @@ impl EquationDialog {
         });
         let _subs = vec![
             cx.subscribe_in(&tex, window, |this, _, e: &TextFieldEvent, window, cx| match e {
-                TextFieldEvent::Changed => this.redraw(window, cx),
+                TextFieldEvent::Changed => this.redraw(true, window, cx),
                 TextFieldEvent::Submit { .. } => this.submit(cx),
                 TextFieldEvent::Cancel => cx.emit(DialogEvent::Close),
                 _ => {}
@@ -149,12 +149,12 @@ impl EquationDialog {
             _draw: Task::ready(()),
             _subs,
         };
-        this.redraw(window, cx);
+        this.redraw(false, window, cx);
         this
     }
 
-    /// Draws the LaTeX a moment after typing stops.
-    fn redraw(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Draws the LaTeX (with `wait`, a moment after typing stops).
+    fn redraw(&mut self, wait: bool, window: &mut Window, cx: &mut Context<Self>) {
         let want = self.tex.read(cx).text().trim().to_string();
         if want.is_empty() {
             self.set_drawing(Drawing::Empty, window, cx);
@@ -163,7 +163,9 @@ impl EquationDialog {
         }
         let engine = self.engine.clone();
         self._draw = cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor().timer(Duration::from_millis(300)).await;
+            if wait {
+                cx.background_executor().timer(Duration::from_millis(300)).await;
+            }
             let drawn = cx
                 .background_executor()
                 .spawn(async move {
@@ -223,7 +225,7 @@ impl EquationDialog {
             f.set_selection(at..at, cx);
         });
         self.tex.focus_handle(cx).focus(window, cx);
-        self.redraw(window, cx);
+        self.redraw(true, window, cx);
     }
 
     fn submit(&mut self, cx: &mut Context<Self>) {

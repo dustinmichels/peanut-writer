@@ -28,8 +28,9 @@ use gpui::{
 use theme::{UI_FONT, theme};
 
 pub use controller::{ControllerEvent, PeanutController};
-use draw::{ABOVE, DROP, Hat, Pose, STAGE_TOP, STAGE_W};
-pub use kraft::kraft_texture;
+pub use draw::DROP;
+use draw::{ABOVE, Hat, Pose, STAGE_TOP, STAGE_W};
+pub use kraft::{SIZE as KRAFT_SIZE, kraft_texture};
 
 const CHEERS: [&str; 10] = [
     "You can do it!",

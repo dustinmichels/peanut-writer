@@ -175,7 +175,7 @@ impl ManageTemplates {
         .detach();
     }
 
-    fn import(&mut self, cx: &mut Context<Self>) {
+    pub fn import(&mut self, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,

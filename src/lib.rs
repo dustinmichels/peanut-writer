@@ -14,14 +14,11 @@ mod settings;
 mod settings_dialog;
 mod mascot;
 pub mod templates;
-#[allow(dead_code)]
 mod dialogs;
 mod citations;
 mod stats;
 mod stats_dialog;
-#[allow(dead_code)]
 mod cleanup;
-#[allow(dead_code)]
 mod updater;
 mod text_field;
 mod ui;
@@ -45,7 +42,8 @@ actions!(
         NewWindow,
         Open,
         OpenRecentDialog,
-        ClearRecent
+        ClearRecent,
+        CheckForUpdates
     ]
 );
 
@@ -116,6 +114,8 @@ pub fn run() {
             });
             cx.on_action(|a: &OpenRecent, cx| open_path(&a.path, cx));
             cx.on_action(|_: &ClearRecent, cx| recent::clear(cx));
+            cx.on_action(|_: &CheckForUpdates, cx| updater::check(cx));
+            updater::init(cx);
             set_menus(cx);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
@@ -373,6 +373,7 @@ fn set_menus(cx: &mut App) {
     cx.set_menus([
         Menu::new("Peanut Writer").items([
             MenuItem::action("Settings…", OpenSettings),
+            MenuItem::action("Check for Updates…", CheckForUpdates),
             MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),
@@ -417,7 +418,7 @@ fn set_menus(cx: &mut App) {
             MenuItem::action("Strikethrough", Strikethrough),
             MenuItem::action("Highlight", Highlight),
             MenuItem::action("Code", Code),
-            MenuItem::action("Link", Link),
+            MenuItem::action("Link…", Link),
             MenuItem::action("Clear Formatting", ClearFormatting),
             MenuItem::separator(),
             MenuItem::action("Normal Text", NormalText),
@@ -435,8 +436,11 @@ fn set_menus(cx: &mut App) {
         ]),
         Menu::new("Insert").items([
             MenuItem::action("Picture…", InsertPicture),
-            MenuItem::action("Table", InsertTable),
-            MenuItem::action("Equation", InsertEquation),
+            MenuItem::action("Picture Grid…", InsertPictureGrid),
+            MenuItem::action("Table…", InsertTable),
+            MenuItem::action("Paste Table…", PasteTable),
+            MenuItem::action("Equation…", InsertEquation),
+            MenuItem::action("Cross-reference…", InsertCrossRef),
             MenuItem::action("Footnote", InsertFootnote),
             MenuItem::action("Divider", Divider),
             MenuItem::action("Page Break", editor::InsertPageBreak),

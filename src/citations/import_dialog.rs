@@ -83,8 +83,12 @@ impl ImportDialog {
             prompt: Some("Import".into()),
         });
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = rx.await else { return };
-            let Some(p) = paths.into_iter().next() else { return };
+            let Ok(Ok(Some(paths))) = rx.await else {
+                return;
+            };
+            let Some(p) = paths.into_iter().next() else {
+                return;
+            };
             let text = std::fs::read(&p).map(|b| String::from_utf8_lossy(&b).into_owned());
             this.update(cx, |this, cx| match text {
                 Ok(t) => this.set_text(t, cx),
@@ -124,6 +128,7 @@ impl Render for ImportDialog {
         let pasted = div()
             .id("import-text")
             .flex_1()
+            .min_w_0()
             .h(px(110.))
             .p(px(8.))
             .rounded(px(6.))
@@ -179,14 +184,16 @@ impl Render for ImportDialog {
                                     .truncate()
                                     .child(refs::who_when(r)),
                             )
-                            .child(div().truncate().child(if title.is_empty() { "Untitled".into() } else { title }))
+                            .child(div().truncate().child(if title.is_empty() {
+                                "Untitled".into()
+                            } else {
+                                title
+                            }))
                             .when(!c.duplicate.is_empty(), |d| {
                                 d.child(
-                                    div()
-                                        .text_size(px(12.))
-                                        .italic()
-                                        .text_color(t.muted)
-                                        .child(format!("Already in the references as @{}", c.duplicate)),
+                                    div().text_size(px(12.)).italic().text_color(t.muted).child(
+                                        format!("Already in the references as @{}", c.duplicate),
+                                    ),
                                 )
                             }),
                     )
@@ -229,6 +236,7 @@ impl Render for ImportDialog {
                         .child(
                             div()
                                 .flex()
+                                .flex_none()
                                 .flex_col()
                                 .gap(px(6.))
                                 .child(

@@ -28,7 +28,7 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
       there are unsaved edits, ask which version to keep
 - [x] File → New Window (⇧⌘N); one document per window, opening it again focuses its window
 - [x] Quitting asks about each window's unsaved changes
-- [ ] Open from Finder / "Open With" / double-click a `.peanut` (macOS `open-urls` / document types in the bundle)
+- [x] Open from Finder / "Open With" / double-click a `.peanut` (macOS `open-urls` / document types in the bundle)
 - [x] Recent documents: remember the last 30 (also added to the Dock's recent documents)
   - [x] File → Open Recent submenu (newest 8, Clear Menu)
   - [x] Ribbon File → Recent (newest 8)
@@ -68,7 +68,7 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
 
 - [x] Heading 4 (⌥⌘4) and Heading 4 in the ribbon
 - [x] Line commands: ⌘L select line (again: next line), ⇧⌘K delete line
-- [ ] Line commands: ⌥↑/⌥↓ move line, ⇧⌥↑/⇧⌥↓ copy line
+- [x] Line commands: ⌥↑/⌥↓ move line, ⇧⌥↑/⇧⌥↓ copy line
 - [x] ⌘← / ⌘→ jump by block (paragraph, heading, quote, list item, code block); ⌘↑ / ⌘↓ previous/next heading; ⇧
       to select
 - [x] ⌘⌫ in a code block, quote or callout deletes the whole block
@@ -87,98 +87,98 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
 - [x] Spell check (macOS `NSSpellChecker`), off inside code
 - [x] Focus on section (⇧⌘F): the editor shows only the current section (View tab, View menu, palette); outline clicks
       switch sections
-  - [ ] Preview shows only the section too; outline fades the others and boxes the focused section; outline pill
+  - [x] Preview shows only the section too; outline fades the others and boxes the focused section; outline pill
   - [x] Find while focused: matches outside the section (today the selection is pinned to the section's edge)
 - [x] Drag & drop / paste pictures into the editor (copied into `images/`)
-- [ ] Paste a table (from a spreadsheet/HTML) → Markdown table, with a Paste Table dialog
-- [ ] Clicking a link opens a dialog to edit its address/text or remove it (⌘K adds or edits)
+- [x] Paste a table (from a spreadsheet/HTML) → Markdown table, with a Paste Table dialog
+- [x] Clicking a link opens a dialog to edit its address/text or remove it (⌘K adds or edits)
 - [x] Tooltips with shortcuts on every editor widget
 
 ## Editor: rich widgets (WYSIWYG)
 
 - [x] Figures: hover to align left/center/right, drag corner to resize (% of text width), grip (⠿) to move
-- [ ] Edit figure dialog: caption, reference name, width, align, border (line/rounded/shadow + template borders),
+- [x] Edit figure dialog: caption, reference name, width, align, border (line/rounded/shadow + template borders),
       wrap text, rename the picture's file (other figures follow), crop (saved as `-cropped` copy; not SVG),
       Footnote…/Citation… buttons in the caption, list of sentences that refer to it
-- [ ] Picture grids: Insert → Picture Grid; edit dialog adds/removes/reorders/replaces pictures, sets columns; adding a
+- [x] Picture grids: Insert → Picture Grid; edit dialog adds/removes/reorders/replaces pictures, sets columns; adding a
       picture to a figure makes it a grid
-- [ ] Insert Picture dialog to drop or choose pictures (two or more make a grid)
-- [ ] Tables: Insert → Table with a size grid picker; table widget; Edit table dialog (add/remove rows and columns,
+- [x] Insert Picture dialog to drop or choose pictures (two or more make a grid)
+- [x] Tables: Insert → Table with a size grid picker; table widget; Edit table dialog (add/remove rows and columns,
       align columns, caption, reference name); grip to move
-- [ ] Equations: drawn as typeset blocks in the editor; Equation dialog with LaTeX input, live render, buttons for
+- [x] Equations: drawn as typeset blocks in the editor; Equation dialog with LaTeX input, live render, buttons for
       fractions/roots/sums/Greek/symbols, reference name; double click edits; selected text in a line becomes inline
       math; grip to move; inline math stays as Markdown while the cursor is in it
 - [x] Callouts: `> [!NOTE]` etc. as a tinted band with a title bar (pick kind, edit title, move, delete)
 - [x] Quotes/callouts hover buttons: ¶ (make normal text), × (delete after confirm), ▾ fold to first line
 - [x] Table of contents bar: grip to move, depth picker (`[TOC]{depth=2}`), rename/remove its heading
       (`{title="…"}`), backspace into it deletes it
-- [ ] Cross-reference pills show "Figure 1" etc., not `@fig:x`; click to retarget, Unlink (keep plain text), or Remove
+- [x] Cross-reference pills show "Figure 1" etc., not `@fig:x`; click to retarget, Unlink (keep plain text), or Remove
       if broken
-- [ ] Footnote marks show as their number; hover reads the note, click edits it; deleting a mark deletes its note;
+- [x] Footnote marks show as their number; hover reads the note, click edits it; deleting a mark deletes its note;
       notes kept together at the end of the Markdown; red **?** for a mark without note or note without mark
-- [ ] Citations show as "(Smith & Doe 2021, p. 4)"; missing keys red; click opens the Citation dialog; hover shows the
+- [x] Citations show as "(Smith & Doe 2021, p. 4)"; missing keys red; click opens the Citation dialog; hover shows the
       reference with Edit / Add reference… / Find in Zotero…
 - [x] Drag grips on figures, tables, equations, TOC, code blocks and page breaks
 
 ## Figures, tables and cross-references
 
-- [ ] Figures & Tables ribbon tab: picture, grid, table, equation, cross-reference, previews of every figure and table
+- [x] Figures & Tables ribbon tab: picture, grid, table, equation, cross-reference, previews of every figure and table
       in order (click opens its dialog)
-- [ ] Cross-reference dialog and `@` autocompletion listing every figure/table/equation with its current number
-- [ ] Renaming a reference name (in a dialog or the Markdown) updates every reference to it, unless taken
+- [x] Cross-reference dialog and `@` autocompletion listing every figure/table/equation with its current number
+- [x] Renaming a reference name (in a dialog or the Markdown) updates every reference to it, unless taken
 - [x] Status bar notes list broken references (`??`), missing citations, unreadable math, pictures outside the folder
 
 ## Footnotes
 
-- [ ] Footnote dialog (asks for the note, then inserts the mark)
-- [ ] All Notes dialog: every note beside its sentence; click to go there
-- [ ] Footnote/citation editing from within captions
+- [x] Footnote dialog (asks for the note, then inserts the mark)
+- [x] All Notes dialog: every note beside its sentence; click to go there
+- [x] Footnote/citation editing from within captions
 
 ## Citations
 
 - [x] Read `Name.bib` (BibLaTeX) and render citations + reference list via Typst
 - [x] Citation styles via `citation-style`: APA (default), Chicago author-date, Harvard, IEEE, MLA, Nature, Vancouver;
       reference list at end or at `[References]`
-- [ ] Style dialog showing a sample of each style
+- [x] Style dialog showing a sample of each style
 - [x] A malformed `Name.bib` shows its error without stopping the preview
-- [ ] Citations & Footnotes ribbon tab: Citation, All Sources, Import, Style, Reference List, Footnote, All Notes,
+- [x] Citations & Footnotes ribbon tab: Citation, All Sources, Import, Style, Reference List, Footnote, All Notes,
       Zotero (Sync, Update, Set Up)
-- [ ] Citation dialog: search by author/title/year/key, multi-select, page/section locator, Insert (⌘↩), Change/Remove
+- [x] Citation dialog: search by author/title/year/key, multi-select, page/section locator, Insert (⌘↩), Change/Remove
       an existing citation, BibTeX (read-only view)
-- [ ] Reference form: type, authors ("Last, First" per line), title, year, journal/book, publisher, volume, issue,
+- [x] Reference form: type, authors ("Last, First" per line), title, year, journal/book, publisher, volume, issue,
       pages, DOI, URL; auto key (`smith2021dna`); edit keeps the key; delete; unknown BibTeX fields preserved
-- [ ] DOI (doi.org) / ISBN (Open Library) lookup fills the form
-- [ ] Import BibTeX or RIS (paste or `.bib`/`.ris`/`.txt` file): list with ticks, duplicates (same DOI or title+year)
+- [x] DOI (doi.org) / ISBN (Open Library) lookup fills the form
+- [x] Import BibTeX or RIS (paste or `.bib`/`.ris`/`.txt` file): list with ticks, duplicates (same DOI or title+year)
       unticked, key collisions renamed
-- [ ] References pane: all references sorted by author with citation counts, filter box, New/Import, click to jump to
+- [x] References pane: all references sorted by author with citation counts, filter box, New/Import, click to jump to
       next citation, pencil edits
-- [ ] `[@` autocompletion of keys with author, year, title
-- [ ] Source links: open URL or `file` field; Zotero attachments open in Zotero's reader at the cited page; non-document
+- [x] `[@` autocompletion of keys with author, year, title
+- [x] Source links: open URL or `file` field; Zotero attachments open in Zotero's reader at the cited page; non-document
       files reveal in Finder; Zotero / Manual badge
-- [ ] Zotero sync via Better BibTeX: `zotero:` front matter (collection or `all`), collection picker, search the
+- [x] Zotero sync via Better BibTeX: `zotero:` front matter (collection or `all`), collection picker, search the
       collection, copy cited sources into `Name.bib`, Update, stop syncing, "Sources outside Zotero" dialog with
       Import into Zotero, Set Up checklist with Check again, re-check on app focus
 
 ## Templates and design
 
-- [ ] Template gallery with page previews (sample page per template; current one always shown) instead of names only
-- [ ] See More / Templates dialog: every template beside the document, tag filter + search across all tags, preview
+- [x] Template gallery with page previews (sample page per template; current one always shown) instead of names only
+- [x] See More / Templates dialog: every template beside the document, tag filter + search across all tags, preview
       on click, Done / Cancel
-- [ ] One command-palette command per template (done); Change Template command
-- [ ] Customize pane (Design → Customize): based-on template, body/heading/code fonts (rendered in themselves,
+- [x] One command-palette command per template (done); Change Template command
+- [x] Customize pane (Design → Customize): based-on template, body/heading/code fonts (rendered in themselves,
       searchable, "No preview" marker), body size, line spacing, bullets per level, heading icon, heading numbering,
       footer, colors (text, headings, title, captions, accent, table headers); Done / Remove Customization / Save as
       Template; saved to `Name.template.json`, applied to PDF and Word
-- [ ] Template Studio: inspector-style editing on the page (click an element to see its settings), draggable
+- [x] Template Studio: inspector-style editing on the page (click an element to see its settings), draggable
       margin/spacing guides, keyboard navigation, undo/redo, sample text toggle, Start from…, Save as Template /
       Update; all Page, Header & footer, Text, Title block, Headings, Lists, Links, Quotes, Code, Tables, Captions,
       Footnotes settings; illustrated templates show only the settings they read; columns for any template
-- [ ] User templates in `~/Library/Application Support/Peanut Writer/templates/<name>/` (`template.typ` +
+- [x] User templates in `~/Library/Application Support/Peanut Writer/templates/<name>/` (`template.typ` +
       `template.json`), live reload on edit, template-provided figure borders
-- [ ] Manage Templates: Use, Rename/description, Show files, Share as `.zip`, Delete (documents fall back to Classic),
+- [x] Manage Templates: Use, Rename/description, Show files, Share as `.zip`, Delete (documents fall back to Classic),
       Import…, Open Folder
-- [ ] Properties dialog (Design → Properties) with eye toggles to hide each property (`hide:`)
-- [ ] Paragraph style toggle (Home → Indent: `paragraphs: spaced|indented`)
+- [x] Properties dialog (Design → Properties) with eye toggles to hide each property (`hide:`)
+- [x] Paragraph style toggle (Home → Indent: `paragraphs: spaced|indented`)
 
 ## Settings
 
@@ -190,7 +190,7 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
 - [x] Make `##` the top-level heading
 - [x] Default author (defaults to the account's full name)
 - [x] Appearance: System / Light / Dark (pages stay white)
-- [ ] Show Peanut / Peanut activity level (Chill, Busy)
+- [x] Show Peanut / Peanut activity level (Chill, Busy)
 
 ## Views, panes and navigation
 
@@ -206,8 +206,8 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
 - [x] Help → Markdown Cheat Sheet; Help → Welcome Guide; About dialog
 - [x] Ribbon tabs that don't fit go under a More menu; title bar buttons drop their words at half-screen width
 - [x] Toast messages (e.g. after export) with action buttons
-- [ ] Status bar: selection word count ("120 of 3,400 words"), heading-rules indicator opening Settings, template name
-      opens the Templates dialog
+- [x] Status bar: selection word count ("120 of 3,400 words"), heading-rules indicator opening Settings, template name
+      opens the Templates dialogs
 
 ## Word Stats
 
@@ -219,20 +219,20 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
 
 ## Cleanup
 
-- [ ] Cleanup ribbon tab
-- [ ] Unused Pictures: files in `images/` not shown by the document (unsaved text included), other documents or
+- [x] Cleanup ribbon tab
+- [x] Unused Pictures: files in `images/` not shown by the document (unsaved text included), other documents or
       versions in the folder; moved to the Trash after picking
-- [ ] Unused Sources: references in `Name.bib` not cited; deleted after picking
+- [x] Unused Sources: references in `Name.bib` not cited; deleted after picking
 
 ## Peanut and decoration
 
-- [ ] 3D Peanut mascot on the ribbon ledge: idle breathing/blinking, periodic tricks (walk, hats, headphones, jump,
+- [x] 3D Peanut mascot on the ribbon ledge: idle breathing/blinking, periodic tricks (walk, hats, headphones, jump,
       hang from window top, poke the Commands button), click for encouragement bubbles (no repeats)
-- [ ] Peanut Controller (command palette): floating handheld to trigger tricks, walk, or speak; draggable; Esc closes
-- [ ] Kraft-paper grain texture on title bar and side panes; folder-tab styling; title-bar logo idle animation
+- [x] Peanut Controller (command palette): floating handheld to trigger tricks, walk, or speak; draggable; Esc closes
+- [x] Kraft-paper grain texture on title bar and side panes; folder-tab styling; title-bar logo idle animation
 
 ## Distribution
 
-- [ ] macOS `.app` bundle with icon and `.peanut` / `.md` document type registration
+- [x] macOS `.app` bundle with icon and `.peanut` / `.md` document type registration
 - [ ] Signed, notarized DMG release; Homebrew cask (`dustinmichels/tap`)
-- [ ] Auto-updater: check on launch and daily, Update → Restart & Apply; DMG-run copies offer Download
+- [x] Auto-updater: check on launch and daily, Update → Restart & Apply; DMG-run copies offer Download

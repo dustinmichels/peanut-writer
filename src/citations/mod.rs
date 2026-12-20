@@ -11,6 +11,7 @@ mod reference_form;
 mod references_pane;
 pub mod refs;
 mod style_dialog;
+pub mod zotero;
 
 use std::path::Path;
 
@@ -22,20 +23,12 @@ use crate::{
     ui::{icon, tooltip},
 };
 
-#[allow(unused_imports)]
 pub use citation_dialog::{CitationDialog, CitationEvent};
-#[allow(unused_imports)]
 pub use import_dialog::{ImportDialog, ImportEvent};
-#[allow(unused_imports)]
 pub use reference_form::{ReferenceForm, ReferenceFormEvent};
-#[allow(unused_imports)]
 pub use references_pane::{ReferencesPane, ReferencesPaneEvent};
-#[allow(unused_imports)]
-pub use refs::{
-    Citation, Reference, citation_at, citations, next_citation, removal_range, spaced_citation,
-};
-#[allow(unused_imports)]
-pub use style_dialog::{StyleDialog, StyleEvent, style_name};
+pub use refs::Reference;
+pub use style_dialog::{StyleDialog, StyleEvent};
 
 /// The document's BibLaTeX file at `p`; "" when it has none yet.
 pub fn read(p: &Path) -> Result<String, String> {
@@ -62,8 +55,9 @@ pub fn write(p: &Path, b: &str) -> Result<(), String> {
 /// The web page a reference links to, if its URL is one.
 pub fn website(r: &Reference) -> Option<&str> {
     let u = r.url.as_str();
-    (u.len() > 8 && (u[..7].eq_ignore_ascii_case("http://") || u[..8].eq_ignore_ascii_case("https://")))
-        .then_some(u)
+    (u.len() > 8
+        && (u[..7].eq_ignore_ascii_case("http://") || u[..8].eq_ignore_ascii_case("https://")))
+    .then_some(u)
 }
 
 /// The kinds of file a reference's link opens in their app. Others (an app, a script) are only
@@ -75,8 +69,10 @@ const VIEWABLE: &[&str] = &[
 ];
 
 /// Opens the file `r` links to (its `file` field; a relative path is from the folder of `bib`)
-/// in its app, or shows it in Finder if it isn't a kind of document.
-pub fn open_source_file(bib: &Path, r: &Reference, cx: &mut App) -> Result<(), String> {
+/// in its app, or shows it in Finder if it isn't a kind of document. A file in My Library's
+/// Zotero storage opens in Zotero's reader, at the page labelled `page` ("245", "ix") if it has
+/// one, unless no app takes zotero:// links.
+pub fn open_source_file(bib: &Path, r: &Reference, page: &str, cx: &mut App) -> Result<(), String> {
     if r.file.is_empty() {
         return Err(format!("@{} links to no file", r.key));
     }
@@ -85,7 +81,22 @@ pub fn open_source_file(bib: &Path, r: &Reference, cx: &mut App) -> Result<(), S
         std::io::ErrorKind::NotFound => format!("{} isn't there any more", f.display()),
         _ => e.to_string(),
     })?;
-    let ext = f.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if let Some(mut u) = zotero::reader_link(r, &f) {
+        if let Some(n) = zotero::labelled_page(&f, page) {
+            u.push_str(&format!("?page={n}"));
+        }
+        if std::process::Command::new("open")
+            .arg(&u)
+            .status()
+            .is_ok_and(|s| s.success())
+        {
+            return Ok(());
+        }
+    }
+    let ext = f
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
     if !info.is_dir() && VIEWABLE.contains(&ext.as_str()) {
         cx.open_with_system(&f);
     } else {
@@ -140,23 +151,26 @@ pub fn source_links(
         )
         .when_some(website(r).map(str::to_string), |d, url| {
             d.child(
-                link(id("web"), "external-link", format!("Open {url}"))
-                    .on_click(move |_, _, cx| {
+                link(id("web"), "external-link", format!("Open {url}")).on_click(
+                    move |_, _, cx| {
                         cx.stop_propagation();
                         cx.open_url(&url);
-                    }),
+                    },
+                ),
             )
         })
         .when(!r.file.is_empty(), |d| {
             let (r, bib) = (r.clone(), bib.to_path_buf());
-            d.child(link(id("file"), "file-text", format!("Open {}", r.file)).on_click(
-                move |_, _, cx| {
-                    cx.stop_propagation();
-                    if let Err(e) = open_source_file(&bib, &r, cx) {
-                        on_error(format!("Open file: {e}"), cx);
-                    }
-                },
-            ))
+            d.child(
+                link(id("file"), "file-text", format!("Open {}", r.file)).on_click(
+                    move |_, _, cx| {
+                        cx.stop_propagation();
+                        if let Err(e) = open_source_file(&bib, &r, "", cx) {
+                            on_error(format!("Open file: {e}"), cx);
+                        }
+                    },
+                ),
+            )
         })
 }
 
@@ -180,16 +194,31 @@ pub(crate) fn text_button(
         .rounded(px(7.))
         .border_1()
         .when(primary, |d| {
-            d.bg(t.accent).border_color(t.accent_ink).text_color(gpui::white())
+            d.bg(t.accent)
+                .border_color(t.accent_ink)
+                .text_color(gpui::white())
         })
-        .when(!primary, |d| d.bg(t.surface).border_color(t.border_strong).text_color(t.ink))
+        .when(!primary, |d| {
+            d.bg(t.surface)
+                .border_color(t.border_strong)
+                .text_color(t.ink)
+        })
         .when(enabled, |d| {
-            d.cursor_pointer()
-                .hover(move |s| if primary { s.bg(t.accent_ink) } else { s.bg(t.cream) })
+            d.cursor_pointer().hover(move |s| {
+                if primary {
+                    s.bg(t.accent_ink)
+                } else {
+                    s.bg(t.cream)
+                }
+            })
         })
         .when(!enabled, |d| d.opacity(0.5))
         .when_some(icon_name, |d, n| {
-            d.child(icon(n).size(px(15.)).text_color(if primary { gpui::white() } else { t.ink }))
+            d.child(
+                icon(n)
+                    .size(px(15.))
+                    .text_color(if primary { gpui::white() } else { t.ink }),
+            )
         })
         .child(label.into())
 }
@@ -216,7 +245,12 @@ pub(crate) fn labelled(label: impl Into<SharedString>, control: impl IntoElement
         .flex()
         .flex_col()
         .gap(px(4.))
-        .child(div().text_size(px(12.)).font_weight(gpui::FontWeight::SEMIBOLD).child(label.into()))
+        .child(
+            div()
+                .text_size(px(12.))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .child(label.into()),
+        )
         .child(control)
 }
 
@@ -232,10 +266,16 @@ pub(crate) fn checkbox(on: bool) -> Div {
         .rounded(px(4.))
         .border_1()
         .border_color(if on { t.accent } else { t.border_strong })
-        .when(on, |d| d.bg(t.accent).child(icon("check").size(px(13.)).text_color(gpui::white())))
+        .when(on, |d| {
+            d.bg(t.accent)
+                .child(icon("check").size(px(13.)).text_color(gpui::white()))
+        })
 }
 
 /// A muted note under a dialog's content.
 pub(crate) fn hint(text: impl Into<SharedString>) -> Div {
-    div().text_size(px(12.)).text_color(theme().muted).child(text.into())
+    div()
+        .text_size(px(12.))
+        .text_color(theme().muted)
+        .child(text.into())
 }

@@ -8,7 +8,7 @@ use std::{
 
 use editor::{BlockStyle, Editor, EditorEvent};
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, KeyBinding, MouseButton, PathPromptOptions,
+    App, Context, Entity, FocusHandle, Focusable, KeyBinding, MouseButton,
     PromptLevel, SharedString, Subscription, Window, actions, div, prelude::*, px,
 };
 use render::TemplateInfo;
@@ -66,8 +66,11 @@ actions!(
         CodeBlock,
         Divider,
         InsertPicture,
+        InsertPictureGrid,
         InsertTable,
+        PasteTable,
         InsertEquation,
+        InsertCrossRef,
         InsertFootnote,
         Indent,
         Outdent,
@@ -76,6 +79,14 @@ actions!(
         OpenSettings,
         ToggleVersions,
         WordStats,
+        UnusedPictures,
+        UnusedSources,
+        PeanutControllerOpen,
+        ChangeTemplate,
+        CustomizeTemplate,
+        OpenTemplateStudio,
+        ManageTemplatesOpen,
+        DocumentProperties,
         TogglePreview,
         HideAllPanes,
         GotoHeading,
@@ -194,6 +205,14 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
         w.show_package_contents(cx)
     }),
     ("Settings…", "⌘,", |w, win, cx| w.open_settings(win, cx)),
+    ("Peanut Controller", "", |w, win, cx| w.open_peanut_controller(win, cx)),
+    ("Check for Updates…", "", |_, _, cx| crate::updater::check(cx)),
+    ("Unused Pictures…", "", |w, win, cx| {
+        w.open_cleanup(crate::cleanup::CleanupTab::Pictures, win, cx)
+    }),
+    ("Unused Sources…", "", |w, win, cx| {
+        w.open_cleanup(crate::cleanup::CleanupTab::Sources, win, cx)
+    }),
     ("Find", "⌘F", |w, win, cx| w.open_find(win, cx)),
     ("Select Line", "⌘L", |w, _, cx| {
         w.edit(cx, |e, cx| e.select_line(cx))
@@ -227,9 +246,7 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
     ("Strikethrough", "⇧⌘X", |w, _, cx| w.inline("~~", cx)),
     ("Highlight", "⇧⌘H", |w, _, cx| w.inline("==", cx)),
     ("Code", "⌘`", |w, _, cx| w.inline("`", cx)),
-    ("Link", "⌘K", |w, _, cx| {
-        w.edit(cx, |e, cx| e.insert_link(cx))
-    }),
+    ("Link…", "⌘K", |w, win, cx| w.open_link_dialog(win, cx)),
     ("Clear Formatting", "⌘\\", |w, _, cx| {
         w.edit(cx, |e, cx| e.clear_formatting(cx))
     }),
@@ -261,14 +278,27 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
         w.block(BlockStyle::CodeBlock, cx)
     }),
     ("Insert Picture…", "", |w, win, cx| {
-        w.insert_picture(win, cx)
+        w.open_picture_dialog(win, cx)
     }),
-    ("Insert Table", "", |w, _, cx| w.insert_block(TABLE, cx)),
-    ("Insert Equation", "", |w, _, cx| {
-        w.insert_block(EQUATION, cx)
+    ("Insert Picture Grid…", "", |w, win, cx| {
+        w.choose_pictures(true, win, cx)
     }),
-    ("Insert Footnote", "", |w, _, cx| w.insert_footnote(cx)),
-    ("Insert Divider", "", |w, _, cx| w.insert_block("---", cx)),
+    ("Insert Table…", "", |w, win, cx| w.new_table(3, 3, win, cx)),
+    ("Paste Table…", "", |w, win, cx| w.open_paste_table(win, cx)),
+    ("Insert Equation…", "", |w, win, cx| w.new_equation(win, cx)),
+    ("Insert Cross-reference…", "", |w, win, cx| {
+        w.open_crossref_dialog(win, cx)
+    }),
+    ("Footnote…", "⌥⌘F", |w, win, cx| w.open_footnote_dialog(win, cx)),
+    ("All Footnotes", "", |w, win, cx| w.open_all_notes(win, cx)),
+    ("Citation…", "", |w, win, cx| w.open_citation_dialog(win, cx)),
+    ("All Sources", "", |w, win, cx| w.toggle_references(win, cx)),
+    ("Citation Style…", "", |w, win, cx| w.open_style_dialog(win, cx)),
+    ("Insert Reference List", "", |w, win, cx| w.insert_reference_list(win, cx)),
+    ("Sync Zotero", "", |w, win, cx| w.toggle_zotero_sync(win, cx)),
+    ("Update Sources from Zotero", "", |w, _, cx| w.update_sources(cx)),
+    ("Set Up Zotero…", "", |w, win, cx| w.zotero_setup(win, cx)),
+    ("Insert Divider", "", |w, _, cx| { w.insert_block("---", cx); }),
     ("Insert Table of Contents", "", |w, win, cx| {
         w.insert_item("toc", win, cx)
     }),
@@ -326,6 +356,17 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
     ("Zoom to Fit", "⌘0", |w, _, cx| {
         w.preview.update(cx, |p, cx| p.zoom_fit(cx))
     }),
+    ("Properties…", "", |w, win, cx| w.open_properties(win, cx)),
+    ("Indent Paragraphs", "", |w, _, cx| w.toggle_indent(cx)),
+    ("Change Template (See All Templates)…", "", |w, win, cx| w.open_templates_dialog(win, cx)),
+    ("Customize Template", "", |w, win, cx| w.toggle_customize(win, cx)),
+    ("Template Studio", "", |w, win, cx| w.toggle_studio(win, cx)),
+    ("Save as Template…", "", |w, win, cx| w.save_as_template(win, cx)),
+    ("Manage Templates…", "", |w, win, cx| {
+        w.open_manage_templates(win, cx);
+    }),
+    ("Import Template…", "", |w, win, cx| w.import_template(win, cx)),
+    ("Open Templates Folder", "", |w, _, cx| w.open_templates_folder(cx)),
 ];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -344,10 +385,6 @@ impl Format {
         }
     }
 }
-
-const TABLE: &str =
-    "| Column | Column |\n| ------ | ------ |\n| Cell   | Cell   |\n\nTable: Caption {#tbl:name}";
-const EQUATION: &str = "$$\nE = mc^2\n$$ {#eq:name}";
 
 struct Palette {
     field: Entity<TextField>,
@@ -453,6 +490,12 @@ pub struct Workspace {
     synced: Option<String>,
     /// The open dialog (figure, table, citation…), drawn over the window; one at a time.
     modal: Option<(gpui::AnyView, Subscription)>,
+    /// The references, the References pane and Zotero's status.
+    cites: notes::Cites,
+    /// Insert → Table's size grid, while open.
+    table_picker: Option<(Entity<crate::dialogs::TableSizePicker>, Subscription)>,
+    design: design::DesignState,
+    extras: extras::Extras,
     _subs: Vec<Subscription>,
 }
 
@@ -466,8 +509,12 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Self {
         let editor = cx.new(|cx| Editor::new(text, window, cx));
-        editor.update(cx, |e, _| e.set_base_dir(base_dir.clone()));
+        editor.update(cx, |e, cx| {
+            e.set_base_dir(base_dir.clone());
+            e.set_math_renderer(figures::math_renderer(), cx);
+        });
         let preview = cx.new(|_| Preview::new());
+        let design = design::DesignState::new(path.as_deref(), cx);
         let subs = vec![
             cx.subscribe_in(&editor, window, Self::on_editor_event),
             cx.subscribe_in(&preview, window, Self::on_preview_event),
@@ -516,13 +563,19 @@ impl Workspace {
             more_open: false,
             synced: None,
             modal: None,
+            cites: Default::default(),
+            table_picker: None,
+            design,
+            extras: extras::Extras::new(cx),
             _subs: subs,
         };
         this._subs
             .push(cx.observe_window_appearance(window, |_, window, cx| apply_appearance(window, cx)));
         apply_appearance(window, cx);
         this.note_files();
+        this.init_cites(window, cx);
         this.refresh_settings();
+        this.sync_peanut(cx);
         this.typeset(window, cx);
         window.set_window_title(&this.name);
         this.editor.focus_handle(cx).focus(window, cx);
@@ -535,6 +588,8 @@ impl Workspace {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
                 let alive = this.update_in(cx, |this, window, cx| {
                     this.check_outside_edits(window, cx);
+                    this.sync_references(cx);
+                    this.check_templates(window, cx);
                     if tick.is_multiple_of(600)
                         && let Some(md) = this.path.clone()
                     {
@@ -729,14 +784,11 @@ impl Workspace {
     /// What the preview and exports typeset: the text, its folder and its `Name.bib`.
     fn request(&self, cx: &App) -> render::Request {
         render::Request {
-            markdown: self.editor.read(cx).text().to_string(),
+            markdown: self.preview_text(cx),
             base_dir: self.base_dir.clone(),
-            template: None,
+            template: self.design.trying(),
             bibliography: self.path.as_ref().map(|p| p.with_extension("bib")),
-            // shortcut: read on every typeset (a small JSON file); cache it if it shows up in profiles.
-            custom: self.path.as_deref().and_then(|p| {
-                render::templates::read_custom(&render::templates::custom_path(p)).ok().flatten()
-            }),
+            custom: self.design.custom().cloned(),
         }
     }
 
@@ -764,12 +816,14 @@ impl Workspace {
                 self.words = render::word_count(editor.read(cx).text());
                 self.typeset(window, cx);
                 self.refresh_find(false, cx);
+                self.show_citations(false, cx);
             }
             EditorEvent::Scrolled if self.sync_scroll => {
                 let line = editor.read(cx).top_line();
                 self.preview.update(cx, |p, cx| p.scroll_to_line(line, cx));
             }
             EditorEvent::Scrolled => {}
+            EditorEvent::SectionFocused => self.typeset(window, cx),
             EditorEvent::SelectionChanged => {}
             EditorEvent::SlashCommand(id) => self.slash_command(id, window, cx),
             EditorEvent::ConfirmDeleteBlock { range, broken } => {
@@ -786,6 +840,9 @@ impl Workspace {
             EditorEvent::EditCrossRef(r) => self.edit_crossref(r.clone(), window, cx),
             EditorEvent::EditFootnote(r) => self.edit_footnote(r.clone(), window, cx),
             EditorEvent::EditCitation(r) => self.edit_citation(r.clone(), window, cx),
+            EditorEvent::CiteAction { key, locator, action } => {
+                self.cite_action(key.clone(), locator.clone(), *action, window, cx)
+            }
         }
         cx.notify();
     }
@@ -802,36 +859,17 @@ impl Workspace {
     /// A slash menu item that needs the app: a dialog or a file panel.
     fn slash_command(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         match id {
-            "picture" | "pictureGrid" => self.insert_picture(window, cx),
-            "link" => self.edit(cx, |e, cx| e.insert_link(cx)),
+            "picture" => self.open_picture_dialog(window, cx),
+            "pictureGrid" => self.choose_pictures(true, window, cx),
+            "table" => self.new_table(3, 3, window, cx),
+            "pasteTable" => self.open_paste_table(window, cx),
+            "link" => self.open_link_dialog(window, cx),
+            "equation" => self.new_equation(window, cx),
+            "crossref" => self.open_crossref_dialog(window, cx),
+            "citation" => self.open_citation_dialog(window, cx),
+            "footnote" => self.open_footnote_dialog(window, cx),
             other => self.flash(format!("“{other}” isn't available yet"), cx),
         }
-    }
-
-    /// ⌘⌫ on a block whose label other text refers to: asks first, naming what would break.
-    fn confirm_delete_block(
-        &mut self,
-        range: Range<usize>,
-        broken: Vec<String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let detail = if broken.is_empty() {
-            "Undo brings it back.".to_string()
-        } else {
-            format!(
-                "These cross-references would break: {}. Undo brings it back.",
-                broken.iter().map(|b| format!("@{b}")).collect::<Vec<_>>().join(", ")
-            )
-        };
-        let rx = window.prompt(PromptLevel::Warning, "Delete this block?", Some(&detail), &["Delete", "Cancel"], cx);
-        let editor = self.editor.clone();
-        cx.spawn(async move |_, cx| {
-            if rx.await.ok() == Some(0) {
-                editor.update(cx, |e, cx| e.delete_range(range, cx));
-            }
-        })
-        .detach();
     }
 
     fn on_preview_event(
@@ -890,41 +928,6 @@ impl Workspace {
         end_of_line + 2
     }
 
-    fn insert_footnote(&mut self, cx: &mut Context<Self>) {
-        let text = self.editor.read(cx).text();
-        let n = (1..)
-            .find(|n| !text.contains(&format!("[^{n}]")))
-            .unwrap_or(1);
-        let len = text.len();
-        let needs_gap = !text.ends_with("\n\n");
-        self.edit(cx, |e, cx| {
-            e.insert_text(&format!("[^{n}]"), cx);
-            let end = e.text().len();
-            debug_assert!(end > len);
-            e.select_range(end..end, cx);
-            let pad = if needs_gap { "\n\n" } else { "" };
-            e.insert_text(&format!("{pad}[^{n}]: "), cx);
-        });
-    }
-
-    /// Insert → Picture: chosen files are copied into the document's `images/` folder.
-    fn insert_picture(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: true,
-            prompt: Some("Insert".into()),
-        });
-        let editor = self.editor.clone();
-        cx.spawn(async move |_, cx| {
-            let Ok(Ok(Some(paths))) = rx.await else {
-                return;
-            };
-            editor.update(cx, |e, cx| e.insert_picture_files(&paths, cx));
-        })
-        .detach();
-    }
-
     /// Increase / Decrease All Heading Levels; says why when a heading would pass `#` or `######`.
     fn shift_headings(&mut self, delta: i8, cx: &mut Context<Self>) {
         if !self.editor.update(cx, |e, cx| e.shift_heading_levels(delta, cx)) {
@@ -935,12 +938,6 @@ impl Workspace {
             };
             self.flash(format!("Heading levels unchanged: {why}"), cx);
         }
-    }
-
-    fn set_template(&mut self, id: &str, cx: &mut Context<Self>) {
-        let old = self.editor.read(cx).text().to_string();
-        let new = set_front_matter(&old, "template", id);
-        replace_changed(&self.editor, &old, &new, cx);
     }
 
     fn toggle_outline(&mut self, cx: &mut Context<Self>) {
@@ -1099,6 +1096,7 @@ impl Workspace {
         let sub = cx.subscribe_in(&dialog, window, |this, _, e: &SettingsEvent, window, cx| match e {
             SettingsEvent::Changed => {
                 this.refresh_settings();
+                this.sync_peanut(cx);
                 apply_appearance(window, cx);
             }
             SettingsEvent::Close => {
@@ -1611,6 +1609,7 @@ impl Workspace {
             "Save" => self.dirty || !saved,
             "Find Next" | "Find Previous" => self.find.is_some(),
             "Focus on Section" => !self.preview.read(cx).outline.is_empty(),
+            "Save as Template…" => self.design.custom().is_some(),
             _ => true,
         }
     }
@@ -1683,6 +1682,8 @@ impl Workspace {
             .pr(px(12.))
             .bg(t.bg)
             .font_family(UI_FONT)
+            .relative()
+            .child(extras::grain())
             .on_mouse_down(MouseButton::Left, |e, window, _| {
                 if e.click_count == 2 {
                     window.titlebar_double_click();
@@ -1724,7 +1725,7 @@ impl Workspace {
                     .text_size(px(14.))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(t.roast)
-                    .child(peanut().w(px(18.)).h(px(26.)))
+                    .child(crate::mascot::animated_logo())
                     .child(self.name.clone())
                     .when(dirty, |d| {
                         d.child(div().font_weight(gpui::FontWeight::MEDIUM).text_color(t.accent_ink).child("— Edited"))
@@ -1744,10 +1745,7 @@ impl Workspace {
                         div()
                             .flex()
                             .gap(px(2.))
-                            .child(
-                                icon_button("palette", "command", "Command Palette: search every command (⇧⌘P)")
-                                    .on_click(cx.listener(|this, _, w, cx| this.open_palette(w, cx))),
-                            )
+                            .child(self.commands_button(cx))
                             .child(
                                 icon_button("reveal", "folder", "Show in Finder: the folder holding this document")
                                     .when(self.path.is_none(), |d| d.opacity(0.4))
@@ -1815,7 +1813,7 @@ impl Workspace {
     fn render_ribbon(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme();
         // Tabs that don't fit go under More: each is about its label plus padding wide.
-        let room = self.width - 36. - 90.;
+        let room = self.tab_room() - 90.;
         let mut used = 0.;
         let fits = TABS
             .iter()
@@ -1897,6 +1895,8 @@ impl Workspace {
             .bg(t.bg)
             .border_b_1()
             .border_color(t.border_strong)
+            .relative()
+            .child(extras::grain())
             .children(shown.iter().map(|&(tab, label)| {
                 let on = !self.collapsed && self.tab == tab;
                 div()
@@ -1921,13 +1921,9 @@ impl Workspace {
                         t.quote
                     })
                     .cursor_pointer()
-                    .when(on, |d| {
-                        d.bg(t.surface)
-                            .border_1()
-                            .border_b_0()
-                            .border_color(t.border_strong)
-                    })
-                    .when(!on, |d| d.hover(|s| s.bg(t.tab_back).text_color(t.ink)))
+                    .relative()
+                    .child(extras::folder_tab(on))
+                    .when(!on, |d| d.hover(|s| s.text_color(t.ink)))
                     .child(label)
                     .tooltip(tooltip(format!(
                         "{label} tab: click again to collapse the ribbon; ⌃⇥ moves to the next tab"
@@ -1939,7 +1935,8 @@ impl Workspace {
                         cx.notify();
                     }))
             }))
-            .children(more_tab);
+            .children(more_tab)
+            .children(self.peanut_strip());
         div()
             .flex()
             .flex_col()
@@ -2185,7 +2182,7 @@ impl Workspace {
                         "link",
                         "Link: add or edit a link (⌘K)",
                         false,
-                        |w, _, cx| w.edit(cx, |e, cx| e.insert_link(cx)),
+                        |w, win, cx| w.open_link_dialog(win, cx),
                         cx,
                     ))
                     .child(self.cmd_button(
@@ -2256,7 +2253,15 @@ impl Workspace {
                         "minus",
                         "Divider: a horizontal rule",
                         false,
-                        |w, _, cx| w.insert_block("---", cx),
+                        |w, _, cx| { w.insert_block("---", cx); },
+                        cx,
+                    ))
+                    .child(self.cmd_button(
+                        "indent-paragraphs",
+                        "pilcrow",
+                        "Indent Paragraphs: start each with an indented first line rather than a gap",
+                        self.paragraphs_indented(cx).0,
+                        |w, _, cx| w.toggle_indent(cx),
                         cx,
                     )),
             );
@@ -2367,40 +2372,64 @@ impl Workspace {
                     cx,
                 ),
             ))
+            .child(group(
+                "Document",
+                row()
+                    .gap(px(4.))
+                    .child(self.big(
+                        "home-properties",
+                        "settings-2",
+                        "Properties",
+                        "Properties: title, author, date and other document details",
+                        false,
+                        |w, win, cx| w.open_properties(win, cx),
+                        cx,
+                    ))
+                    .child(self.big(
+                        "home-settings",
+                        "sliders-horizontal",
+                        "Settings",
+                        "Settings: global and for this document, e.g. auto format, title case (⌘,)",
+                        false,
+                        |w, win, cx| w.open_settings(win, cx),
+                        cx,
+                    )),
+            ))
     }
 
     fn panel_insert(&self, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .flex()
             .child(group(
-                "Figures",
+                "Figures & Tables",
                 row()
                     .gap(px(4.))
                     .child(self.big(
                         "pic",
                         "image",
                         "Picture",
-                        "Picture: insert an image as a numbered figure",
+                        "Picture: insert one, or drag one in",
                         false,
-                        |w, win, cx| w.insert_picture(win, cx),
+                        |w, win, cx| w.choose_pictures(false, win, cx),
                         cx,
                     ))
                     .child(self.big(
-                        "tbl",
-                        "table",
-                        "Table",
-                        "Table: insert a numbered table",
+                        "grid",
+                        "layout-grid",
+                        "Picture Grid",
+                        "Picture Grid: insert several pictures side by side, sharing one caption",
                         false,
-                        |w, _, cx| w.insert_block(TABLE, cx),
+                        |w, win, cx| w.choose_pictures(true, win, cx),
                         cx,
                     ))
+                    .child(self.table_button("tbl", cx))
                     .child(self.big(
-                        "eq",
-                        "sigma",
-                        "Equation",
-                        "Equation: insert a numbered LaTeX equation",
+                        "paste-tbl",
+                        "import",
+                        "Paste Table",
+                        "Paste Table: make a table from CSV or cells copied from Excel or Google Sheets",
                         false,
-                        |w, _, cx| w.insert_block(EQUATION, cx),
+                        |w, win, cx| w.open_paste_table(win, cx),
                         cx,
                     )),
             ))
@@ -2412,9 +2441,9 @@ impl Workspace {
                         "fn",
                         "footprints",
                         "Footnote",
-                        "Footnote: add a note at the foot of the page",
+                        "Footnote: add a note at the cursor (⌥⌘F)",
                         false,
-                        |w, _, cx| w.insert_footnote(cx),
+                        |w, win, cx| w.open_footnote_dialog(win, cx),
                         cx,
                     ))
                     .child(self.big(
@@ -2423,7 +2452,25 @@ impl Workspace {
                         "Link",
                         "Link: add or edit a link (⌘K)",
                         false,
-                        |w, _, cx| w.edit(cx, |e, cx| e.insert_link(cx)),
+                        |w, win, cx| w.open_link_dialog(win, cx),
+                        cx,
+                    ))
+                    .child(self.big(
+                        "xref",
+                        "at-sign",
+                        "Cross-reference",
+                        "Cross-reference: refer to a figure, table or equation by its number",
+                        false,
+                        |w, win, cx| w.open_crossref_dialog(win, cx),
+                        cx,
+                    ))
+                    .child(self.big(
+                        "eq",
+                        "sigma",
+                        "Equation",
+                        "Equation: insert one; selected text becomes inline math",
+                        false,
+                        |w, win, cx| w.new_equation(win, cx),
                         cx,
                     ))
                     .child(self.big(
@@ -2432,7 +2479,7 @@ impl Workspace {
                         "Divider",
                         "Divider: a horizontal rule",
                         false,
-                        |w, _, cx| w.insert_block("---", cx),
+                        |w, _, cx| { w.insert_block("---", cx); },
                         cx,
                     ))
                     .child(self.big(
@@ -2477,55 +2524,6 @@ impl Workspace {
                         cx,
                     )),
             ))
-    }
-
-    fn panel_design(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = theme();
-        let current = self.preview.read(cx).template.clone();
-        div().flex().child(group(
-            "Templates",
-            row().gap(px(6.)).children(self.templates.iter().map(|tpl| {
-                let on = tpl.id == current;
-                let id = tpl.id.clone();
-                div()
-                    .id(SharedString::from(format!("tpl-{}", tpl.id)))
-                    .flex()
-                    .flex_col()
-                    .justify_center()
-                    .flex_none()
-                    .w(px(120.))
-                    .h(px(62.))
-                    .px(px(10.))
-                    .rounded(px(7.))
-                    .border_1()
-                    .border_color(if on { t.accent } else { t.border })
-                    .bg(t.field)
-                    .cursor_pointer()
-                    .hover(|d| d.border_color(t.shell))
-                    .child(
-                        div()
-                            .font_family(WRITING_FONT)
-                            .text_size(px(15.))
-                            .text_color(if on { t.roast } else { t.ink })
-                            .font_weight(if on {
-                                gpui::FontWeight::SEMIBOLD
-                            } else {
-                                gpui::FontWeight::NORMAL
-                            })
-                            .truncate()
-                            .child(tpl.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(10.5))
-                            .text_color(t.muted)
-                            .truncate()
-                            .child(tpl.description.clone()),
-                    )
-                    .tooltip(tooltip(format!("{}: {}", tpl.name, tpl.description)))
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_template(&id, cx)))
-            })),
-        ))
     }
 
     fn panel_view(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -3011,11 +3009,7 @@ impl Workspace {
         let t = theme();
         let preview = self.preview.read(cx);
         let pages = preview.page_count();
-        let template = self
-            .templates
-            .iter()
-            .find(|tpl| tpl.id == preview.template)
-            .map_or(preview.template.clone(), |tpl| tpl.name.clone());
+        let template = self.template_name(cx);
         let state = if preview.rendering {
             "Typesetting…"
         } else if preview.error.is_some() {
@@ -3044,6 +3038,8 @@ impl Workspace {
             .font_family(UI_FONT)
             .text_size(px(11.5))
             .text_color(t.quote)
+            .relative()
+            .child(extras::grain())
             .child(format!(
                 "{pages} {}",
                 if pages == 1 { "page" } else { "pages" }
@@ -3084,11 +3080,7 @@ impl Workspace {
                             .child(template),
                     )
                     .tooltip(tooltip("See All Templates: choose a template"))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.tab = Tab::Design;
-                        this.collapsed = false;
-                        cx.notify();
-                    })),
+                    .on_click(cx.listener(|this, _, w, cx| this.open_templates_dialog(w, cx))),
             )
             .when(warnings > 0, |d| {
                 d.child(
@@ -3138,6 +3130,7 @@ impl Workspace {
                 )
             })
             .child(div().flex_1())
+            .children(self.update_banner(cx))
             .child(
                 div()
                     .flex()
@@ -3218,10 +3211,12 @@ impl Render for Workspace {
         let t = theme();
         self.width = f32::from(window.viewport_size().width);
         let outline_w = if self.show_outline { 250. } else { 0. }
-            + if self.show_versions { 270. } else { 0. };
+            + if self.show_versions { 270. } else { 0. }
+            + self.references_width();
         let main_w = self.width - outline_w;
         let editor_w = (main_w * self.split).max(280.);
         let sync = self.sync_scroll;
+        let show_preview = self.show_preview || self.design.wants_preview();
         div()
             .id("workspace")
             .key_context("Workspace")
@@ -3236,6 +3231,20 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenSettings, w, cx| this.open_settings(w, cx)))
             .on_action(cx.listener(|this, _: &ToggleVersions, w, cx| this.toggle_versions(w, cx)))
             .on_action(cx.listener(|this, _: &WordStats, w, cx| this.open_stats(w, cx)))
+            .on_action(cx.listener(|this, _: &UnusedPictures, w, cx| {
+                this.open_cleanup(crate::cleanup::CleanupTab::Pictures, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &UnusedSources, w, cx| {
+                this.open_cleanup(crate::cleanup::CleanupTab::Sources, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &PeanutControllerOpen, w, cx| this.open_peanut_controller(w, cx)))
+            .on_action(cx.listener(|this, _: &ChangeTemplate, w, cx| this.open_templates_dialog(w, cx)))
+            .on_action(cx.listener(|this, _: &CustomizeTemplate, w, cx| this.toggle_customize(w, cx)))
+            .on_action(cx.listener(|this, _: &OpenTemplateStudio, w, cx| this.toggle_studio(w, cx)))
+            .on_action(cx.listener(|this, _: &ManageTemplatesOpen, w, cx| {
+                this.open_manage_templates(w, cx);
+            }))
+            .on_action(cx.listener(|this, _: &DocumentProperties, w, cx| this.open_properties(w, cx)))
             .on_action(cx.listener(|this, _: &TogglePreview, _, cx| this.toggle_preview(cx)))
             .on_action(cx.listener(|this, _: &HideAllPanes, _, cx| this.hide_all_panes(cx)))
             .on_action(cx.listener(|this, _: &GotoHeading, w, cx| this.open_palette_with(true, w, cx)))
@@ -3278,9 +3287,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &Strikethrough, _, cx| this.inline("~~", cx)))
             .on_action(cx.listener(|this, _: &Highlight, _, cx| this.inline("==", cx)))
             .on_action(cx.listener(|this, _: &Code, _, cx| this.inline("`", cx)))
-            .on_action(
-                cx.listener(|this, _: &Link, _, cx| this.edit(cx, |e, cx| e.insert_link(cx))),
-            )
+            .on_action(cx.listener(|this, _: &Link, w, cx| this.open_link_dialog(w, cx)))
             .on_action(cx.listener(|this, _: &ClearFormatting, _, cx| {
                 this.edit(cx, |e, cx| e.clear_formatting(cx))
             }))
@@ -3308,13 +3315,14 @@ impl Render for Workspace {
             .on_action(
                 cx.listener(|this, _: &CodeBlock, _, cx| this.block(BlockStyle::CodeBlock, cx)),
             )
-            .on_action(cx.listener(|this, _: &Divider, _, cx| this.insert_block("---", cx)))
-            .on_action(cx.listener(|this, _: &InsertPicture, w, cx| this.insert_picture(w, cx)))
-            .on_action(cx.listener(|this, _: &InsertTable, _, cx| this.insert_block(TABLE, cx)))
-            .on_action(
-                cx.listener(|this, _: &InsertEquation, _, cx| this.insert_block(EQUATION, cx)),
-            )
-            .on_action(cx.listener(|this, _: &InsertFootnote, _, cx| this.insert_footnote(cx)))
+            .on_action(cx.listener(|this, _: &Divider, _, cx| { this.insert_block("---", cx); }))
+            .on_action(cx.listener(|this, _: &InsertPicture, w, cx| this.open_picture_dialog(w, cx)))
+            .on_action(cx.listener(|this, _: &InsertPictureGrid, w, cx| this.choose_pictures(true, w, cx)))
+            .on_action(cx.listener(|this, _: &InsertTable, w, cx| this.new_table(3, 3, w, cx)))
+            .on_action(cx.listener(|this, _: &PasteTable, w, cx| this.open_paste_table(w, cx)))
+            .on_action(cx.listener(|this, _: &InsertEquation, w, cx| this.new_equation(w, cx)))
+            .on_action(cx.listener(|this, _: &InsertCrossRef, w, cx| this.open_crossref_dialog(w, cx)))
+            .on_action(cx.listener(|this, _: &InsertFootnote, w, cx| this.open_footnote_dialog(w, cx)))
             .on_action(cx.listener(|this, _: &Indent, _, cx| this.edit(cx, |e, cx| e.indent(cx))))
             .on_action(cx.listener(|this, _: &Outdent, _, cx| this.edit(cx, |e, cx| e.outdent(cx))))
             .on_action(cx.listener(|this, _: &CloseWindow, w, cx| {
@@ -3350,17 +3358,19 @@ impl Render for Workspace {
                     .min_h_0()
                     .when(self.show_outline, |d| d.child(self.render_outline(window, cx)))
                     .when(self.show_versions, |d| d.child(self.render_versions(cx)))
+                    .children(self.render_references())
                     .child(
                         div()
                             .relative()
-                            .when(self.show_preview, |d| d.flex_none().w(px(editor_w)))
-                            .when(!self.show_preview, |d| d.flex_1())
+                            .when(show_preview, |d| d.flex_none().w(px(editor_w)))
+                            .when(!show_preview, |d| d.flex_1())
                             .h_full()
                             .bg(t.surface)
                             .child(self.editor.clone())
-                            .children(self.render_find(cx)),
+                            .children(self.render_find(cx))
+                            .children(self.render_customize()),
                     )
-                    .when(self.show_preview, |d| {
+                    .when(show_preview, |d| {
                         d.child(
                             div()
                                 .id("splitter")
@@ -3433,7 +3443,8 @@ impl Render for Workspace {
                                 .min_w_0()
                                 .child(self.preview.clone()),
                         )
-                    }),
+                    })
+                    .children(self.render_studio()),
             )
             .child(self.render_status(cx))
             .children(self.render_palette(cx))
@@ -3708,29 +3719,6 @@ fn fuzzy(label: &str, query: &str) -> bool {
         .all(|q| chars.any(|c| c == q))
 }
 
-/// Sets `key: value` in the front matter, adding the front matter if there is none.
-fn set_front_matter(text: &str, key: &str, value: &str) -> String {
-    let entry = format!("{key}: {value}");
-    if let Some(rest) = text.strip_prefix("---\n")
-        && let Some(end) = rest
-            .find("\n---")
-            .map(|i| i + 1)
-            .or_else(|| rest.starts_with("---").then_some(0))
-    {
-        let (meta, tail) = rest.split_at(end);
-        let mut lines: Vec<String> = meta.lines().map(str::to_string).collect();
-        match lines
-            .iter_mut()
-            .find(|l| l.split(':').next().is_some_and(|k| k.trim() == key) && !l.starts_with(' '))
-        {
-            Some(line) => *line = entry,
-            None => lines.push(entry),
-        }
-        return format!("---\n{}\n{tail}", lines.join("\n"));
-    }
-    format!("---\n{entry}\n---\n\n{text}")
-}
-
 /// Edits the editor from `old` to `new` by replacing only the changed middle, so it's one undo
 /// step. The selection stays on the same text.
 fn replace_changed(editor: &Entity<Editor>, old: &str, new: &str, cx: &mut App) {
@@ -3768,26 +3756,6 @@ fn replace_changed(editor: &Entity<Editor>, old: &str, new: &str, cx: &mut App) 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn front_matter_key_replaced_added_or_created() {
-        assert_eq!(
-            set_front_matter(
-                "---\ntitle: A\ntemplate: classic\n---\n\nBody",
-                "template",
-                "memo"
-            ),
-            "---\ntitle: A\ntemplate: memo\n---\n\nBody"
-        );
-        assert_eq!(
-            set_front_matter("---\ntitle: A\n---\nBody", "template", "memo"),
-            "---\ntitle: A\ntemplate: memo\n---\nBody"
-        );
-        assert_eq!(
-            set_front_matter("Body", "template", "memo"),
-            "---\ntemplate: memo\n---\n\nBody"
-        );
-    }
 
     #[test]
     fn line_starts() {

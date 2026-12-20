@@ -88,7 +88,8 @@ pub fn citations(text: &str) -> Vec<Citation> {
                 continue 'm;
             }
             let rest = item[key.len() + 1..].trim_start();
-            c.locators.push(rest.strip_prefix(',').unwrap_or(rest).trim_start().into());
+            c.locators
+                .push(rest.strip_prefix(',').unwrap_or(rest).trim_start().into());
             c.keys.push(key.into());
         }
         out.push(c);
@@ -122,7 +123,9 @@ pub fn cite_counts(text: &str) -> HashMap<String, usize> {
 
 /// The citation at byte offset `at` (inside or at its brackets), to change it.
 pub fn citation_at(text: &str, at: usize) -> Option<Citation> {
-    citations(text).into_iter().find(|c| c.from <= at && at <= c.to)
+    citations(text)
+        .into_iter()
+        .find(|c| c.from <= at && at <= c.to)
 }
 
 /// Where the next citation of `key` after byte offset `after` starts, round to the first from
@@ -153,7 +156,11 @@ pub fn removal_range(text: &str, c: &Citation) -> std::ops::Range<usize> {
             .chars()
             .next()
             .is_none_or(|n| n.is_whitespace() || ".,;:!?)".contains(n));
-    if spaced { c.from - 1..c.to } else { c.from..c.to }
+    if spaced {
+        c.from - 1..c.to
+    } else {
+        c.from..c.to
+    }
 }
 
 /// The first path of a `file` field: Better BibTeX writes paths separated by `;`, JabRef and
@@ -174,28 +181,70 @@ struct Slot {
 }
 
 const SLOTS: &[Slot] = &[
-    Slot { names: &["title"], write: |_| "title", get: |r| &mut r.title },
-    Slot { names: &["date", "year"], write: |_| "date", get: |r| &mut r.year },
+    Slot {
+        names: &["title"],
+        write: |_| "title",
+        get: |r| &mut r.title,
+    },
+    Slot {
+        names: &["date", "year"],
+        write: |_| "date",
+        get: |r| &mut r.year,
+    },
     Slot {
         names: &["journaltitle", "journal", "booktitle", "maintitle"],
-        write: |t| if t == "article" { "journaltitle" } else { "booktitle" },
+        write: |t| {
+            if t == "article" {
+                "journaltitle"
+            } else {
+                "booktitle"
+            }
+        },
         get: |r| &mut r.container,
     },
     Slot {
         names: &["publisher", "institution", "school", "organization"],
-        write: |t| if t == "report" || t == "thesis" { "institution" } else { "publisher" },
+        write: |t| {
+            if t == "report" || t == "thesis" {
+                "institution"
+            } else {
+                "publisher"
+            }
+        },
         get: |r| &mut r.publisher,
     },
-    Slot { names: &["volume"], write: |_| "volume", get: |r| &mut r.volume },
-    Slot { names: &["number", "issue"], write: |_| "number", get: |r| &mut r.issue },
-    Slot { names: &["pages"], write: |_| "pages", get: |r| &mut r.pages },
-    Slot { names: &["doi"], write: |_| "doi", get: |r| &mut r.doi },
-    Slot { names: &["url"], write: |_| "url", get: |r| &mut r.url },
+    Slot {
+        names: &["volume"],
+        write: |_| "volume",
+        get: |r| &mut r.volume,
+    },
+    Slot {
+        names: &["number", "issue"],
+        write: |_| "number",
+        get: |r| &mut r.issue,
+    },
+    Slot {
+        names: &["pages"],
+        write: |_| "pages",
+        get: |r| &mut r.pages,
+    },
+    Slot {
+        names: &["doi"],
+        write: |_| "doi",
+        get: |r| &mut r.doi,
+    },
+    Slot {
+        names: &["url"],
+        write: |_| "url",
+        get: |r| &mut r.url,
+    },
 ];
 
 /// The index of the first of `fields` named one of `names`.
 fn find(fields: &[Field], names: &[&str]) -> Option<usize> {
-    names.iter().find_map(|n| fields.iter().position(|f| f.name == *n))
+    names
+        .iter()
+        .find_map(|n| fields.iter().position(|f| f.name == *n))
 }
 
 /// `e` as the dialog shows it.
@@ -274,7 +323,12 @@ fn apply(mut fields: Vec<Field>, old: &Reference, r: &Reference) -> Vec<Field> {
             None => {}
         }
     };
-    set(&["author", "editor"], "author", &r.authors.join(" and "), &old.authors.join(" and "));
+    set(
+        &["author", "editor"],
+        "author",
+        &r.authors.join(" and "),
+        &old.authors.join(" and "),
+    );
     let (mut r, mut old) = (r.clone(), old.clone());
     for s in SLOTS {
         let ty = r.ty.clone();
@@ -309,7 +363,9 @@ fn clean(r: &mut Reference) -> Result<(), String> {
         return Err("A reference needs a title or an author".into());
     }
     match vals.iter().find(|v| !bib::balanced(v)) {
-        Some(v) => Err(format!("{v:?} has a {{ without its }} (or the other way round)")),
+        Some(v) => Err(format!(
+            "{v:?} has a {{ without its }} (or the other way round)"
+        )),
         None => Ok(()),
     }
 }
@@ -326,10 +382,13 @@ const STOP_WORDS: &[&str] = &["a", "an", "the", "of", "on", "in", "and", "for", 
 
 /// A key for `r` as Better BibTeX would make one, `smith2020title`, not one of `taken`.
 fn new_key(r: &Reference, taken: &HashSet<String>) -> String {
-    let who = r.authors.first().map_or(String::new(), |a| match a.split_once(',') {
-        Some((last, _)) => key_word(last),
-        None => key_word(a.split_whitespace().last().unwrap_or_default()),
-    });
+    let who = r
+        .authors
+        .first()
+        .map_or(String::new(), |a| match a.split_once(',') {
+            Some((last, _)) => key_word(last),
+            None => key_word(a.split_whitespace().last().unwrap_or_default()),
+        });
     let word = r
         .title
         .split_whitespace()
@@ -483,7 +542,10 @@ fn keyed(have: &[Reference], inc: &[Incoming]) -> Vec<Candidate> {
                 .find_map(|s| seen.get(s).cloned())
                 .unwrap_or_default();
             note(&r, &mut seen);
-            Candidate { reference: r, duplicate }
+            Candidate {
+                reference: r,
+                duplicate,
+            }
         })
         .collect()
 }
@@ -613,7 +675,11 @@ pub fn authors_short(a: &[String]) -> String {
     match a {
         [] => String::new(),
         [first, _, _, ..] => format!("{} et al.", last_name(first)),
-        _ => a.iter().map(|x| last_name(x)).collect::<Vec<_>>().join(" & "),
+        _ => a
+            .iter()
+            .map(|x| last_name(x))
+            .collect::<Vec<_>>()
+            .join(" & "),
     }
 }
 
@@ -665,7 +731,10 @@ mod tests {
         r.container.clear();
         let (b, _) = save(b, &r.key.clone(), r).unwrap();
         let e = bib::entries(&b);
-        assert_eq!(e.iter().map(|e| e.key.as_str()).collect::<Vec<_>>(), ["smith2020", "lee2019"]);
+        assert_eq!(
+            e.iter().map(|e| e.key.as_str()).collect::<Vec<_>>(),
+            ["smith2020", "lee2019"]
+        );
         for want in [
             "date = {2020-05-01}",
             "month = may",
@@ -673,9 +742,17 @@ mod tests {
             "volume = {12}",
             "title = {On {DNA}, and Other Things}",
         ] {
-            assert!(e[0].text.contains(want), "missing {want:?} in\n{}", e[0].text);
+            assert!(
+                e[0].text.contains(want),
+                "missing {want:?} in\n{}",
+                e[0].text
+            );
         }
-        assert!(!e[0].text.contains("Nature"), "cleared journal kept:\n{}", e[0].text);
+        assert!(
+            !e[0].text.contains("Nature"),
+            "cleared journal kept:\n{}",
+            e[0].text
+        );
 
         // A new one gets a key Better BibTeX's way, not one taken.
         let new = |authors: &str, title: &str| Reference {
@@ -689,8 +766,28 @@ mod tests {
         assert_eq!(n.key, "smith2020origin");
         let (b, n) = save(&b, "", new("Jane Smith", "Origin")).unwrap();
         assert_eq!(n.key, "smith2020origina");
-        assert!(save(&b, "", Reference { key: "lee2019".into(), ..new("A", "B") }).is_err());
-        assert!(save(&b, "", Reference { title: "{x".into(), ..new("A", "") }).is_err());
+        assert!(
+            save(
+                &b,
+                "",
+                Reference {
+                    key: "lee2019".into(),
+                    ..new("A", "B")
+                }
+            )
+            .is_err()
+        );
+        assert!(
+            save(
+                &b,
+                "",
+                Reference {
+                    title: "{x".into(),
+                    ..new("A", "")
+                }
+            )
+            .is_err()
+        );
 
         let b = delete(&b, &["smith2020", "lee2019", "smith2020origin"]);
         assert_eq!(list(&b).len(), 1);
@@ -711,7 +808,14 @@ mod tests {
             .iter()
             .map(|c| (c.reference.key.as_str(), c.duplicate.as_str()))
             .collect();
-        assert_eq!(got, [("smith2021legumes", ""), ("x", "smith2020"), ("y", "smith2020")]);
+        assert_eq!(
+            got,
+            [
+                ("smith2021legumes", ""),
+                ("x", "smith2020"),
+                ("y", "smith2020")
+            ]
+        );
         let b = import(have, paste, &[0]).unwrap();
         let e = bib::entries(&b);
         assert_eq!(e.len(), 2);
@@ -729,11 +833,28 @@ TY  - BOOK\nAU  - Lee, Kim\nTI  - Shells\nPB  - Acorn\nPY  - 2001\nER  -\n";
         assert_eq!(refs.len(), 2, "{b}");
         let (a, k) = (&refs[0], &refs[1]);
         assert_eq!(
-            (a.key.as_str(), a.ty.as_str(), a.year.as_str(), a.container.as_str(), a.pages.as_str(), a.doi.as_str()),
-            ("smith2019nuts", "article", "2019", "Nut Science", "10--20", "10.1/x")
+            (
+                a.key.as_str(),
+                a.ty.as_str(),
+                a.year.as_str(),
+                a.container.as_str(),
+                a.pages.as_str(),
+                a.doi.as_str()
+            ),
+            (
+                "smith2019nuts",
+                "article",
+                "2019",
+                "Nut Science",
+                "10--20",
+                "10.1/x"
+            )
         );
         assert_eq!(a.authors.len(), 2);
-        assert_eq!((k.ty.as_str(), k.publisher.as_str(), k.key.as_str()), ("book", "Acorn", "lee2001shells"));
+        assert_eq!(
+            (k.ty.as_str(), k.publisher.as_str(), k.key.as_str()),
+            ("book", "Acorn", "lee2001shells")
+        );
     }
 
     #[test]
@@ -744,7 +865,10 @@ TY  - BOOK\nAU  - Lee, Kim\nTI  - Shells\nPB  - Acorn\nPY  - 2001\nER  -\n";
         assert_eq!(cs[1].keys, ["b", "c-d"]);
         assert_eq!(cs[1].locators, ["", "ch. 2"]);
         assert_eq!(&t[cs[0].from..cs[0].to], "[@a, p. 4]");
-        assert_eq!(citation_markdown(&cs[1].keys, &cs[1].locators), "[@b; @c-d, ch. 2]");
+        assert_eq!(
+            citation_markdown(&cs[1].keys, &cs[1].locators),
+            "[@b; @c-d, ch. 2]"
+        );
         assert_eq!(cite_counts("[@a] [@a; @b]")["a"], 2);
         assert_eq!(next_citation(t, "b", 0), Some(cs[1].from));
         assert_eq!(next_citation(t, "a", 10), Some(cs[0].from));
@@ -767,7 +891,10 @@ TY  - BOOK\nAU  - Lee, Kim\nTI  - Shells\nPB  - Acorn\nPY  - 2001\nER  -\n";
             ..Default::default()
         };
         assert_eq!(who_when(&r), "Smith & Doe 2021");
-        assert_eq!(authors_short(&["{WHO}".into(), "B".into(), "C".into()]), "WHO et al.");
+        assert_eq!(
+            authors_short(&["{WHO}".into(), "B".into(), "C".into()]),
+            "WHO et al."
+        );
         assert_eq!(who_when(&Reference::default()), "No author");
     }
 }

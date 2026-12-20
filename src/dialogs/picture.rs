@@ -11,7 +11,7 @@ use super::{DialogEvent, btn, files, footer};
 use crate::ui::{icon, modal, tooltip};
 
 /// A new figure's Markdown for pictures already in the document's folder.
-pub(super) fn new_figure(srcs: &[String]) -> String {
+pub fn new_figure(srcs: &[String]) -> String {
     let grid = srcs.len() > 1;
     figure_markdown(&FigureSpec {
         pictures: srcs
@@ -28,7 +28,7 @@ pub(super) fn new_figure(srcs: &[String]) -> String {
 }
 
 /// Copies picture files into `dir`'s `images/`: their srcs, or the first error.
-pub(super) fn add_files(dir: &Path, paths: &[PathBuf]) -> Result<Vec<String>, String> {
+pub fn add_files(dir: &Path, paths: &[PathBuf]) -> Result<Vec<String>, String> {
     paths
         .iter()
         .map(|p| files::add_image_file(dir, p).map_err(|e| e.to_string()))

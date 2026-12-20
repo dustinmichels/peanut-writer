@@ -2,13 +2,13 @@
 //! section highlighted; keyboard focus (⌥⌘O) with j/k; right-click changes a heading's level.
 
 use gpui::{
-    App, Context, Focusable, KeyBinding, MouseButton, MouseDownEvent, Pixels, Point, Window, actions,
-    deferred, div, prelude::*, px,
+    App, Context, Focusable, KeyBinding, MouseButton, MouseDownEvent, Pixels, Point, Window,
+    actions, deferred, div, prelude::*, px,
 };
 use theme::{UI_FONT, theme};
 
 use super::{BlockStyle, Workspace, line_start, menu, thousands};
-use crate::ui::{ribbon_button, tooltip};
+use crate::ui::{icon, ribbon_button, tooltip};
 
 actions!(
     outline,
@@ -63,7 +63,10 @@ impl OutlineState {
     pub fn new(cx: &mut App) -> Self {
         Self {
             focus: cx.focus_handle(),
-            depth: crate::settings::global().outline_depth.unwrap_or(6).clamp(1, 6),
+            depth: crate::settings::global()
+                .outline_depth
+                .unwrap_or(6)
+                .clamp(1, 6),
             picked: None,
             menu: None,
         }
@@ -87,7 +90,11 @@ impl Workspace {
     /// The heading whose section holds the cursor.
     fn current_heading(&self, cx: &App) -> Option<usize> {
         let line = self.editor.read(cx).cursor_line() as u32 + 1;
-        self.preview.read(cx).outline.iter().rposition(|h| h.line <= line)
+        self.preview
+            .read(cx)
+            .outline
+            .iter()
+            .rposition(|h| h.line <= line)
     }
 
     /// Folds (`-1`) or unfolds (`+1`) a heading level; remembered for every document.
@@ -126,7 +133,9 @@ impl Workspace {
             let outline = &self.preview.read(cx).outline;
             let top_level = shown.iter().map(|&i| outline[i].level).min().unwrap_or(1);
             let mut i = at + step;
-            while (0..shown.len() as isize).contains(&i) && outline[shown[i as usize]].level != top_level {
+            while (0..shown.len() as isize).contains(&i)
+                && outline[shown[i as usize]].level != top_level
+            {
                 i += step;
             }
             i.clamp(0, shown.len() as isize - 1)
@@ -147,17 +156,33 @@ impl Workspace {
             .find(|n| n.level <= level)
             .map(|n| n.line.saturating_sub(1) as usize);
         let text = self.editor.read(cx).text();
-        let (from, to) = (line_start(text, line), end.map_or(text.len(), |e| line_start(text, e)));
+        let (from, to) = (
+            line_start(text, line),
+            end.map_or(text.len(), |e| line_start(text, e)),
+        );
         let words = render::word_count(&text[from..to]);
         self.outline.picked = None;
         self.goto_line(line, window, cx);
-        self.flash(format!("{title}: {} {}", thousands(words), if words == 1 { "word" } else { "words" }), cx);
+        self.flash(
+            format!(
+                "{title}: {} {}",
+                thousands(words),
+                if words == 1 { "word" } else { "words" }
+            ),
+            cx,
+        );
     }
 
     /// Right-click → Heading 1–4 / Text: changes heading `ix`'s level.
     fn set_heading_style(&mut self, ix: usize, style: BlockStyle, cx: &mut Context<Self>) {
         self.outline.menu = None;
-        let Some(line) = self.preview.read(cx).outline.get(ix).map(|h| h.line.saturating_sub(1) as usize) else {
+        let Some(line) = self
+            .preview
+            .read(cx)
+            .outline
+            .get(ix)
+            .map(|h| h.line.saturating_sub(1) as usize)
+        else {
             return;
         };
         let at = line_start(self.editor.read(cx).text(), line);
@@ -169,17 +194,30 @@ impl Workspace {
         });
     }
 
-    pub(super) fn render_outline(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_outline(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let t = theme();
         let current = self.current_heading(cx);
         let picked = self.outline.picked;
         let focused = self.outline.focus.contains_focused(window, cx);
+        let section = self.editor.read(cx).focused_lines();
         let preview = self.preview.read(cx);
         let rows: Vec<_> = self
             .shown_headings(cx)
             .into_iter()
-            .map(|ix| (ix, preview.outline[ix].level, preview.outline[ix].title.clone()))
+            .map(|ix| {
+                let h = &preview.outline[ix];
+                let inside = section
+                    .as_ref()
+                    .map(|s| s.contains(&(h.line.saturating_sub(1) as usize)));
+                (ix, h.level, h.title.clone(), inside)
+            })
             .collect();
+        let has_rows = !rows.is_empty();
+        let focusing = section.is_some();
         let depth = self.outline.depth;
         div()
             .id("outline")
@@ -195,6 +233,7 @@ impl Workspace {
             .border_r_1()
             .border_color(t.border_strong)
             .font_family(UI_FONT)
+            .child(super::extras::grain())
             .on_action(cx.listener(|this, _: &OutlineNext, _, cx| this.pick(1, false, cx)))
             .on_action(cx.listener(|this, _: &OutlinePrevious, _, cx| this.pick(-1, false, cx)))
             .on_action(cx.listener(|this, _: &OutlineNextTop, _, cx| this.pick(1, true, cx)))
@@ -261,16 +300,41 @@ impl Workspace {
                             )),
                     ),
             )
-            .child(
-                div()
-                    .id("outline-list")
-                    .flex_1()
-                    .overflow_y_scroll()
-                    .py(px(8.))
-                    .px(px(4.))
-                    .children(rows.into_iter().map(|(ix, level, title)| {
-                        let on = Some(ix) == current;
-                        let is_picked = focused && Some(ix) == picked;
+            .when(has_rows, |d| {
+                d.child(
+                    div()
+                        .id("focus-pill")
+                        .flex()
+                        .items_center()
+                        .gap(px(7.))
+                        .mx(px(6.))
+                        .mt(px(6.))
+                        .px(px(8.))
+                        .py(px(5.))
+                        .rounded(px(7.))
+                        .border_1()
+                        .border_color(if focusing { t.focus } else { t.border })
+                        .text_size(px(12.5))
+                        .text_color(if focusing { t.roast } else { t.quote })
+                        .when(focusing, |d| d.bg(t.active))
+                        .cursor_pointer()
+                        .hover(|d| d.bg(t.hover))
+                        .child(icon("focus").size(px(14.)))
+                        .child(div().flex_1().child("Focus on section"))
+                        .child(div().text_color(t.muted).child("⇧⌘F"))
+                        .tooltip(tooltip(
+                            "Focus on Section: show only the section you're in (⇧⌘F)",
+                        ))
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_focus(cx))),
+                )
+            })
+            .child({
+                // Focused on a section, its headings are boxed and the others faded.
+                let (mut before, mut inside, mut after) = (Vec::new(), Vec::new(), Vec::new());
+                for (ix, level, title, in_section) in rows {
+                    let on = Some(ix) == current;
+                    let is_picked = focused && Some(ix) == picked;
+                    let row =
                         div()
                             .id(("outline", ix))
                             .px(px(7.))
@@ -278,7 +342,11 @@ impl Workspace {
                             .py(px(4.))
                             .rounded(px(6.))
                             .border_1()
-                            .border_color(if is_picked { t.focus } else { gpui::transparent_black() })
+                            .border_color(if is_picked {
+                                t.focus
+                            } else {
+                                gpui::transparent_black()
+                            })
                             .text_size(px(13.5))
                             .font_weight(if level == 1 {
                                 gpui::FontWeight::MEDIUM
@@ -291,29 +359,63 @@ impl Workspace {
                             .cursor_pointer()
                             .truncate()
                             .child(title)
-                            .tooltip(tooltip("Go to this heading; right-click to change its level"))
-                            .on_click(cx.listener(move |this, _, window, cx| this.open_heading(ix, window, cx)))
+                            .tooltip(tooltip(
+                                "Go to this heading; right-click to change its level",
+                            ))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.open_heading(ix, window, cx)
+                            }))
                             .on_mouse_down(
                                 MouseButton::Right,
                                 cx.listener(move |this, e: &MouseDownEvent, _, cx| {
                                     this.outline.menu = Some((ix, e.position));
                                     cx.notify();
                                 }),
-                            )
-                    })),
-            )
+                            );
+                    match in_section {
+                        Some(true) => inside.push(row),
+                        Some(false) => before.push(row.opacity(0.4)),
+                        None => before.push(row),
+                    }
+                    if in_section == Some(false) && !inside.is_empty() {
+                        after.push(before.pop().expect("just pushed"));
+                    }
+                }
+                div()
+                    .id("outline-list")
+                    .flex_1()
+                    .overflow_y_scroll()
+                    .py(px(8.))
+                    .px(px(4.))
+                    .children(before)
+                    .when(!inside.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .my(px(2.))
+                                .p(px(2.))
+                                .rounded(px(8.))
+                                .border_1()
+                                .border_color(t.focus)
+                                .children(inside),
+                        )
+                    })
+                    .children(after)
+            })
             .when_some(self.outline.menu, |d, (ix, at)| {
-                let item = |id: &'static str, label: &'static str, style: BlockStyle| {
-                    div()
-                        .id(id)
-                        .px(px(10.))
-                        .py(px(5.))
-                        .rounded(px(6.))
-                        .cursor_pointer()
-                        .hover(|d| d.bg(t.hover))
-                        .child(label)
-                        .on_click(cx.listener(move |this, _, _, cx| this.set_heading_style(ix, style, cx)))
-                };
+                let item =
+                    |id: &'static str, label: &'static str, style: BlockStyle| {
+                        div()
+                            .id(id)
+                            .px(px(10.))
+                            .py(px(5.))
+                            .rounded(px(6.))
+                            .cursor_pointer()
+                            .hover(|d| d.bg(t.hover))
+                            .child(label)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.set_heading_style(ix, style, cx)
+                            }))
+                    };
                 d.child(deferred(
                     gpui::anchored().position(at).child(
                         menu()
@@ -331,5 +433,49 @@ impl Workspace {
                     ),
                 ))
             })
+    }
+}
+
+impl Workspace {
+    /// What the preview typesets: the text, or focused on a section, that section alone.
+    pub(super) fn preview_text(&self, cx: &App) -> String {
+        let e = self.editor.read(cx);
+        match e.focused_lines() {
+            Some(section) => section_text(e.text(), section),
+            None => e.text().to_string(),
+        }
+    }
+}
+
+/// `text` with every line outside `section` (0-based lines) blanked, so line numbers still match
+/// the editor's; front matter and footnote definitions stay, as the section needs them.
+fn section_text(text: &str, section: std::ops::Range<usize>) -> String {
+    let mut front = text.starts_with("---\n") || text.starts_with("---\r\n");
+    let mut out = String::with_capacity(text.len());
+    for (i, line) in text.split_inclusive('\n').enumerate() {
+        if front || section.contains(&i) || line.starts_with("[^") {
+            out.push_str(line);
+        } else if line.ends_with('\n') {
+            out.push('\n');
+        }
+        if front && i > 0 && line.trim_end() == "---" {
+            front = false;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::section_text;
+
+    #[test]
+    fn section_alone_keeps_front_matter_notes_and_line_numbers() {
+        let text = "---\ntitle: T\n---\n# A\na[^1]\n# B\nb\n[^1]: note\n";
+        assert_eq!(
+            section_text(text, 3..5),
+            "---\ntitle: T\n---\n# A\na[^1]\n\n\n[^1]: note\n"
+        );
+        assert_eq!(section_text("# A\na\n# B\nb", 2..4), "\n\n# B\nb");
     }
 }

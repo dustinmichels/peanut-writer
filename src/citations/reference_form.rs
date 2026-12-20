@@ -91,7 +91,14 @@ fn placeholder(f: F) -> &'static str {
 fn shows(f: F) -> &'static [&'static str] {
     match f {
         F::Container => &["article", "incollection", "inproceedings"],
-        F::Publisher => &["book", "incollection", "inproceedings", "report", "thesis", "misc"],
+        F::Publisher => &[
+            "book",
+            "incollection",
+            "inproceedings",
+            "report",
+            "thesis",
+            "misc",
+        ],
         F::Volume => &["article", "book", "inproceedings"],
         F::Issue => &["article", "report"],
         F::Pages => &["article", "incollection", "inproceedings"],
@@ -142,18 +149,28 @@ impl ReferenceForm {
         let mut error = None;
         let reference = match old {
             Some(k) => match read(&bib) {
-                Ok(b) => refs::list(&b).into_iter().find(|r| r.key == k).unwrap_or_else(|| {
-                    error = Some(format!("the references have no @{k} any more"));
-                    Reference { key: k.into(), ..refs::blank() }
-                }),
+                Ok(b) => refs::list(&b)
+                    .into_iter()
+                    .find(|r| r.key == k)
+                    .unwrap_or_else(|| {
+                        error = Some(format!("the references have no @{k} any more"));
+                        Reference {
+                            key: k.into(),
+                            ..refs::blank()
+                        }
+                    }),
                 Err(e) => {
                     error = Some(e);
                     refs::blank()
                 }
             },
-            None => Reference { key: key.into(), ..refs::blank() },
+            None => Reference {
+                key: key.into(),
+                ..refs::blank()
+            },
         };
-        let lookup_id = cx.new(|cx| TextField::new("10.1038/s41588-019-0405-z or 978-0-14-044913-6", cx));
+        let lookup_id =
+            cx.new(|cx| TextField::new("10.1038/s41588-019-0405-z or 978-0-14-044913-6", cx));
         let mut this = Self {
             focus: cx.focus_handle(),
             bib,
@@ -171,18 +188,24 @@ impl ReferenceForm {
         };
         for f in FIELDS {
             let field = cx.new(|cx| TextField::new(placeholder(f), cx));
-            this.subs.push(cx.subscribe(&field, |this, _, e: &TextFieldEvent, cx| match e {
-                TextFieldEvent::Submit { .. } => this.save(cx),
-                TextFieldEvent::Cancel => cx.emit(ReferenceFormEvent::Close),
-                _ => {}
-            }));
+            this.subs.push(
+                cx.subscribe(&field, |this, _, e: &TextFieldEvent, cx| match e {
+                    TextFieldEvent::Submit { .. } => this.save(cx),
+                    TextFieldEvent::Cancel => cx.emit(ReferenceFormEvent::Close),
+                    _ => {}
+                }),
+            );
             this.fields.push((f, field));
         }
-        this.subs.push(cx.subscribe_in(&lookup_id, window, |this, _, e: &TextFieldEvent, window, cx| match e {
-            TextFieldEvent::Submit { .. } => this.lookup(window, cx),
-            TextFieldEvent::Cancel => cx.emit(ReferenceFormEvent::Close),
-            _ => cx.notify(),
-        }));
+        this.subs.push(cx.subscribe_in(
+            &lookup_id,
+            window,
+            |this, _, e: &TextFieldEvent, window, cx| match e {
+                TextFieldEvent::Submit { .. } => this.lookup(window, cx),
+                TextFieldEvent::Cancel => cx.emit(ReferenceFormEvent::Close),
+                _ => cx.notify(),
+            },
+        ));
         let r = this.reference.clone();
         this.fill(&r, window, cx);
         if this.old.is_empty() {
@@ -202,7 +225,12 @@ impl ReferenceForm {
             field.update(cx, |field, cx| field.set_text(&v, cx));
         }
         self.authors.clear();
-        for a in r.authors.iter().map(String::as_str).chain(r.authors.is_empty().then_some("")) {
+        for a in r
+            .authors
+            .iter()
+            .map(String::as_str)
+            .chain(r.authors.is_empty().then_some(""))
+        {
             let field = self.author_field(a, window, cx);
             self.authors.push(field);
         }
@@ -210,30 +238,39 @@ impl ReferenceForm {
     }
 
     /// A field of the authors list: ↩ adds one after it, ↑↓ move between them.
-    fn author_field(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) -> Entity<TextField> {
+    fn author_field(
+        &mut self,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<TextField> {
         let field = cx.new(|cx| {
             let mut f = TextField::new("Smith, Jane", cx);
             f.set_text(text, cx);
             f
         });
-        self.subs.push(cx.subscribe_in(&field, window, |this, f, e: &TextFieldEvent, window, cx| {
-            let Some(i) = this.authors.iter().position(|a| a == f) else {
-                return;
-            };
-            let to = match e {
-                TextFieldEvent::Submit { .. } => {
-                    let new = this.author_field("", window, cx);
-                    this.authors.insert(i + 1, new);
-                    i + 1
-                }
-                TextFieldEvent::Up => i.saturating_sub(1),
-                TextFieldEvent::Down => (i + 1).min(this.authors.len() - 1),
-                TextFieldEvent::Cancel => return cx.emit(ReferenceFormEvent::Close),
-                TextFieldEvent::Changed => return,
-            };
-            this.authors[to].focus_handle(cx).focus(window, cx);
-            cx.notify();
-        }));
+        self.subs.push(cx.subscribe_in(
+            &field,
+            window,
+            |this, f, e: &TextFieldEvent, window, cx| {
+                let Some(i) = this.authors.iter().position(|a| a == f) else {
+                    return;
+                };
+                let to = match e {
+                    TextFieldEvent::Submit { .. } => {
+                        let new = this.author_field("", window, cx);
+                        this.authors.insert(i + 1, new);
+                        i + 1
+                    }
+                    TextFieldEvent::Up => i.saturating_sub(1),
+                    TextFieldEvent::Down => (i + 1).min(this.authors.len() - 1),
+                    TextFieldEvent::Cancel => return cx.emit(ReferenceFormEvent::Close),
+                    TextFieldEvent::Changed => return,
+                };
+                this.authors[to].focus_handle(cx).focus(window, cx);
+                cx.notify();
+            },
+        ));
         field
     }
 
@@ -249,7 +286,11 @@ impl ReferenceForm {
     fn reference(&self, cx: &App) -> Reference {
         let mut r = Reference {
             ty: self.ty.clone(),
-            authors: self.authors.iter().map(|a| a.read(cx).text().to_string()).collect(),
+            authors: self
+                .authors
+                .iter()
+                .map(|a| a.read(cx).text().to_string())
+                .collect(),
             zotero: self.reference.zotero.clone(),
             file: self.reference.file.clone(),
             ..Default::default()
@@ -269,7 +310,10 @@ impl ReferenceForm {
         self.error = None;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
-            let found = cx.background_executor().spawn(async move { lookup::lookup(&id) }).await;
+            let found = cx
+                .background_executor()
+                .spawn(async move { lookup::lookup(&id) })
+                .await;
             this.update_in(cx, |this, window, cx| {
                 this.looking = false;
                 match found {
@@ -321,30 +365,40 @@ impl Render for ReferenceForm {
         let t = theme();
         let editing = !self.old.is_empty();
         let ty = self.ty.clone();
-        let mut types: Vec<(String, String)> =
-            TYPES.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        let mut types: Vec<(String, String)> = TYPES
+            .iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect();
         if !TYPES.iter().any(|(k, _)| *k == ty) {
             types.push((ty.clone(), ty.clone()));
         }
-        let type_chips = div().flex().flex_wrap().gap(px(4.)).children(types.into_iter().map(|(k, label)| {
-            let on = k == ty;
-            div()
-                .id(SharedString::from(format!("ref-type-{k}")))
-                .px(px(9.))
-                .py(px(3.))
-                .rounded(px(6.))
-                .border_1()
-                .border_color(if on { t.accent } else { t.border })
-                .when(on, |d| d.bg(t.active).text_color(t.roast))
-                .cursor_pointer()
-                .child(label)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.ty = k.clone();
-                    cx.notify();
-                }))
-        }));
+        let type_chips = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(4.))
+            .children(types.into_iter().map(|(k, label)| {
+                let on = k == ty;
+                div()
+                    .id(SharedString::from(format!("ref-type-{k}")))
+                    .px(px(9.))
+                    .py(px(3.))
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(if on { t.accent } else { t.border })
+                    .when(on, |d| d.bg(t.active).text_color(t.roast))
+                    .cursor_pointer()
+                    .child(label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.ty = k.clone();
+                        cx.notify();
+                    }))
+            }));
         let field = |f: F| {
-            self.fields.iter().find(|(g, _)| *g == f).map(|(_, e)| e.clone()).unwrap()
+            self.fields
+                .iter()
+                .find(|(g, _)| *g == f)
+                .map(|(_, e)| e.clone())
+                .unwrap()
         };
         let label = |f: F| -> String {
             match f {
@@ -369,7 +423,11 @@ impl Render for ReferenceForm {
             .into()
         };
         let has = |f: F| shows(f).contains(&ty.as_str()) || !self.text(f, cx).is_empty();
-        let half = |f: F| div().w(px(262.)).child(labelled(label(f), input(&field(f))));
+        let half = |f: F| {
+            div()
+                .w(px(262.))
+                .child(labelled(label(f), input(&field(f))))
+        };
         let key_box = if editing {
             div()
                 .id("ref-key")
@@ -401,12 +459,19 @@ impl Render for ReferenceForm {
                 .pb(px(12.))
                 .border_b_1()
                 .border_color(t.border)
-                .child(div().flex_1().child(labelled("Fill in from a DOI or ISBN", input(&self.lookup_id))))
+                .child(div().flex_1().child(labelled(
+                    "Fill in from a DOI or ISBN",
+                    input(&self.lookup_id),
+                )))
                 .child(
                     text_button(
                         "ref-lookup",
                         Some("search"),
-                        if self.looking { "Looking up…" } else { "Look up" },
+                        if self.looking {
+                            "Looking up…"
+                        } else {
+                            "Look up"
+                        },
                         false,
                         can,
                     )
@@ -423,8 +488,16 @@ impl Render for ReferenceForm {
                     .flex()
                     .gap(px(6.))
                     .text_size(px(12.))
-                    .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child("Authors"))
-                    .child(div().text_color(t.muted).child("one per line, “Last, First” (↩ adds one)")),
+                    .child(
+                        div()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child("Authors"),
+                    )
+                    .child(
+                        div()
+                            .text_color(t.muted)
+                            .child("one per line, “Last, First” (↩ adds one)"),
+                    ),
             )
             .children(self.authors.iter().map(input));
         let grid = div()
@@ -440,7 +513,11 @@ impl Render for ReferenceForm {
             )
             .child(half(F::Doi))
             .child(half(F::Url));
-        let title = if editing { "Edit reference" } else { "New reference" };
+        let title = if editing {
+            "Edit reference"
+        } else {
+            "New reference"
+        };
         let sure = self.sure;
         modal(
             "reference-form",

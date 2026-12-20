@@ -38,6 +38,8 @@ pub struct ReferencesPane {
     counts: HashMap<String, usize>,
     error: Option<String>,
     filter: Entity<TextField>,
+    /// The document syncs with Zotero: sources come from there, not New or Import.
+    zotero: bool,
     _sub: Subscription,
 }
 
@@ -59,6 +61,7 @@ impl ReferencesPane {
             counts: refs::cite_counts(text),
             error: None,
             filter,
+            zotero: false,
             _sub: sub,
         };
         this.reload(cx);
@@ -84,6 +87,14 @@ impl ReferencesPane {
         cx.notify();
     }
 
+    /// Whether the document syncs with Zotero.
+    pub fn set_zotero(&mut self, zotero: bool, cx: &mut Context<Self>) {
+        if zotero != self.zotero {
+            self.zotero = zotero;
+            cx.notify();
+        }
+    }
+
     /// Counts the citations in the document's text again (after it changed).
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
         let counts = refs::cite_counts(text);
@@ -103,8 +114,14 @@ impl Render for ReferencesPane {
             .list
             .iter()
             .filter(|(r, _)| {
-                let text = format!("{} {} {} {}", r.key, r.authors.join(" "), refs::plain(&r.title), r.year)
-                    .to_lowercase();
+                let text = format!(
+                    "{} {} {} {}",
+                    r.key,
+                    r.authors.join(" "),
+                    refs::plain(&r.title),
+                    r.year
+                )
+                .to_lowercase();
                 words.iter().all(|w| text.contains(w))
             })
             .collect();
@@ -128,84 +145,108 @@ impl Render for ReferencesPane {
                 .child(icon(name).size(px(14.)))
                 .child(label)
         };
-        let empty = |s: &'static str| div().p(px(12.)).text_size(px(12.)).text_color(t.muted).child(s);
+        let empty = |s: &'static str| {
+            div()
+                .p(px(12.))
+                .text_size(px(12.))
+                .text_color(t.muted)
+                .child(s)
+        };
         let list = if let Some(e) = &self.error {
-            div().p(px(12.)).text_size(px(12.)).text_color(t.danger).child(e.clone())
+            div()
+                .p(px(12.))
+                .text_size(px(12.))
+                .text_color(t.danger)
+                .child(e.clone())
         } else if self.list.is_empty() {
             empty("No references yet. New and Import add them, to cite with [@key].")
         } else if shown.is_empty() {
             empty("No references match.")
         } else {
-            div().flex().flex_col().children(shown.into_iter().map(|(r, label)| {
-                let n = self.counts.get(&r.key).copied().unwrap_or(0);
-                let cited = match n {
-                    0 => "Not cited".to_string(),
-                    1 => "Cited once".to_string(),
-                    n => format!("Cited {n} times"),
-                };
-                let title = refs::plain(&r.title);
-                let (k1, k2) = (r.key.clone(), r.key.clone());
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(px(2.))
-                    .px(px(6.))
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("ref-row-{}", r.key)))
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .px(px(6.))
-                            .py(px(5.))
-                            .rounded(px(5.))
-                            .when(n == 0, |d| d.opacity(0.6))
-                            .when(n > 0, |d| {
-                                d.cursor_pointer()
-                                    .hover(|s| s.bg(t.hover))
-                                    .tooltip(tooltip("Go to its next citation"))
-                                    .on_click(cx.listener(move |_, _, _, cx| {
-                                        cx.emit(ReferencesPaneEvent::JumpToNextCitation(k1.clone()))
-                                    }))
-                            })
-                            .child(
-                                div()
-                                    .truncate()
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .text_color(t.roast)
-                                    .child(label.clone()),
-                            )
-                            .child(div().truncate().child(if title.is_empty() { "Untitled".into() } else { title }))
-                            .child(
-                                div()
-                                    .flex()
-                                    .gap(px(8.))
-                                    .text_size(px(11.))
-                                    .text_color(t.muted)
-                                    .child(div().truncate().font_family(MONO_FONT).child(format!("@{}", r.key)))
-                                    .child(div().flex_none().child(cited)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("ref-edit-{}", r.key)))
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .mt(px(5.))
-                            .size(px(22.))
-                            .rounded(px(5.))
-                            .cursor_pointer()
-                            .hover(|s| s.bg(t.hover))
-                            .tooltip(tooltip("Edit reference"))
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                cx.emit(ReferencesPaneEvent::Edit(k2.clone()))
-                            }))
-                            .child(icon("pencil").size(px(13.))),
-                    )
-            }))
+            div()
+                .flex()
+                .flex_col()
+                .children(shown.into_iter().map(|(r, label)| {
+                    let n = self.counts.get(&r.key).copied().unwrap_or(0);
+                    let cited = match n {
+                        0 => "Not cited".to_string(),
+                        1 => "Cited once".to_string(),
+                        n => format!("Cited {n} times"),
+                    };
+                    let title = refs::plain(&r.title);
+                    let (k1, k2) = (r.key.clone(), r.key.clone());
+                    div()
+                        .flex()
+                        .items_start()
+                        .gap(px(2.))
+                        .px(px(6.))
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("ref-row-{}", r.key)))
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w_0()
+                                .px(px(6.))
+                                .py(px(5.))
+                                .rounded(px(5.))
+                                .when(n == 0, |d| d.opacity(0.6))
+                                .when(n > 0, |d| {
+                                    d.cursor_pointer()
+                                        .hover(|s| s.bg(t.hover))
+                                        .tooltip(tooltip("Go to its next citation"))
+                                        .on_click(cx.listener(move |_, _, _, cx| {
+                                            cx.emit(ReferencesPaneEvent::JumpToNextCitation(
+                                                k1.clone(),
+                                            ))
+                                        }))
+                                })
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                                        .text_color(t.roast)
+                                        .child(label.clone()),
+                                )
+                                .child(div().truncate().child(if title.is_empty() {
+                                    "Untitled".into()
+                                } else {
+                                    title
+                                }))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .gap(px(8.))
+                                        .text_size(px(11.))
+                                        .text_color(t.muted)
+                                        .child(
+                                            div()
+                                                .truncate()
+                                                .font_family(MONO_FONT)
+                                                .child(format!("@{}", r.key)),
+                                        )
+                                        .child(div().flex_none().child(cited)),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("ref-edit-{}", r.key)))
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .justify_center()
+                                .mt(px(5.))
+                                .size(px(22.))
+                                .rounded(px(5.))
+                                .cursor_pointer()
+                                .hover(|s| s.bg(t.hover))
+                                .tooltip(tooltip("Edit reference"))
+                                .on_click(cx.listener(move |_, _, _, cx| {
+                                    cx.emit(ReferencesPaneEvent::Edit(k2.clone()))
+                                }))
+                                .child(icon("pencil").size(px(13.))),
+                        )
+                }))
         };
         div()
             .flex()
@@ -243,7 +284,9 @@ impl Render for ReferencesPane {
                             .cursor_pointer()
                             .hover(|s| s.bg(t.hover))
                             .tooltip(tooltip("Hide references"))
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(ReferencesPaneEvent::Close)))
+                            .on_click(
+                                cx.listener(|_, _, _, cx| cx.emit(ReferencesPaneEvent::Close)),
+                            )
                             .child(icon("panel-left-close").size(px(14.))),
                     ),
             )
@@ -260,21 +303,43 @@ impl Render for ReferencesPane {
                         div()
                             .flex()
                             .gap(px(6.))
+                            .when(!self.zotero, |d| {
+                                d.child(
+                                    tool("refs-new", "plus", "New", "Add a reference").on_click(
+                                        cx.listener(|_, _, _, cx| {
+                                            cx.emit(ReferencesPaneEvent::New)
+                                        }),
+                                    ),
+                                )
+                                .child(
+                                    tool("refs-import", "import", "Import", "Import references")
+                                        .on_click(cx.listener(|_, _, _, cx| {
+                                            cx.emit(ReferencesPaneEvent::Import)
+                                        })),
+                                )
+                            })
                             .child(
-                                tool("refs-new", "plus", "New", "Add a reference")
-                                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ReferencesPaneEvent::New))),
-                            )
-                            .child(
-                                tool("refs-import", "import", "Import", "Import references")
-                                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ReferencesPaneEvent::Import))),
-                            )
-                            .child(
-                                tool("refs-bibtex", "braces", "BibTeX", "See the references as BibTeX")
-                                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ReferencesPaneEvent::BibTeX))),
+                                tool(
+                                    "refs-bibtex",
+                                    "braces",
+                                    "BibTeX",
+                                    "See the references as BibTeX",
+                                )
+                                .on_click(
+                                    cx.listener(|_, _, _, cx| cx.emit(ReferencesPaneEvent::BibTeX)),
+                                ),
                             ),
                     )
                     .when(!self.list.is_empty(), |d| d.child(input(&self.filter))),
             )
-            .child(div().id("refs-list").flex_1().min_h_0().overflow_y_scroll().py(px(4.)).child(list))
+            .child(
+                div()
+                    .id("refs-list")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .py(px(4.))
+                    .child(list),
+            )
     }
 }
