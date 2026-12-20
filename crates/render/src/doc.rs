@@ -877,7 +877,7 @@ fn skip(it: &mut Events) {
 
 /// Joins neighbouring text runs, then reads `==highlights==` and bare links.
 fn tidy(xs: Vec<RInl>, in_link: bool) -> Vec<RInl> {
-    let xs = merge_raw(xs);
+    let xs = caption_notes(merge_raw(xs));
     let xs = highlights(xs);
     let xs: Vec<RInl> = xs
         .into_iter()
@@ -1053,7 +1053,74 @@ fn linkify(xs: Vec<RInl>) -> Vec<RInl> {
     out
 }
 
+/// The footnote marks `goldmark_quirks` hid in a caption (`\x02^label\x03`) as marks again.
+fn caption_notes(xs: Vec<RInl>) -> Vec<RInl> {
+    let mut out = Vec::with_capacity(xs.len());
+    for x in xs {
+        let K::Text(t) = &x.k else {
+            out.push(x);
+            continue;
+        };
+        if !t.contains('\x02') {
+            out.push(x);
+            continue;
+        }
+        let mut last = 0;
+        for m in HIDDEN_NOTE.captures_iter(t) {
+            let whole = m.get(0).unwrap();
+            if whole.start() > last {
+                out.push(RInl { k: K::Text(t[last..whole.start()].into()), r: x.r.clone() });
+            }
+            out.push(RInl { k: K::FnRef(m[1].into()), r: x.r.clone() });
+            last = whole.end();
+        }
+        if last < t.len() {
+            out.push(RInl { k: K::Text(t[last..].into()), r: x.r.clone() });
+        }
+    }
+    out
+}
+
+re!(HIDDEN_NOTE, r"\x02\^([^\x03]+)\x03");
 re!(EMPTY_ITEM, r"^[ \t>]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]*$");
+
+/// A figure line's caption with its footnote marks (`[^x]`) hidden as `\x02^x\x03` (as long),
+/// which pulldown-cmark reads as text: it takes a mark inside `![…]` as a link within the
+/// image and then reads no image at all, while goldmark reads a figure with a footnote.
+/// None when there's nothing to hide (or the caption has code, left as written).
+fn hide_caption_notes(line: &str) -> Option<String> {
+    let start = line.len() - line.trim_start_matches([' ', '\t', '>']).len();
+    if !line[start..].starts_with("![") {
+        return None;
+    }
+    // The caption runs to its matching `]`.
+    let b = line.as_bytes();
+    let (mut depth, mut end) = (0usize, None);
+    let mut i = start + 1;
+    while i < b.len() {
+        match b[i] {
+            b'\\' => i += 1,
+            b'[' => depth += 1,
+            b']' => {
+                depth -= 1;
+                if depth == 0 {
+                    end = Some(i);
+                    break;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    let alt = &line[start + 2..end?];
+    if !alt.contains("[^") || alt.contains('`') {
+        return None;
+    }
+    let hidden = CAPTION_NOTE.replace_all(alt, "\x02^$1\x03");
+    Some(format!("{}{hidden}{}", &line[..start + 2], &line[start + 2 + alt.len()..]))
+}
+
+re!(CAPTION_NOTE, r"\[\^([^\]\s\[]+)\]");
 
 /// Makes pulldown-cmark read two things as the original's Markdown reader
 /// (goldmark) does, changing only within lines so line numbers stay:
@@ -1062,10 +1129,13 @@ re!(EMPTY_ITEM, r"^[ \t>]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]*$");
 ///   padded.
 /// - An empty list item followed by a blank line ends every open list: the
 ///   blank line becomes an (unshown) HTML comment at the margin.
+/// - A footnote mark in a figure's caption is a footnote (see
+///   `hide_caption_notes`).
 fn goldmark_quirks(src: &str) -> Option<String> {
     let lines: Vec<&str> = src.split('\n').collect();
     let mut pads = Vec::new();
     let mut ends = Vec::new();
+    let mut notes = Vec::new();
     let mut fence: Option<(u8, usize)> = None;
     for i in 0..lines.len() {
         let line = lines[i].trim_start_matches([' ', '\t', '>']);
@@ -1079,6 +1149,9 @@ fn goldmark_quirks(src: &str) -> Option<String> {
         if let Some(c) = b"`~".iter().copied().find(|&c| run(c) >= 3) {
             fence = Some((c, run(c)));
             continue;
+        }
+        if let Some(l) = hide_caption_notes(lines[i]) {
+            notes.push((i, l));
         }
         if EMPTY_ITEM.is_match(lines[i])
             && lines.get(i + 1).is_some_and(|l| l.trim().is_empty())
@@ -1097,10 +1170,13 @@ fn goldmark_quirks(src: &str) -> Option<String> {
             pads.push((i - 1, want - have));
         }
     }
-    if pads.is_empty() && ends.is_empty() {
+    if pads.is_empty() && ends.is_empty() && notes.is_empty() {
         return None;
     }
     let mut lines: Vec<String> = lines.into_iter().map(String::from).collect();
+    for (i, l) in notes {
+        lines[i] = l;
+    }
     for i in ends {
         lines[i] = "<!---->".into();
     }
@@ -2533,6 +2609,39 @@ pub fn stats_body(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A footnote in a figure's or a table's caption is a footnote there, as goldmark reads
+    /// it; the figure stays a figure.
+    #[test]
+    fn footnotes_in_captions() {
+        let src = "![A shell [@a].[^f]](p.png){#fig:s}\n\n| A |\n|---|\n| 1 |\n\n: Tab.[^g] {#tbl:t}\n\n```\n![x[^f]](p.png)\n```\n\n[^f]: Fig note.\n[^g]: Tab note.\n";
+        let mut d = parse(src, None);
+        let mut caps = Vec::new();
+        let mut code = String::new();
+        walk(
+            &mut d.blocks,
+            &mut |b| {
+                if b.ty == FIGURE || b.ty == TABLE {
+                    let notes: Vec<String> = b
+                        .caption
+                        .iter()
+                        .filter(|x| x.ty == FOOTNOTE)
+                        .map(|x| x.blocks.iter().map(|b| plain_text(&b.inlines)).collect())
+                        .collect();
+                    caps.push((b.ty, plain_text(&b.caption).contains("A shell") || b.ty == TABLE, notes));
+                }
+                if b.ty == CODE_BLOCK {
+                    code = b.text.clone();
+                }
+            },
+            &mut |_| {},
+        );
+        assert_eq!(
+            caps,
+            [(FIGURE, true, vec!["Fig note.".to_string()]), (TABLE, true, vec!["Tab note.".to_string()])]
+        );
+        assert_eq!(code, "![x[^f]](p.png)", "code stays as written");
+    }
 
     /// What the parse numbers, as internal/doc/numbering_test.go lists it.
     fn numbered(d: &mut Document) -> String {

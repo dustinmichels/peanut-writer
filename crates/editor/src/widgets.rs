@@ -1145,6 +1145,15 @@ impl Editor {
         if !widget(&b.block) || self.revealed(l, hl, al) {
             return false;
         }
+        // A citation or footnote in its caption opens its own dialog.
+        if let Some(r) = self.caption_piece_at(b.lines.start, &b, ev.position, window) {
+            cx.emit(if self.text[r.clone()].starts_with("[^") {
+                EditorEvent::EditFootnote(r)
+            } else {
+                EditorEvent::EditCitation(r)
+            });
+            return true;
+        }
         let range = self.bytes_of(&b.lines);
         let event = match b.block {
             Block::Picture | Block::Grid { .. } => EditorEvent::EditFigure(range),
@@ -1447,7 +1456,14 @@ impl Editor {
 
     /// A caption as it reads: citations as who and when, footnote marks as their numbers.
     fn caption_text(&self, raw: &str) -> String {
+        self.caption_pieces(raw).0
+    }
+
+    /// A caption as it reads, and where each citation and footnote mark is in it: (where it
+    /// shows, where it is in `raw`).
+    fn caption_pieces(&self, raw: &str) -> (String, Vec<CaptionPiece>) {
         let mut out = String::new();
+        let mut pieces = Vec::new();
         let mut at = 0;
         while let Some(p) = raw[at..].find('[').map(|p| at + p) {
             let Some(end) = raw[p..].find(']').map(|e| p + e + 1) else { break };
@@ -1462,11 +1478,48 @@ impl Editor {
                 continue;
             };
             out.push_str(&raw[at..p]);
+            pieces.push((out.len()..out.len() + shown.len(), p..end));
             out.push_str(&shown);
             at = end;
         }
         out.push_str(&raw[at..]);
-        out
+        (out, pieces)
+    }
+
+    /// The citation or footnote mark under a window point in the caption of the figure or
+    /// table drawn by line `l`: its range in the text.
+    fn caption_piece_at(&mut self, l: usize, b: &BlockSpan, p: Point<Pixels>, window: &Window) -> Option<Range<usize>> {
+        // The caption's source, where it is in the text, and what shows before it.
+        let (raw, at, prefix) = match b.block {
+            Block::Picture => {
+                let text = self.line_text(l);
+                let (cap, ..) = md::image_line(text)?;
+                (text[cap.clone()].to_string(), self.lines[l].start + cap.start, String::new())
+            }
+            Block::Grid { .. } | Block::Table { .. } => {
+                let i = self.doc.items.iter().find(|i| i.lines == b.lines && !i.caption.is_empty())?;
+                let bytes = self.bytes_of(&b.lines);
+                let at = bytes.start + self.text[bytes].rfind(&i.caption)?;
+                (i.caption.clone(), at, format!("{} {}: ", i.kind.name(), i.number))
+            }
+            _ => return None,
+        };
+        let s = self.shaped(l, window);
+        let y = self.view.bounds.top().as_f32() - self.scroll_y() + self.view.tops[l];
+        let (caption, top) = match &s.widget {
+            layout::Widget::Picture { top, height, caption, .. } => (caption, y + top + height + 8.),
+            layout::Widget::Grid { caption, caption_y, .. } => (caption, y + caption_y),
+            layout::Widget::Table { row_h, rows, caption, .. } => (caption, y + 10. + row_h * *rows as f32 + 8.),
+            _ => return None,
+        };
+        let x0 = self.view.text_x + (self.view.width - caption.width().as_f32()) / 2.;
+        if !(top..top + 18.).contains(&p.y.as_f32()) {
+            return None;
+        }
+        let i = caption.index_for_x(gpui::px(p.x.as_f32() - x0))?.checked_sub(prefix.len())?;
+        let (_, pieces) = self.caption_pieces(&raw);
+        let (_, r) = pieces.into_iter().find(|(shown, _)| shown.contains(&i))?;
+        Some(at + r.start..at + r.end)
     }
 
     /// What hovering an inline piece reads.
@@ -1664,3 +1717,6 @@ impl Editor {
         ))
     }
 }
+
+/// A citation or footnote mark in a caption: (where it shows, where it is in the source).
+type CaptionPiece = (Range<usize>, Range<usize>);
