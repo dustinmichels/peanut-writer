@@ -4,7 +4,8 @@ resolver = "3"
 
 [workspace.dependencies]
 gpui = "0.3.0"
-gpui_platform = { version = "0.3.0", features = ["runtime_shaders"] }
+# font-kit is the macOS text system: without it no text draws in a window.
+gpui_platform = { version = "0.3.0", features = ["runtime_shaders", "font-kit"] }
 unicode-segmentation = "1"
 typst = "0.15.1"
 typst-render = "0.15.1"
@@ -30,6 +31,7 @@ anyhow.workspace = true
 unicode-segmentation.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 smallvec = "1"
+env_logger = "0.11"
 theme = { path = "crates/theme" }
 render = { path = "crates/render" }
 editor = { path = "crates/editor" }

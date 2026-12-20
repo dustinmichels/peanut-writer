@@ -46,6 +46,7 @@ pub fn init(cx: &mut App) {
 }
 
 pub fn run() {
+    env_logger::init();
     gpui_platform::application()
         .with_assets(assets::Assets)
         .run(|cx: &mut App| {
