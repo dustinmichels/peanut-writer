@@ -129,8 +129,12 @@ pub fn init(cx: &mut App) {
     outline::init(cx);
 }
 
+mod design;
+mod extras;
+mod figures;
 mod help;
 mod history;
+mod notes;
 mod outline;
 
 use help::Help;
@@ -140,18 +144,24 @@ enum Tab {
     File,
     Home,
     Insert,
+    Figures,
+    Notes,
     Design,
-    View,
     Versions,
+    Cleanup,
+    View,
 }
 
-const TABS: [(Tab, &str); 6] = [
+const TABS: [(Tab, &str); 9] = [
     (Tab::File, "File"),
     (Tab::Home, "Home"),
     (Tab::Insert, "Insert"),
+    (Tab::Figures, "Figures & Tables"),
+    (Tab::Notes, "Citations & Footnotes"),
     (Tab::Design, "Design"),
-    (Tab::View, "View"),
     (Tab::Versions, "Versions"),
+    (Tab::Cleanup, "Cleanup"),
+    (Tab::View, "View"),
 ];
 
 type Cmd = fn(&mut Workspace, &mut Window, &mut Context<Workspace>);
@@ -441,6 +451,8 @@ pub struct Workspace {
     more_open: bool,
     /// The text the peanOUT copies were last written from.
     synced: Option<String>,
+    /// The open dialog (figure, table, citation…), drawn over the window; one at a time.
+    modal: Option<(gpui::AnyView, Subscription)>,
     _subs: Vec<Subscription>,
 }
 
@@ -503,6 +515,7 @@ impl Workspace {
             width: 1440.,
             more_open: false,
             synced: None,
+            modal: None,
             _subs: subs,
         };
         this._subs
@@ -766,7 +779,13 @@ impl Workspace {
                 self.flash("Save the document first: pictures go in its images folder".into(), cx);
                 self.save_as(window, cx);
             }
-            _ => {}
+            EditorEvent::LinkClicked { range, .. } => self.edit_link(range.clone(), window, cx),
+            EditorEvent::EditFigure(r) => self.edit_figure(r.clone(), window, cx),
+            EditorEvent::EditTable(r) => self.edit_table(r.clone(), window, cx),
+            EditorEvent::EditEquation(r) => self.edit_equation(r.clone(), window, cx),
+            EditorEvent::EditCrossRef(r) => self.edit_crossref(r.clone(), window, cx),
+            EditorEvent::EditFootnote(r) => self.edit_footnote(r.clone(), window, cx),
+            EditorEvent::EditCitation(r) => self.edit_citation(r.clone(), window, cx),
         }
         cx.notify();
     }
@@ -853,8 +872,8 @@ impl Workspace {
         self.edit(cx, |e, cx| e.set_block_style(style, cx));
     }
 
-    /// Inserts `block` as paragraphs of its own after the cursor's line.
-    fn insert_block(&mut self, block: &str, cx: &mut Context<Self>) {
+    /// Inserts `block` as paragraphs of its own after the cursor's line; returns where it starts.
+    fn insert_block(&mut self, block: &str, cx: &mut Context<Self>) -> usize {
         let text = self.editor.read(cx).text();
         let line = self.editor.read(cx).cursor_line();
         let at = line_start(text, line + 1);
@@ -868,6 +887,7 @@ impl Workspace {
             e.select_range(end_of_line..end_of_line, cx);
             e.insert_text(&insertion, cx);
         });
+        end_of_line + 2
     }
 
     fn insert_footnote(&mut self, cx: &mut Context<Self>) {
@@ -1944,9 +1964,12 @@ impl Workspace {
                             Tab::File => self.panel_file(cx).into_any_element(),
                             Tab::Home => self.panel_home(cx).into_any_element(),
                             Tab::Insert => self.panel_insert(cx).into_any_element(),
+                            Tab::Figures => self.panel_figures(cx).into_any_element(),
+                            Tab::Notes => self.panel_notes(cx).into_any_element(),
                             Tab::Design => self.panel_design(cx).into_any_element(),
                             Tab::View => self.panel_view(cx).into_any_element(),
                             Tab::Versions => self.panel_versions(cx).into_any_element(),
+                            Tab::Cleanup => self.panel_cleanup(cx).into_any_element(),
                         }),
                 )
             })
@@ -3419,10 +3442,79 @@ impl Render for Workspace {
             .children(self.settings.as_ref().map(|(d, _)| d.clone()))
             .children(self.stats.as_ref().map(|(d, _)| d.clone()))
             .children(self.render_help(cx))
+            .children(self.modal.as_ref().map(|(v, _)| v.clone()))
     }
 }
 
 impl Workspace {
+    /// Shows `view` as the window's dialog (replacing any other); `sub` is its event subscription.
+    fn set_modal(&mut self, view: impl Into<gpui::AnyView>, sub: Subscription, cx: &mut Context<Self>) {
+        self.modal = Some((view.into(), sub));
+        cx.notify();
+    }
+
+    /// Closes the dialog and gives the editor the keyboard back.
+    fn close_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.modal = None;
+        self.editor.focus_handle(cx).focus(window, cx);
+        cx.notify();
+    }
+
+    /// Shows one of `crate::dialogs` (it emits [`DialogEvent`]s) and focuses it.
+    fn show_dialog<V>(&mut self, view: Entity<V>, window: &mut Window, cx: &mut Context<Self>)
+    where
+        V: Render + gpui::EventEmitter<crate::dialogs::DialogEvent>,
+    {
+        let sub = cx.subscribe_in(&view, window, Self::on_dialog_event);
+        // Keys go to the dialog (they focus their fields themselves), not the editor behind it.
+        if self.editor.focus_handle(cx).is_focused(window) {
+            self.focus.focus(window, cx);
+        }
+        self.set_modal(view, sub, cx);
+    }
+
+    fn on_dialog_event<V: 'static>(
+        &mut self,
+        dialog: &Entity<V>,
+        event: &crate::dialogs::DialogEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::dialogs::DialogEvent;
+        match event {
+            DialogEvent::Apply { range, text, cursor } => {
+                let (range, text, cursor) = (range.clone(), text.clone(), *cursor);
+                self.edit(cx, |e, cx| {
+                    e.replace_range(range, &text, cx);
+                    if let Some(c) = cursor {
+                        e.select_range(c..c, cx);
+                    }
+                });
+            }
+            DialogEvent::Insert { text, cursor } => {
+                let at = self.insert_block(text, cx);
+                if let Some(c) = cursor {
+                    let c = at + c;
+                    self.edit(cx, |e, cx| e.select_range(c..c, cx));
+                }
+            }
+            DialogEvent::GoTo(at) => {
+                let at = *at;
+                self.edit(cx, |e, cx| e.select_range(at..at, cx));
+            }
+            DialogEvent::NewFootnote => self.open_footnote_dialog(window, cx),
+            DialogEvent::NewCitation => self.open_citation_dialog(window, cx),
+            DialogEvent::EditNote(label) => self.open_note_dialog(label.clone(), window, cx),
+            DialogEvent::EditTable(table) => self.open_table_dialog(table.clone(), window, cx),
+            // A dialog that opened another (Footnote… in a caption) closes after: keep the new one.
+            DialogEvent::Close => {
+                if self.modal.as_ref().is_some_and(|(v, _)| v.entity_id() == dialog.entity_id()) {
+                    self.close_modal(window, cx)
+                }
+            }
+        }
+    }
+
     fn cycle_tab(&mut self, step: usize, cx: &mut Context<Self>) {
         let i = TABS.iter().position(|&(t, _)| t == self.tab).unwrap_or(0);
         self.tab = TABS[(i + step) % TABS.len()].0;
