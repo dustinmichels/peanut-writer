@@ -6,7 +6,7 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use crate::atomicfile;
+use crate::{atomicfile, document};
 
 /// The versions folder's name, inside the document's folder.
 pub const FOLDER: &str = "versions";
@@ -21,17 +21,22 @@ pub struct Version {
     pub path: PathBuf,
 }
 
-/// Makes the version `name` of the document at `doc`: copies of the document
-/// and of those of its `sidecars` that exist, and `word`/`pdf` as its Word
-/// and PDF copies. It appears whole or not at all. Documents in one folder
+/// Stages the complete document, then exports that snapshot in the same
+/// private directory. It appears whole or not at all. Documents in one folder
 /// share its versions folder: another's version of the same name gets this
 /// one's copies beside its own. A taken name fails with `AlreadyExists`.
-pub fn save(doc: &Path, name: &str, sidecars: &[PathBuf], word: &[u8], pdf: &[u8]) -> io::Result<Version> {
+pub fn save(
+    doc: &Path,
+    name: &str,
+    text: String,
+    export: impl FnOnce(&Path, String) -> io::Result<()>,
+) -> io::Result<Version> {
     check_name(name)?;
     let root = dir(doc).join(FOLDER);
     let dest = root.join(name);
     let exists = || io::Error::new(ErrorKind::AlreadyExists, format!("there's already a version of that name: “{name}”"));
-    let shared = match fs::metadata(&dest) {
+    let shared = match fs::symlink_metadata(&dest) {
+        Ok(meta) if !meta.is_dir() => return Err(exists()),
         Ok(_) if fs::symlink_metadata(dest.join(file_name(doc))).is_ok() => return Err(exists()),
         Ok(_) => true,
         Err(e) if e.kind() == ErrorKind::NotFound => false,
@@ -41,23 +46,20 @@ pub fn save(doc: &Path, name: &str, sidecars: &[PathBuf], word: &[u8], pdf: &[u8
     // Written to a hidden folder first, which list skips, then renamed.
     let tmp = temp_dir(&root)?;
     let res = (|| {
-        let mut names = Vec::new(); // the files written, the document's copy last
-        let mut put = |n: String, b: &[u8]| {
-            fs::write(tmp.join(&n), b)?;
-            names.push(n);
-            io::Result::Ok(())
-        };
-        for p in sidecars {
-            match fs::read(p) {
-                Ok(b) => put(file_name(p), &b)?,
-                Err(e) if e.kind() == ErrorKind::NotFound => {}
-                Err(e) => return Err(e),
+        let staged = tmp.join(file_name(doc));
+        let mut names = Vec::new();
+        for ext in document::CARRIED {
+            let p = document::sidecar(doc, ext);
+            if let Some(bytes) = atomicfile::read_optional(&p)? {
+                fs::write(staged.with_extension(ext), bytes)?;
+                names.push(file_name(&p));
             }
         }
-        let text = fs::read(doc)?;
-        put(format!("{}.docx", stem(doc)), word)?;
-        put(format!("{}.pdf", stem(doc)), pdf)?;
-        put(file_name(doc), &text)?;
+        fs::write(&staged, &text)?;
+        export(&staged, text)?;
+        names.push(format!("{}.docx", stem(doc)));
+        names.push(format!("{}.pdf", stem(doc)));
+        names.push(file_name(doc));
         if !shared {
             return fs::rename(&tmp, &dest);
         }
@@ -102,53 +104,18 @@ pub fn list(doc: &Path) -> io::Result<Vec<Version>> {
     Ok(vs)
 }
 
-/// Puts the version `name`'s copies back as the document at `doc` and its
-/// `sidecars` (a sidecar the version lacks is removed) and returns the
-/// restored text. Everything is read first, and what was replaced is put
-/// back if a later file fails, so a failure changes nothing.
-pub fn restore(doc: &Path, name: &str, sidecars: &[PathBuf]) -> io::Result<String> {
+/// Restore a version's files together, removing sidecars absent from the snapshot.
+pub fn restore(doc: &Path, name: &str) -> io::Result<String> {
     check_name(name)?;
     let v = read(doc, name)?;
-    let vdir = dir(&v.path);
-    let paths: Vec<&Path> = sidecars.iter().map(PathBuf::as_path).chain([doc]).collect();
-    let mut restored = Vec::new();
-    let mut was = Vec::new();
-    for p in &paths {
-        restored.push(read_file(&vdir.join(file_name(p)))?);
-        was.push(read_file(p)?);
+    let text = fs::read_to_string(&v.path)?;
+    let mut sidecars = Vec::new();
+    for ext in document::CARRIED {
+        let bytes = atomicfile::read_optional(&document::sidecar(&v.path, ext))?;
+        sidecars.push((document::sidecar(doc, ext), bytes));
     }
-    let Some(text) = restored.last().cloned().flatten() else {
-        return Err(io::Error::new(ErrorKind::NotFound, format!("there's no version “{name}”")));
-    };
-    for (i, p) in paths.iter().enumerate() {
-        if let Err(e) = put(p, &restored[i]) {
-            for j in (0..i).rev() {
-                let _ = put(paths[j], &was[j]);
-            }
-            return Err(e);
-        }
-    }
-    Ok(String::from_utf8_lossy(&text).into_owned())
-}
-
-/// A file's content, or `None` if there's no file.
-fn read_file(p: &Path) -> io::Result<Option<Vec<u8>>> {
-    match fs::read(p) {
-        Ok(b) => Ok(Some(b)),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
-    }
-}
-
-/// Makes the file at `p` hold `f`: its content, or no file.
-fn put(p: &Path, f: &Option<Vec<u8>>) -> io::Result<()> {
-    match f {
-        Some(b) => atomicfile::write(p, b),
-        None => match fs::remove_file(p) {
-            Err(e) if e.kind() != ErrorKind::NotFound => Err(e),
-            _ => Ok(()),
-        },
-    }
+    atomicfile::replace_document(doc, &text, &sidecars)?;
+    Ok(text)
 }
 
 /// Describes the version `name` of the document, which must hold a copy of it.
@@ -207,28 +174,50 @@ mod tests {
     use super::*;
     use crate::atomicfile::test_dir;
 
+    fn save_draft(doc: &Path, name: &str) -> io::Result<Version> {
+        save(doc, name, fs::read_to_string(doc)?, |md, _| {
+            fs::write(md.with_extension("docx"), b"word")?;
+            fs::write(md.with_extension("pdf"), b"pdf")
+        })
+    }
+
+    #[test]
+    fn failed_export_does_not_publish_a_partial_version() {
+        let doc = test_dir().join("notes.md");
+        let result = save(&doc, "Draft", "first".into(), |md, _| {
+            fs::write(md.with_extension("docx"), "word")?;
+            Err(io::Error::other("PDF failed"))
+        });
+        assert!(result.is_err());
+        assert!(list(&doc).unwrap().is_empty());
+        assert_eq!(fs::read_dir(dir(&doc).join(FOLDER)).unwrap().count(), 0);
+    }
+
     #[test]
     fn versions_save_restore_round_trip() {
         let d = test_dir();
         let doc = d.join("notes.md");
         let tpl = d.join("notes.template.json");
         let set = d.join("notes.settings.json");
-        let sidecars = [tpl.clone(), set.clone()];
+        let bib = d.join("notes.bib");
+        fs::write(&bib, "@book{original,}").unwrap();
         fs::write(&doc, "first").unwrap();
         fs::write(&tpl, r#"{"base":"classic"}"#).unwrap();
 
-        let v = save(&doc, "Draft", &sidecars, b"word", b"pdf").unwrap();
+        let v = save_draft(&doc, "Draft").unwrap();
+        fs::write(&bib, "@book{newer,}").unwrap();
         for n in ["notes.md", "notes.template.json", "notes.docx", "notes.pdf"] {
             assert!(d.join(FOLDER).join("Draft").join(n).exists(), "version lacks {n}");
         }
         assert!(!d.join(FOLDER).join("Draft/notes.settings.json").exists());
-        assert_eq!(save(&doc, "Draft", &sidecars, b"", b"").unwrap_err().kind(), ErrorKind::AlreadyExists);
+        assert_eq!(save_draft(&doc, "Draft").unwrap_err().kind(), ErrorKind::AlreadyExists);
 
         fs::write(&doc, "second").unwrap();
         fs::write(&set, r#"{"autoFormat":true}"#).unwrap();
         fs::remove_file(&tpl).unwrap();
 
-        assert_eq!(restore(&doc, &v.name, &sidecars).unwrap(), "first");
+        assert_eq!(restore(&doc, &v.name).unwrap(), "first");
+        assert_eq!(fs::read_to_string(&bib).unwrap(), "@book{original,}");
         assert_eq!(fs::read_to_string(&doc).unwrap(), "first");
         assert_eq!(fs::read_to_string(&tpl).unwrap(), r#"{"base":"classic"}"#);
         assert!(!set.exists());
@@ -241,8 +230,8 @@ mod tests {
         let draft = d.join("notes-draft.md");
         fs::write(&notes, "n").unwrap();
         fs::write(&draft, "d").unwrap();
-        save(&notes, "A", &[], b"", b"").unwrap();
-        save(&draft, "B", &[], b"", b"").unwrap();
+        save_draft(&notes, "A").unwrap();
+        save_draft(&draft, "B").unwrap();
         fs::create_dir_all(d.join(FOLDER).join(".saving-1")).unwrap();
         fs::write(d.join(FOLDER).join(".saving-1/notes.md"), "x").unwrap();
         let vs = list(&notes).unwrap();
@@ -256,7 +245,7 @@ mod tests {
         let doc = d.join("notes.md");
         fs::write(&doc, "n").unwrap();
         for name in ["", " ", ".hidden", "..", "a/b"] {
-            assert!(save(&doc, name, &[], b"", b"").is_err(), "save({name:?}) succeeded");
+            assert!(save_draft(&doc, name).is_err(), "save({name:?}) succeeded");
         }
     }
 
@@ -266,10 +255,11 @@ mod tests {
         let doc = d.join("notes.md");
         let tpl = d.join("notes.template.json");
         let set = d.join("notes.settings.json");
-        let sidecars = [tpl.clone(), set.clone()];
+        let bib = d.join("notes.bib");
+        fs::write(&bib, "@book{original,}").unwrap();
         fs::write(&doc, "first").unwrap();
         fs::write(&tpl, "version's").unwrap();
-        save(&doc, "Draft", &sidecars, b"", b"").unwrap();
+        save_draft(&doc, "Draft").unwrap();
         fs::write(&doc, "second").unwrap();
         fs::write(&tpl, "current").unwrap();
         fs::write(&set, "current").unwrap();
@@ -277,7 +267,7 @@ mod tests {
         if !chflags("uchg").is_ok_and(|s| s.success()) {
             return; // can't lock a file here
         }
-        let res = restore(&doc, "Draft", &sidecars);
+        let res = restore(&doc, "Draft");
         let _ = chflags("nouchg");
         assert!(res.is_err(), "restore replaced a locked document");
         for p in [&doc, &tpl, &set] {

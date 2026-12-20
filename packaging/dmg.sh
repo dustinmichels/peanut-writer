@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Pack target/release/bundle/Peanut Writer.app (run packaging/bundle.sh first) with a link to
-# Applications into target/release/bundle/Peanut-Writer.dmg, the file releases publish and the
+# Pack target/release/bundle/PW.app (run packaging/bundle.sh first) with a link to
+# Applications into target/release/bundle/PW.dmg, the file releases publish and the
 # updater downloads. Signed with $CODESIGN_IDENTITY if set.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-name="Peanut Writer"
+name="PW"
 out=target/release/bundle
 app="$out/$name.app"
-dmg="$out/Peanut-Writer.dmg"
+dmg="$out/PW.dmg"
 [ -d "$app" ] || { echo "dmg: no $app; run mise run bundle first" >&2; exit 1; }
 
 stage=$(mktemp -d)

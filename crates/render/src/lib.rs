@@ -33,6 +33,43 @@ pub use typst_layout;
 
 use world::PeanutWorld;
 
+/// Exports and template files replace their destination only after a complete write.
+fn write_atomic(p: &Path, data: &[u8]) -> Result<(), String> {
+    use std::fs;
+    use std::io::{ErrorKind, Write};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let failed = |e| format!("writing {}: {e}", p.display());
+    let (tmp, mut file) = loop {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let tmp = p.with_file_name(format!(".pw-{}-{n}.tmp", std::process::id()));
+        if tmp == p {
+            continue;
+        }
+        match fs::File::create_new(&tmp) {
+            Ok(file) => break (tmp, file),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(failed(e)),
+        }
+    };
+    let replace = || {
+        if let Ok(meta) = fs::symlink_metadata(p)
+            && meta.is_file()
+        {
+            file.set_permissions(meta.permissions())?;
+        }
+        file.write_all(data)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&tmp, p)
+    };
+    replace().map_err(|e| {
+        fs::remove_file(tmp).ok();
+        failed(e)
+    })
+}
+
 #[derive(Clone, Default)]
 pub struct Request {
     pub markdown: String,
@@ -206,7 +243,7 @@ impl Engine {
             .unwrap_or(&d.meta.template);
         let st = templates::resolve(wanted, req.custom.as_ref()).docx;
         let data = docx::write(&d, req.base_dir.as_deref(), &st, self);
-        std::fs::write(path, data).map_err(|e| format!("writing {}: {e}", path.display()))
+        write_atomic(path, &data)
     }
 
     /// Draws each formula (LaTeX, display) with `size_pt` text, a page each
@@ -297,7 +334,7 @@ impl Engine {
         let c = self.run(req, false)?;
         let pdf = typst_pdf::pdf(&c.doc, &typst_pdf::PdfOptions::default())
             .map_err(|e| self.diagnostics(&e))?;
-        std::fs::write(path, pdf).map_err(|e| format!("writing {}: {e}", path.display()))
+        write_atomic(path, &pdf)
     }
 
     /// Writes the document as one self-contained web page, titled by the
@@ -320,7 +357,7 @@ impl Engine {
                 .map(|p| p.as_ref().map(|p| typst_svg::svg(p, &opts)))
                 .collect()
         });
-        std::fs::write(path, page).map_err(|e| format!("writing {}: {e}", path.display()))
+        write_atomic(path, page.as_bytes())
     }
 
     /// Reads the document's .bib (at every compile, so edits made elsewhere,
@@ -424,9 +461,11 @@ impl Engine {
         typst::comemo::evict(10);
         let (doc, typst_warnings) = result?;
         let mut warnings = d.warnings;
-        for tex in doc::readable_math(&d.blocks) {
-            if let Some(why) = self.bad_math.get(&tex) {
-                warnings.push(format!("math can't be read ({why}): {tex}"));
+        if !self.bad_math.is_empty() {
+            for tex in doc::readable_math(&d.blocks) {
+                if let Some(why) = self.bad_math.get(&tex) {
+                    warnings.push(format!("math can't be read ({why}): {tex}"));
+                }
             }
         }
         warnings.extend(
@@ -943,12 +982,18 @@ mod tests {
 
     #[test]
     fn html_export_of_welcome() {
-        let path = std::env::temp_dir().join(format!("pw-html-{}.html", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("pw-html-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("welcome.html");
+        let previous = dir.join("previous.html");
+        std::fs::write(&previous, "older version").unwrap();
+        std::fs::hard_link(&previous, &path).unwrap();
         Engine::new()
             .export_html(&welcome(), &path)
             .unwrap_or_else(|e| panic!("{e}"));
         let page = std::fs::read_to_string(&path).unwrap();
-        std::fs::remove_file(&path).ok();
+        assert_eq!(std::fs::read_to_string(previous).unwrap(), "older version");
+        std::fs::remove_dir_all(dir).unwrap();
         assert!(
             page.contains("<img class=\"math\" src=\"data:image/svg+xml;base64,"),
             "math is drawn"
@@ -1071,6 +1116,21 @@ mod tests {
             "{:?}",
             out.warnings
         );
+    }
+
+    #[test]
+    fn renders_past_ten_thousand_blocks() {
+        // Empty paragraphs exercise the block loop without laying out hundreds of pages.
+        let mut world = PeanutWorld::new();
+        world.set_file("style.json", b"{}".to_vec());
+        world.set_file("theme.json", b"null".to_vec());
+        let doc = world.compile_src(
+            r#"#import "peanut.typ": render
+#let empty = (type: "paragraph")
+#let last = (type: "paragraph", inlines: ((type: "text", text: "Done"),))
+#render((blocks: (empty,) * 10000 + (last,)))"#,
+        ).unwrap();
+        assert!(format!("{:?}", doc.pages().last().unwrap().frame).contains("Done"));
     }
 
     #[test]

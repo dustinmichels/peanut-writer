@@ -3,7 +3,7 @@
 use std::fs::{self, OpenOptions, Permissions};
 use std::io::{self, Write as _};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -39,6 +39,51 @@ pub fn write(p: &Path, data: &[u8]) -> io::Result<()> {
         let _ = fs::remove_file(&tmp);
         failed(p, e)
     })
+}
+
+/// Missing sidecars are distinct from empty ones.
+pub(crate) fn read_optional(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Ok(data) => Ok(Some(data)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+fn put(path: &Path, contents: Option<&[u8]>) -> io::Result<()> {
+    match contents {
+        Some(bytes) => write(path, bytes),
+        None => fs::remove_file(path),
+    }
+}
+
+/// Commit the Markdown last. If any write fails, roll back the changed sidecars.
+pub(crate) fn replace_document(
+    md: &Path,
+    text: &str,
+    sidecars: &[(PathBuf, Option<Vec<u8>>)],
+) -> io::Result<()> {
+    let mut changed = Vec::new();
+    let result = (|| {
+        for (path, bytes) in sidecars {
+            let before = read_optional(path)?;
+            if &before != bytes {
+                put(path, bytes.as_deref())?;
+                changed.push((path, before));
+            }
+        }
+        write(md, text.as_bytes())
+    })();
+    if let Err(error) = result {
+        let mut failure = error;
+        for (path, before) in changed.into_iter().rev() {
+            if let Err(e) = put(path, before.as_deref()) {
+                failure = io::Error::other(format!("{failure}; couldn't restore {}: {e}", path.display()));
+            }
+        }
+        return Err(failure);
+    }
+    Ok(())
 }
 
 fn unique() -> String {

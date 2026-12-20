@@ -291,6 +291,26 @@ fn template_slugs() {
     assert_eq!(slug("!!!"), "");
 }
 
+#[test]
+fn gallery_samples_render_with_their_own_templates() {
+    let mut engine = Engine::new();
+    for &(id, markdown) in SAMPLES {
+        let req = Request {
+            markdown: markdown.into(),
+            template: Some(id.into()),
+            ..Request::default()
+        };
+        let out = engine.run(&req, false).unwrap_or_else(|e| panic!("{id}: {e}"));
+        assert_eq!(out.template, id);
+        assert!(!out.doc.pages().is_empty(), "{id}");
+        assert!(
+            !out.warnings.iter().any(|w| w.contains("unknown label")),
+            "{id}: {:?}",
+            out.warnings
+        );
+    }
+}
+
 /// A custom template reaches the PDF, the preview and Word; a user template's edits show at the
 /// next compile.
 #[test]

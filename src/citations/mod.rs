@@ -55,9 +55,26 @@ pub fn write(p: &Path, b: &str) -> Result<(), String> {
 /// The web page a reference links to, if its URL is one.
 pub fn website(r: &Reference) -> Option<&str> {
     let u = r.url.as_str();
-    (u.len() > 8
-        && (u[..7].eq_ignore_ascii_case("http://") || u[..8].eq_ignore_ascii_case("https://")))
+    let (scheme, address) = u.split_once("://")?;
+    (!address.is_empty()
+        && (scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")))
     .then_some(u)
+}
+
+#[test]
+fn website_only_accepts_web_addresses() {
+    for (url, allowed) in [
+        ("HTTP://x", true),
+        ("https://例子.com", true),
+        ("file:///tmp/test", false),
+        ("文献の場所", false),
+    ] {
+        let r = Reference {
+            url: url.into(),
+            ..Default::default()
+        };
+        assert_eq!(website(&r), allowed.then_some(url));
+    }
 }
 
 /// The kinds of file a reference's link opens in their app. Others (an app, a script) are only
@@ -107,9 +124,10 @@ pub fn open_source_file(bib: &Path, r: &Reference, page: &str, cx: &mut App) -> 
 
 /// Where a reference came from (Zotero or entered by hand), and buttons opening the website or
 /// file it links to. `on_error` hears why a file can't open.
-pub fn source_links(
+pub(super) fn source_links(
     r: &Reference,
     bib: &Path,
+    locator: &str,
     on_error: impl Fn(String, &mut App) + 'static,
 ) -> Div {
     let t = theme();
@@ -160,12 +178,13 @@ pub fn source_links(
             )
         })
         .when(!r.file.is_empty(), |d| {
-            let (r, bib) = (r.clone(), bib.to_path_buf());
+            let (r, bib, locator) = (r.clone(), bib.to_path_buf(), locator.to_owned());
             d.child(
                 link(id("file"), "file-text", format!("Open {}", r.file)).on_click(
                     move |_, _, cx| {
                         cx.stop_propagation();
-                        if let Err(e) = open_source_file(&bib, &r, "", cx) {
+                        let page = zotero::locator_page(&locator);
+                        if let Err(e) = open_source_file(&bib, &r, &page, cx) {
                             on_error(format!("Open file: {e}"), cx);
                         }
                     },

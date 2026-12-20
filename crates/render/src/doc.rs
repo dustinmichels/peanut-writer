@@ -1192,7 +1192,7 @@ fn goldmark_quirks(src: &str) -> Option<String> {
     Some(lines.join("\n"))
 }
 
-fn is_delimiter_row(line: &str) -> bool {
+pub(crate) fn is_delimiter_row(line: &str) -> bool {
     let l = line.trim();
     l.contains('|')
         && l.contains('-')

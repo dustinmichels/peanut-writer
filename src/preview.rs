@@ -33,21 +33,21 @@ pub enum PreviewEvent {
     Updated,
 }
 
-struct PageView {
-    page: Page,
-    image: Option<Arc<RenderImage>>,
+struct Raster {
+    key: u64,
+    density: f32,
+    image: Arc<RenderImage>,
 }
 
 pub struct Preview {
     engine: Arc<Mutex<Engine>>,
-    pages: Vec<PageView>,
-    /// Pixels per pt of the current rasters.
-    density: f32,
+    pages: Vec<Page>,
+    images: HashMap<usize, Raster>,
+    drawing: bool,
     scroll: ScrollHandle,
     pub zoom: Zoom,
     in_flight: bool,
     pending: Option<Request>,
-    last_request: Option<Request>,
     pub rendering: bool,
     pub error: Option<String>,
     pub warnings: Vec<String>,
@@ -56,7 +56,6 @@ pub struct Preview {
     /// The offset we set programmatically, so it isn't echoed back as a user scroll.
     synced_offset: Option<Pixels>,
     last_offset: Pixels,
-    retired: Vec<Arc<RenderImage>>,
 }
 
 impl EventEmitter<PreviewEvent> for Preview {}
@@ -66,12 +65,12 @@ impl Preview {
         Self {
             engine: Arc::new(Mutex::new(Engine::new())),
             pages: Vec::new(),
-            density: 0.,
+            images: HashMap::new(),
+            drawing: false,
             scroll: ScrollHandle::new(),
             zoom: Zoom::Fit,
             in_flight: false,
             pending: None,
-            last_request: None,
             rendering: false,
             error: None,
             warnings: Vec::new(),
@@ -79,7 +78,6 @@ impl Preview {
             template: "classic".into(),
             synced_offset: None,
             last_offset: px(0.),
-            retired: Vec::new(),
         }
     }
 
@@ -105,37 +103,15 @@ impl Preview {
     fn start(&mut self, req: Request, window: &mut Window, cx: &mut Context<Self>) {
         self.in_flight = true;
         let engine = self.engine.clone();
-        let density = self.wanted_density(window);
-        let have: HashMap<u64, Arc<RenderImage>> = if density == self.density {
-            self.pages
-                .iter()
-                .filter_map(|p| Some((p.page.key, p.image.clone()?)))
-                .collect()
-        } else {
-            HashMap::new()
-        };
-        self.last_request = Some(req.clone());
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move {
-                    let out = engine.lock().unwrap().compile(&req)?;
-                    let images: Vec<Option<Arc<RenderImage>>> = out
-                        .pages
-                        .iter()
-                        .map(|p| {
-                            have.get(&p.key)
-                                .cloned()
-                                .or_else(|| Some(raster(p, density)))
-                        })
-                        .collect();
-                    Ok::<_, String>((out, images))
-                })
+                .spawn(async move { engine.lock().unwrap().compile(&req) })
                 .await;
             this.update_in(cx, |this, window, cx| {
                 this.in_flight = false;
                 match result {
-                    Ok((out, images)) => {
+                    Ok(out) => {
                         this.error = None;
                         this.warnings = out.warnings;
                         // A malformed Name.bib doesn't stop the preview; it's a note instead.
@@ -144,34 +120,10 @@ impl Preview {
                         }
                         this.outline = out.outline;
                         this.template = out.template;
-                        let old = std::mem::take(&mut this.pages);
-                        this.density = density;
-                        this.pages = out
-                            .pages
-                            .into_iter()
-                            .zip(images)
-                            .map(|(page, image)| PageView { page, image })
-                            .collect();
-                        let live: std::collections::HashSet<_> = this
-                            .pages
-                            .iter()
-                            .filter_map(|p| p.image.as_ref().map(|i| i.id))
-                            .collect();
-                        this.retired.extend(
-                            old.into_iter()
-                                .filter_map(|p| p.image)
-                                .filter(|i| !live.contains(&i.id)),
-                        );
+                        this.pages = out.pages;
                     }
                     Err(e) => this.error = Some(e),
                 }
-                // Free GPU textures of pages no longer shown, a frame later so none is mid-paint.
-                let retired = std::mem::take(&mut this.retired);
-                window.on_next_frame(move |window, _| {
-                    for image in retired {
-                        window.drop_image(image).ok();
-                    }
-                });
                 match this.pending.take() {
                     Some(next) => this.start(next, window, cx),
                     None => this.rendering = false,
@@ -184,13 +136,54 @@ impl Preview {
         .detach();
     }
 
+    /// Keep visible pages plus one neighbor on each side. One job at a time lets a
+    /// scroll or zoom redirect work without queuing a whole book of obsolete images.
+    fn draw_visible(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let scale = self.scale();
+        let top = f32::from(-self.scroll.offset().y);
+        let bottom = top + f32::from(self.scroll.bounds().size.height);
+        let visible = visible_pages(self.pages.iter().map(|p| p.height_pt * scale), top, bottom);
+        let keep = visible.start.saturating_sub(1)..(visible.end + 1).min(self.pages.len());
+        self.images.retain(|ix, r| {
+            if keep.contains(ix) {
+                return true;
+            }
+            retire(r.image.clone(), window);
+            false
+        });
+        if self.drawing {
+            return;
+        }
+        let density = self.wanted_density(window);
+        let Some(ix) = visible.chain(keep).find(|i| {
+            self.images.get(i).is_none_or(|r| r.key != self.pages[*i].key || r.density != density)
+        }) else {
+            return;
+        };
+        let page = self.pages[ix].clone();
+        let key = page.key;
+        self.drawing = true;
+        cx.spawn_in(window, async move |this, cx| {
+            let image = cx.background_executor().spawn(async move { raster(&page, density) }).await;
+            this.update_in(cx, |this, window, cx| {
+                this.drawing = false;
+                if this.pages.get(ix).is_some_and(|p| p.key == key)
+                    && let Some(old) = this.images.insert(ix, Raster { key, density, image })
+                {
+                    retire(old.image, window);
+                }
+                cx.notify();
+            }).ok();
+        }).detach();
+    }
+
     /// Screen pixels per pt of the page at this zoom.
     fn scale(&self) -> f32 {
         match self.zoom {
             Zoom::Scale(s) => s,
             Zoom::Fit => {
                 let width = f32::from(self.scroll.bounds().size.width);
-                let page_w = self.pages.first().map_or(595., |p| p.page.width_pt);
+                let page_w = self.pages.first().map_or(595., |p| p.width_pt);
                 if width <= 0. {
                     1.
                 } else {
@@ -230,14 +223,14 @@ impl Preview {
         let mut out: Vec<(f32, f32)> = vec![(0., 0.)];
         let mut top = PAD_TOP;
         for p in &self.pages {
-            for &(line, y) in &p.page.marks {
+            for &(line, y) in &p.marks {
                 let line = line.saturating_sub(1) as f32;
                 let y = top + y * scale;
                 if out.last().is_none_or(|&(l, py)| line > l && y >= py) {
                     out.push((line, y));
                 }
             }
-            top += p.page.height_pt * scale + PAGE_GAP;
+            top += p.height_pt * scale + PAGE_GAP;
         }
         out
     }
@@ -260,36 +253,35 @@ impl Preview {
         let top = PAD_TOP
             + self.pages[..ix]
                 .iter()
-                .map(|p| p.page.height_pt * scale + PAGE_GAP)
+                .map(|p| p.height_pt * scale + PAGE_GAP)
                 .sum::<f32>();
         let content_y =
             f32::from(e.position().y - self.scroll.bounds().origin.y - self.scroll.offset().y);
         let y_pt = (content_y - top) / scale;
         // Pages are centered in the padded column, as wide as the widest page.
-        let widest = self.pages.iter().map(|p| p.page.width_pt).fold(0., f32::max);
+        let widest = self.pages.iter().map(|p| p.width_pt).fold(0., f32::max);
         let inner = f32::from(self.scroll.bounds().size.width).max(widest * scale + 2. * SIDE);
-        let left = (inner - view.page.width_pt * scale) / 2.;
+        let left = (inner - view.width_pt * scale) / 2.;
         let content_x =
             f32::from(e.position().x - self.scroll.bounds().origin.x - self.scroll.offset().x);
         let x_pt = (content_x - left) / scale;
-        match view.page.link_at(x_pt, y_pt) {
+        match view.link_at(x_pt, y_pt) {
             Some(LinkTarget::Url(url)) => return cx.open_url(url),
             Some(&LinkTarget::Position { page, y_pt }) => {
                 let Some(target) = self.pages.get(page) else {
                     return;
                 };
                 let line = target
-                    .page
                     .marks
                     .iter()
                     .rev()
                     .find(|&&(_, y)| y <= y_pt + 4.)
-                    .or(target.page.marks.first())
+                    .or(target.marks.first())
                     .map(|&(line, _)| line);
                 let top = PAD_TOP
                     + self.pages[..page]
                         .iter()
-                        .map(|p| p.page.height_pt * scale + PAGE_GAP)
+                        .map(|p| p.height_pt * scale + PAGE_GAP)
                         .sum::<f32>();
                 let max = f32::from(self.scroll.max_offset().y);
                 let y = px((top + y_pt * scale - 12.).clamp(0., max.max(0.)));
@@ -304,12 +296,11 @@ impl Preview {
             None => {}
         }
         if let Some(&(line, _)) = view
-            .page
             .marks
             .iter()
             .rev()
             .find(|&&(_, y)| y <= y_pt + 4.)
-            .or(view.page.marks.first())
+            .or(view.marks.first())
         {
             cx.emit(PreviewEvent::Clicked(line.saturating_sub(1) as usize));
         }
@@ -338,6 +329,29 @@ fn interpolate(anchors: &[(f32, f32)], x: f32, inverse: bool) -> f32 {
     }
 }
 
+fn visible_pages(heights: impl Iterator<Item = f32>, top: f32, bottom: f32) -> std::ops::Range<usize> {
+    let mut y = PAD_TOP;
+    let mut range = 0..0;
+    for height in heights {
+        if y > bottom {
+            break;
+        }
+        range.end += 1;
+        y += height;
+        if y < top {
+            range.start += 1;
+        }
+        y += PAGE_GAP;
+    }
+    range
+}
+
+fn retire(image: Arc<RenderImage>, window: &mut Window) {
+    window.on_next_frame(move |window, _| {
+        window.drop_image(image).ok();
+    });
+}
+
 fn raster(page: &Page, density: f32) -> Arc<RenderImage> {
     let (w, h, bgra) = render::rasterize(page, density);
     let buffer = ImageBuffer::from_raw(w, h, bgra).expect("rasterize returns w*h*4 bytes");
@@ -355,16 +369,7 @@ impl Render for Preview {
                 cx.emit(PreviewEvent::Scrolled(line));
             }
         }
-        // Zoomed or resized enough to need sharper (or lighter) rasters.
-        if !self.pages.is_empty()
-            && !self.in_flight
-            && self.wanted_density(window) != self.density
-            && let Some(req) = self.last_request.clone()
-        {
-            self.rendering = true;
-            self.start(req, window, cx);
-        }
-
+        self.draw_visible(window, cx);
         let scale = self.scale();
         let t = theme();
         div()
@@ -384,8 +389,8 @@ impl Render for Preview {
                     .pb(px(40.))
                     .px(px(SIDE))
                     .children(self.pages.iter().enumerate().map(|(ix, p)| {
-                        let w = px(p.page.width_pt * scale);
-                        let h = px(p.page.height_pt * scale);
+                        let w = px(p.width_pt * scale);
+                        let h = px(p.height_pt * scale);
                         div()
                             .id(("page", ix))
                             .flex_none()
@@ -396,8 +401,8 @@ impl Render for Preview {
                             .on_click(cx.listener(move |this, e, window, cx| {
                                 this.on_click_page(ix, e, window, cx)
                             }))
-                            .when_some(p.image.clone(), |d, image| {
-                                d.child(img(image).size_full().object_fit(ObjectFit::Fill))
+                            .when_some(self.images.get(&ix), |d, raster| {
+                                d.child(img(raster.image.clone()).size_full().object_fit(ObjectFit::Fill))
                             })
                     })),
             )
@@ -407,6 +412,16 @@ impl Render for Preview {
 #[cfg(test)]
 mod tests {
     use super::interpolate;
+
+    #[test]
+    fn viewport_skips_offscreen_pages_and_handles_gaps() {
+        use super::visible_pages;
+        let book = || std::iter::repeat_n(800., 350);
+        assert_eq!(visible_pages(book(), 0., 900.), 0..2);
+        assert_eq!(visible_pages(book(), 830., 840.), 1..1);
+        assert_eq!(visible_pages(book(), 26. + 349. * 818., 350. * 818.), 349..350);
+        assert_eq!(visible_pages([100., 200., 300.].into_iter(), 128., 365.), 1..3);
+    }
 
     #[test]
     fn interpolates_both_ways_and_clamps() {

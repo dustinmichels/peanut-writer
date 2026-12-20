@@ -113,7 +113,7 @@ impl Oxfmt {
         let out = put_equation_attrs(&formatted, &attrs).ok_or("formatting would lose equation labels")?;
         // oxfmt reads some Markdown differently from the app: there its
         // layout would change the document, so it's not used.
-        if reading(&out) != reading(src) {
+        if block_boundaries(&out) != block_boundaries(src) || reading(&out) != reading(src) {
             return Err("formatting would change how the document reads, so it's left as written".into());
         }
         Ok(out)
@@ -156,6 +156,31 @@ impl Oxfmt {
         }
         std::fs::read_to_string(&file).map_err(|e| e.to_string())
     }
+}
+
+/// Goldmark ends an unmarked quote/list at a display equation, and allows
+/// pipeless continuation rows in list tables. The Rust parser can otherwise
+/// consider oxfmt's reparenting of those lines a harmless whitespace change.
+fn block_boundaries(src: &str) -> (usize, usize) {
+    let mut fence = String::new();
+    let mut margin_math = 0;
+    let mut lazy_rows = 0;
+    let mut in_table = false;
+    for line in src.lines() {
+        if fence_line(line, &mut fence) || !fence.is_empty() || line.trim().is_empty() {
+            in_table = false;
+            continue;
+        }
+        if line.starts_with("$$") {
+            margin_math += 1;
+        }
+        if line.contains('|') {
+            in_table |= crate::doc::is_delimiter_row(line.trim_start_matches([' ', '\t', '>']));
+        } else if in_table {
+            lazy_rows += 1;
+        }
+    }
+    (margin_math, lazy_rows)
 }
 
 /// The document `src` describes, as the renderers see it, without source
@@ -540,9 +565,8 @@ mod tests {
     #[test]
     fn format_leaves_what_it_would_change() {
         let Ok(o) = Oxfmt::find() else { return };
-        // shortcut: the Go test's list-table-with-lazy-row case is left out: doc.rs
-        // doesn't yet read a pipeless row as part of a list's table, as Go's doc does.
         for src in [
+            "1. | a | b |\n   |---|---|\n   | 1 | 2 |\nA row of the table, without pipes\n",
             "- item\n$$ x $$ {#eq:a}\n",
             "> quote\n$$ x $$\n",
             "Text\n\n$$\nx\n",

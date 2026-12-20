@@ -23,44 +23,44 @@ pub fn entries(src: &str) -> Vec<Entry> {
             break;
         };
         let typ = src[start + 1..open].trim().to_lowercase();
-        let end = closing(b, open);
-        i = end;
         if typ.is_empty() || typ.contains([' ', '\t', '\n', '@']) {
             i = start + 1;
             continue;
         }
+        let close = closing(b, open);
+        i = close.map_or(src.len(), |j| j + 1);
         if matches!(typ.as_str(), "comment" | "string" | "preamble") {
             continue;
         }
-        let body = &src[open + 1..(end - 1).max(open + 1)];
+        let body = &src[open + 1..close.unwrap_or(src.len())];
         let key = body.split(',').next().unwrap_or_default().trim();
         if !key.is_empty() {
             out.push(Entry {
                 key: key.to_string(),
-                text: src[start..end].trim().to_string(),
+                text: src[start..i].trim().to_string(),
             });
         }
     }
     out
 }
 
-/// The offset just past the bracket matching the one at `src[open]`, or `src.len()` when it
-/// isn't closed.
-fn closing(src: &[u8], open: usize) -> usize {
+/// The matching bracket's byte offset. An unfinished entry may end in a multibyte character.
+fn closing(src: &[u8], open: usize) -> Option<usize> {
     let want = if src[open] == b'(' { b')' } else { b'}' };
-    let mut depth = 0;
+    let (mut depth, mut quoted) = (0, false);
     let mut j = open + 1;
     while j < src.len() {
         match src[j] {
             b'\\' => j += 1,
             b'{' => depth += 1,
             b'}' if depth > 0 => depth -= 1,
-            c if c == want && depth == 0 => return j + 1,
+            b'"' if want == b')' && depth == 0 => quoted = !quoted,
+            c if c == want && depth == 0 && !quoted => return Some(j),
             _ => {}
         }
         j += 1;
     }
-    src.len()
+    None
 }
 
 /// The keys of `src`'s entries.
@@ -136,8 +136,8 @@ pub fn fields(e: &Entry) -> (String, Vec<Field>) {
         return (String::new(), Vec::new());
     };
     let typ = src[..open].trim_start_matches('@').trim().to_lowercase();
-    let end = closing(src.as_bytes(), open);
-    let body = &src[open + 1..(end - 1).max(open + 1)];
+    let end = closing(src.as_bytes(), open).unwrap_or(src.len());
+    let body = &src[open + 1..end];
     let bb = body.as_bytes();
     let Some(comma) = body.find(',') else {
         return (typ, Vec::new());
@@ -188,10 +188,12 @@ fn delimited(raw: &str) -> Option<&str> {
     if b.len() < 2 {
         return None;
     }
-    let inner = &raw[1..raw.len() - 1];
-    ((b[0] == b'{' && closing(b, 0) == b.len())
-        || (b[0] == b'"' && b[b.len() - 1] == b'"' && !inner.contains('"')))
-    .then_some(inner)
+    if b[0] == b'{' && closing(b, 0) == Some(b.len() - 1) {
+        return Some(&raw[1..raw.len() - 1]);
+    }
+    raw.strip_prefix('"')?
+        .strip_suffix('"')
+        .filter(|s| !s.contains('"'))
 }
 
 /// An entry of type `typ` and `key`, its fields' values in braces.
@@ -227,7 +229,8 @@ pub fn balanced(s: &str) -> bool {
         }
         i += 1;
     }
-    depth == 0
+    // A trailing unpaired backslash would escape the field's closing brace.
+    depth == 0 && i == b.len()
 }
 
 #[cfg(test)]
@@ -246,6 +249,24 @@ mod tests {
         let (typ, fs) = fields(&es[1]);
         assert_eq!(typ, "book");
         assert_eq!(fs, [Field::new("title", "B")]);
+    }
+
+    #[test]
+    fn quoted_parentheses_do_not_end_the_entry() {
+        let es = entries("@book(k, title=\"A (short) story\", year=2024)");
+        let (_, fs) = fields(&es[0]);
+        assert_eq!(fs[0].get(), "A (short) story");
+        assert_eq!(fs[1].get(), "2024");
+    }
+
+    #[test]
+    fn unfinished_unicode_fields_keep_the_last_character() {
+        for raw in ["café", "{café", "東京"] {
+            let es = entries(&format!("@book{{k, title={raw}"));
+            assert_eq!(fields(&es[0]).1[0].get(), raw);
+        }
+        assert!(!balanced("trailing\\"));
+        assert!(balanced("escaped\\\\"));
     }
 
     #[test]

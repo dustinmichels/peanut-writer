@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build target/release/bundle/Peanut Writer.app: the release `pw` binary, packaging/Info.plist
+# Build target/release/bundle/PW.app: the release `pw` binary, packaging/Info.plist
 # (document types for .peanut packages and .md files) stamped with Cargo's version, and
 # AppIcon.icns made from packaging/appicon.png (1024×1024) with iconutil. macOS only.
 #
@@ -10,16 +10,21 @@ cd "$(dirname "$0")/.."
 
 [ "$(uname -s)" = Darwin ] || { echo "bundle: the app only builds on macOS" >&2; exit 1; }
 
-name="Peanut Writer"
+name="PW"
 out=target/release/bundle
 app="$out/$name.app"
 version=$(cargo pkgid | sed 's/.*[#@]//')
 
-cargo build --release
+cargo build --locked --release
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/release/pw "$app/Contents/MacOS/pw"
+formatter=$(mise which oxfmt)
+file -L "$formatter" | grep -q 'Mach-O' || { echo "Run mise install to get native oxfmt" >&2; exit 1; }
+cp -L "$formatter" "$app/Contents/MacOS/oxfmt"
+mkdir -p "$app/Contents/Resources/licenses/oxfmt"
+cp packaging/oxfmt.LICENSE "$app/Contents/Resources/licenses/oxfmt/LICENSE"
 
 iconset=$(mktemp -d)/AppIcon.iconset
 mkdir -p "$iconset"
@@ -38,12 +43,12 @@ plutil -lint -s "$plist"
 xattr -cr "$app"
 
 if [ -n "${CODESIGN_IDENTITY:-}" ]; then
+  codesign --force --options runtime --timestamp --sign "$CODESIGN_IDENTITY" "$app/Contents/MacOS/oxfmt"
   codesign --force --options runtime --timestamp --sign "$CODESIGN_IDENTITY" "$app"
 else
+  codesign --force --sign - "$app/Contents/MacOS/oxfmt"
   codesign --force --sign - "$app"
 fi
 codesign --verify --deep --strict "$app"
 
-# Tell Launch Services about the document types now, not on first launch.
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app" || true
 echo "built $app ($version)"

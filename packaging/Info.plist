@@ -9,11 +9,11 @@
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.dustinmichels.peanutwriter</string>
+	<string>com.dustinmichels.pw</string>
 	<key>CFBundleName</key>
-	<string>Peanut Writer</string>
+	<string>PW</string>
 	<key>CFBundleDisplayName</key>
-	<string>Peanut Writer</string>
+	<string>PW</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -38,7 +38,7 @@
 			<key>CFBundleTypeIconFile</key>
 			<string>AppIcon</string>
 			<key>LSHandlerRank</key>
-			<string>Owner</string>
+			<string>Alternate</string>
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.dustinmichels.peanut-writer.document</string>

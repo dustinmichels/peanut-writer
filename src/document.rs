@@ -142,7 +142,7 @@ pub fn pictures(markdown: &str, dir: &Path) -> Vec<PathBuf> {
 
 /// Copies the pictures `markdown` shows from folder `from` to the same place under `to`, keeping
 /// any already there.
-pub fn copy_pictures(markdown: &str, from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn copy_pictures(markdown: &str, from: &Path, to: &Path) -> io::Result<()> {
     if from == to {
         return Ok(());
     }
@@ -150,14 +150,25 @@ pub fn copy_pictures(markdown: &str, from: &Path, to: &Path) -> io::Result<()> {
         let Ok(rel) = src.strip_prefix(from) else {
             continue;
         };
-        let dst = to.join(rel);
-        if dst.exists() || !src.is_file() {
+        if rel.components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
             continue;
         }
-        if let Some(dir) = dst.parent() {
-            std::fs::create_dir_all(dir)?;
+        let dst = to.join(rel);
+        if std::fs::symlink_metadata(&dst).is_ok() {
+            continue;
         }
-        crate::atomicfile::write(&dst, &std::fs::read(&src)?)?;
+        // Never write through a linked subfolder in a package being restored or replaced.
+        let mut parent = to.to_path_buf();
+        for part in rel.parent().into_iter().flat_map(Path::components) {
+            parent.push(part);
+            match std::fs::symlink_metadata(&parent) {
+                Ok(m) if m.is_dir() => {}
+                Ok(_) => return Err(io::Error::other(format!("{} isn't a folder", parent.display()))),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => std::fs::create_dir(&parent)?,
+                Err(e) => return Err(e),
+            }
+        }
+        crate::backup::copy_file(&src, &dst, std::fs::metadata(&src)?.modified()?)?;
     }
     Ok(())
 }
@@ -165,57 +176,43 @@ pub fn copy_pictures(markdown: &str, from: &Path, to: &Path) -> io::Result<()> {
 /// The sidecars Save As brings along to the new document (a replaced document's are removed).
 pub const CARRIED: [&str; 3] = ["bib", "settings.json", "template.json"];
 
-pub fn carry_sidecars(from: Option<&Path>, to: &Path) -> io::Result<()> {
+pub fn save_as(from: Option<&Path>, base_dir: Option<&Path>, to: &Path, text: &str) -> io::Result<()> {
+    let dir = to.parent().unwrap_or(Path::new("."));
+    std::fs::create_dir_all(dir)?;
+    let mut sidecars = Vec::new();
     for ext in CARRIED {
-        let dst = sidecar(to, ext);
-        let src = from.map(|f| sidecar(f, ext));
-        if src.as_deref() == Some(dst.as_path()) {
-            continue;
-        }
-        match std::fs::remove_file(&dst) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-            _ => {}
-        }
-        if let Some(src) = src {
-            match std::fs::read(&src) {
-                Ok(b) => crate::atomicfile::write(&dst, &b)?,
-                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                Err(e) => return Err(e),
-            }
-        }
+        let bytes = match from {
+            Some(md) => crate::atomicfile::read_optional(&sidecar(md, ext))?,
+            None => None,
+        };
+        sidecars.push((sidecar(to, ext), bytes));
     }
-    Ok(())
+    if let Some(base) = base_dir {
+        copy_pictures(text, base, dir)?;
+    }
+    crate::atomicfile::replace_document(to, text, &sidecars)
 }
 
 /// Gives `content` the core properties it lacks: a title (the document's name in title case),
 /// `author` and `today`. One already given, even hidden, is kept.
 pub fn fill_properties(content: &str, name: &str, author: &str, today: &str) -> String {
-    let (mut lines, tail): (Vec<String>, String) = match content.strip_prefix("---\n") {
-        Some(rest) => {
-            let all: Vec<&str> = rest.split('\n').collect();
-            match all
-                .iter()
-                .position(|l| matches!(l.trim(), "---" | "..."))
-            {
-                Some(i) => (
-                    all[..i].iter().map(|s| s.to_string()).collect(),
-                    all[i..].join("\n"),
-                ),
-                None => (Vec::new(), String::new()),
+    let nl = if content.starts_with("---\r\n") { "\r\n" } else { "\n" };
+    // Stop at the closing fence: autosave shouldn't split and rejoin the entire body.
+    let mut lines = Vec::new();
+    let mut tail = None;
+    if let Some(mut rest) = content.strip_prefix("---").and_then(|s| s.strip_prefix(nl)) {
+        for line in rest.split_inclusive('\n') {
+            if matches!(line.trim(), "---" | "...") {
+                tail = Some(rest);
+                break;
             }
+            lines.push(line.trim_end_matches(['\r', '\n']).to_owned());
+            rest = &rest[line.len()..];
         }
-        None => (Vec::new(), String::new()),
-    };
-    let tail = if tail.is_empty() {
-        let gap = if !content.is_empty() && !content.starts_with('\n') {
-            "\n"
-        } else {
-            ""
-        };
-        format!("---\n{gap}{content}")
-    } else {
-        tail
-    };
+        if tail.is_none() {
+            lines.clear();
+        }
+    }
     let key_at = |lines: &[String], key: &str| -> (Option<usize>, bool) {
         for (i, l) in lines.iter().enumerate() {
             if let Some((k, v)) = l.split_once(':')
@@ -258,7 +255,24 @@ pub fn fill_properties(content: &str, name: &str, author: &str, today: &str) -> 
     if !changed {
         return content.to_string();
     }
-    format!("---\n{}\n{tail}", lines.join("\n"))
+    let mut result = String::with_capacity(content.len() + 128);
+    result.push_str("---");
+    result.push_str(nl);
+    for line in lines {
+        result.push_str(&line);
+        result.push_str(nl);
+    }
+    if let Some(tail) = tail {
+        result.push_str(tail);
+    } else {
+        result.push_str("---");
+        result.push_str(nl);
+        if !content.is_empty() && !content.starts_with(nl) {
+            result.push_str(nl);
+        }
+        result.push_str(content);
+    }
+    result
 }
 
 /// A front matter value, quoted when YAML would read it as something else.
@@ -284,13 +298,21 @@ pub fn default_author() -> String {
     if let Some(a) = crate::settings::global().author {
         return a.trim().to_string();
     }
-    std::process::Command::new("id")
-        .arg("-F")
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .unwrap_or_default()
+    account_name().to_string()
+}
+
+/// Avoid launching a subprocess on every autosave.
+pub(crate) fn account_name() -> &'static str {
+    static NAME: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        std::process::Command::new("id")
+            .arg("-F")
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default()
+    });
+    &NAME
 }
 
 /// A file's version as (size, modified), to notice outside edits without reading it.
@@ -323,9 +345,31 @@ mod tests {
         let full = "---\ntitle: T\nauthor: A\ndate: D\n---\n";
         assert_eq!(fill_properties(full, "n", "B", "E"), full);
         assert_eq!(
+            fill_properties("---\r\ntitle: T\r\n---\r\nBody", "n", "A", "D"),
+            "---\r\ntitle: T\r\nauthor: A\r\ndate: D\r\n---\r\nBody"
+        );
+        assert_eq!(
             fill_properties("", "a: b", "", ""),
             "---\ntitle: \"A: B\"\n---\n"
         );
+    }
+
+    #[test]
+    fn failed_save_as_restores_replaced_sidecars() {
+        let dir = crate::atomicfile::test_dir();
+        let from = dir.join("Draft.md");
+        let to = dir.join("Book.peanut/Book.md");
+        std::fs::create_dir_all(&to).unwrap(); // the final Markdown write must fail
+        let bib = sidecar(&to, "bib");
+        let settings = sidecar(&to, "settings.json");
+        std::fs::write(&bib, "old references").unwrap();
+        std::fs::write(&settings, "{}").unwrap();
+        std::fs::write(sidecar(&from, "bib"), "new references").unwrap();
+        std::fs::write(sidecar(&from, "template.json"), "{}").unwrap();
+        assert!(save_as(Some(&from), None, &to, "new").is_err());
+        assert_eq!(std::fs::read_to_string(bib).unwrap(), "old references");
+        assert_eq!(std::fs::read_to_string(settings).unwrap(), "{}");
+        assert!(!sidecar(&to, "template.json").exists());
     }
 
     #[test]

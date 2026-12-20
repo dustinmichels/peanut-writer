@@ -21,14 +21,6 @@ pub(super) struct History {
     pub backups: Vec<Backup>,
 }
 
-/// The sidecars a version keeps beside the text: its settings and customized template.
-fn version_sidecars(md: &Path) -> Vec<PathBuf> {
-    ["settings.json", "template.json"]
-        .iter()
-        .map(|ext| document::sidecar(md, ext))
-        .collect()
-}
-
 /// `name`, or `name 2`, `name 3`… if a version has it already.
 fn unique_name(name: &str, taken: &[Version]) -> String {
     let free = |n: &str| !taken.iter().any(|v| v.name.eq_ignore_ascii_case(n));
@@ -93,7 +85,8 @@ impl Workspace {
         };
         let name = unique_name(&base, &versions::list(&md).unwrap_or_default());
         let engine = self.preview.read(cx).engine();
-        let req = self.request(cx);
+        // Focus on Section affects only the preview, never the saved version.
+        let text = self.editor.read(cx).text().to_string();
         self.flash(format!("Saving version “{name}”…"), cx);
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -101,19 +94,19 @@ impl Workspace {
                 .spawn({
                     let name = name.clone();
                     async move {
-                        let tmp = std::env::temp_dir().join(format!("pw-version-{}", std::process::id()));
-                        std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-                        let (docx, pdf) = (tmp.join("v.docx"), tmp.join("v.pdf"));
-                        {
+                        versions::save(&md, &name, text, |staged, markdown| {
+                            let req = render::Request {
+                                markdown,
+                                base_dir: md.parent().map(Path::to_path_buf),
+                                bibliography: Some(staged.with_extension("bib")),
+                                custom: crate::templates::read_custom(Some(staged)).map_err(std::io::Error::other)?,
+                                template: None,
+                            };
                             let mut engine = engine.lock().unwrap();
-                            engine.export_docx(&req, &docx)?;
-                            engine.export_pdf(&req, &pdf)?;
-                        }
-                        let read = |p: &Path| std::fs::read(p).map_err(|e| e.to_string());
-                        let saved = versions::save(&md, &name, &version_sidecars(&md), &read(&docx)?, &read(&pdf)?)
-                            .map_err(|e| e.to_string());
-                        std::fs::remove_dir_all(&tmp).ok();
-                        saved
+                            engine.export_docx(&req, &staged.with_extension("docx")).map_err(std::io::Error::other)?;
+                            engine.export_pdf(&req, &staged.with_extension("pdf")).map_err(std::io::Error::other)
+                        })
+                        .map_err(|e| e.to_string())
                     }
                 })
                 .await;
@@ -141,7 +134,7 @@ impl Workspace {
         let rx = window.prompt(
             PromptLevel::Warning,
             &format!("Open the version “{name}”?"),
-            Some("Its text, settings and template replace the document's. The current text goes to Backups first, and Undo brings it back."),
+            Some("Its text, references, settings and template replace the document's. The current text and references go to Backups first."),
             &["Open Version", "Cancel"],
             cx,
         );
@@ -150,13 +143,17 @@ impl Workspace {
                 return;
             }
             this.update_in(cx, |this, window, cx| {
-                if this.dirty {
-                    this.write_to(&md, window, cx);
+                if this.path.as_ref() != Some(&md) || (this.dirty && !this.write_to(&md, window, cx)) {
+                    return;
                 }
-                this.backup_now(&md);
-                match versions::restore(&md, &name, &version_sidecars(&md)) {
+                if let Err(e) = backup::backup(&md, chrono::Local::now()) {
+                    this.flash(format!("Couldn't back up the current document: {e}"), cx);
+                    return;
+                }
+                match versions::restore(&md, &name) {
                     Ok(text) => {
-                        this.load_text(&text, cx);
+                        this.load_text(text.trim_start_matches('\u{feff}'), cx);
+                        this.refresh_settings();
                         this.note_files();
                         this.typeset(window, cx);
                         this.flash(format!("Opened version “{name}”"), cx);
@@ -186,25 +183,12 @@ impl Workspace {
                 return;
             }
             this.update_in(cx, |this, window, cx| {
-                if this.dirty {
-                    this.write_to(&md, window, cx);
+                if this.path.as_ref() != Some(&md) || (this.dirty && !this.write_to(&md, window, cx)) {
+                    return;
                 }
-                this.backup_now(&md);
-                let restored = backup::restore(&md, &b).and_then(|(text, bib)| {
-                    let bib_path = document::sidecar(&md, "bib");
-                    match bib {
-                        Some(bib) => crate::atomicfile::write(&bib_path, &bib)?,
-                        None => match std::fs::remove_file(&bib_path) {
-                            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
-                            _ => {}
-                        },
-                    }
-                    crate::atomicfile::write(&md, text.as_bytes())?;
-                    Ok(text)
-                });
-                match restored {
+                match backup::open(&md, &b) {
                     Ok(text) => {
-                        this.load_text(&text, cx);
+                        this.load_text(text.trim_start_matches('\u{feff}'), cx);
                         this.note_files();
                         this.typeset(window, cx);
                         this.flash("Opened the backup".into(), cx);
@@ -216,15 +200,6 @@ impl Workspace {
             .ok();
         })
         .detach();
-    }
-
-    /// Backs up the saved document now (before its text is replaced).
-    fn backup_now(&mut self, md: &Path) {
-        let Ok(text) = std::fs::read_to_string(md) else { return };
-        let pictures = document::pictures(&text, md.parent().unwrap_or(md));
-        if let Err(e) = backup::backup(md, &pictures, chrono::Local::now()) {
-            eprintln!("pw: can't back up {}: {e}", md.display());
-        }
     }
 
     fn version_row(&self, v: &Version, ix: usize, cx: &mut Context<Self>) -> impl IntoElement {

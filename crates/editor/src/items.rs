@@ -355,9 +355,8 @@ fn note_label(s: &str) -> Option<(&str, usize)> {
 }
 
 /// The footnotes of a document, from its lines (with their starts) and kinds.
-pub fn footnotes(text: &str, starts: &[usize], kinds: &[Kind]) -> Notes {
+pub fn footnotes(lines: &[&str], starts: &[usize], kinds: &[Kind]) -> Notes {
     let mut out = Notes::default();
-    let lines: Vec<&str> = text.split('\n').collect();
     let mut l = 0;
     while l < lines.len() {
         let line = lines[l];
@@ -377,11 +376,7 @@ pub fn footnotes(text: &str, starts: &[usize], kinds: &[Kind]) -> Notes {
             {
                 e += 1;
             }
-            let end = if e < lines.len() {
-                starts[e]
-            } else {
-                text.len()
-            };
+            let end = starts[e - 1] + lines[e - 1].len() + usize::from(e < lines.len());
             let body: Vec<&str> = std::iter::once(&line[len + 1..])
                 .chain(lines[l + 1..e].iter().copied())
                 .map(str::trim)
@@ -407,9 +402,10 @@ pub fn footnotes(text: &str, starts: &[usize], kinds: &[Kind]) -> Notes {
         }
         l += 1;
     }
+    let defined: std::collections::HashSet<_> = out.notes.iter().map(|n| &n.label).collect();
     let mut n = 0;
     for (_, label) in &out.marks {
-        if !out.numbers.contains_key(label) && out.note(label).is_some() {
+        if !out.numbers.contains_key(label) && defined.contains(label) {
             n += 1;
             out.numbers.insert(label.clone(), n);
         }
@@ -613,7 +609,7 @@ mod tests {
         for l in &lines {
             starts.push(starts.last().unwrap() + l.len() + 1);
         }
-        let n = footnotes(doc, &starts, &kinds(&lines));
+        let n = footnotes(&lines, &starts, &kinds(&lines));
         assert_eq!(n.marks.len(), 4);
         assert_eq!(n.numbers.get("x"), Some(&1));
         assert_eq!(n.numbers.get("y"), Some(&2));

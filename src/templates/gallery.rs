@@ -18,8 +18,8 @@ pub enum TemplatesEvent {
     Pick(String),
     /// Done: the document uses this template (one undo step from the one it had).
     Choose(String),
-    /// Cancel: back to this template, the one it had.
-    Cancel(String),
+    /// Cancel: discard the temporary preview without editing the document.
+    Cancel,
     /// Keep the picked template and open Customize on it.
     Customize(String),
     /// Keep the picked template and build a new one from it in Template Studio.
@@ -30,9 +30,9 @@ pub enum TemplatesEvent {
 
 pub struct TemplatesDialog {
     focus: FocusHandle,
+    scroll: gpui::ScrollHandle,
     list: Vec<Template>,
     custom: Option<Custom>,
-    before: String,
     picked: String,
     tag: String,
     search: Entity<TextField>,
@@ -77,9 +77,9 @@ impl TemplatesDialog {
         search.focus_handle(cx).focus(window, cx);
         Self {
             focus: cx.focus_handle(),
+            scroll: gpui::ScrollHandle::new(),
             list: Self::all(custom.as_ref()),
             custom,
-            before: current.to_string(),
             picked: current.to_string(),
             tag: String::new(),
             search,
@@ -89,9 +89,14 @@ impl TemplatesDialog {
         }
     }
 
-    /// Every template, the document's own one first.
+    /// Keyboard navigation follows the displayed order: built-ins, then the document's and user's.
     fn all(custom: Option<&Custom>) -> Vec<Template> {
-        custom.map(Custom::template).into_iter().chain(templates::list()).collect()
+        let mut list = templates::list();
+        if let Some(c) = custom {
+            let at = list.partition_point(|t| t.builtin);
+            list.insert(at, c.template());
+        }
+        list
     }
 
     /// The tags with how many templates have each, by name; "" (All) first.
@@ -99,6 +104,7 @@ impl TemplatesDialog {
         let mut counts: std::collections::BTreeMap<String, usize> = Default::default();
         for t in &self.list {
             let mut seen: Vec<&String> = t.tags.iter().filter(|s| !s.is_empty()).collect();
+            seen.sort_unstable();
             seen.dedup();
             for s in seen {
                 *counts.entry(s.clone()).or_default() += 1;
@@ -115,6 +121,9 @@ impl TemplatesDialog {
             .iter()
             .filter(|t| self.tag.is_empty() || t.tags.contains(&self.tag))
             .filter(|t| {
+                if q.is_empty() {
+                    return true;
+                }
                 let text = format!("{} {} {}", t.name, t.description, t.tags.join(" ")).to_lowercase();
                 q.split_whitespace().all(|w| text.contains(w))
             })
@@ -130,13 +139,17 @@ impl TemplatesDialog {
     }
 
     fn step(&mut self, by: isize, cx: &mut Context<Self>) {
-        let ids: Vec<String> = self.shown(cx).iter().map(|t| t.id.clone()).collect();
-        if ids.is_empty() {
+        let shown = self.shown(cx);
+        if shown.is_empty() {
             return;
         }
-        let at = ids.iter().position(|i| *i == self.picked);
-        let next = at.map_or(0, |i| (i as isize + by).clamp(0, ids.len() as isize - 1) as usize);
-        self.pick(&ids[next].clone(), cx);
+        let at = shown.iter().position(|t| t.id == self.picked);
+        let next = at.map_or(0, |i| i.saturating_add_signed(by).min(shown.len() - 1));
+        let builtin = |t: &Template| t.builtin && t.id != templates::CUSTOM_ID;
+        let headers = 1 + usize::from(builtin(shown[0]) && !builtin(shown[next]));
+        self.scroll.scroll_to_item(next + headers);
+        let id = shown[next].id.clone();
+        self.pick(&id, cx);
     }
 
     fn done(&mut self, cx: &mut Context<Self>) {
@@ -144,10 +157,11 @@ impl TemplatesDialog {
     }
 
     fn cancel(&mut self, cx: &mut Context<Self>) {
-        cx.emit(TemplatesEvent::Cancel(self.before.clone()));
+        cx.emit(TemplatesEvent::Cancel);
     }
 
-    fn delete(&mut self, t: &Template, window: &mut Window, cx: &mut Context<Self>) {
+    fn delete(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(t) = self.list.iter().find(|t| t.id == id) else { return };
         let answer = window.prompt(
             PromptLevel::Warning,
             &format!("Delete the template “{}”?", t.name),
@@ -164,9 +178,6 @@ impl TemplatesDialog {
                 match templates::delete(&id) {
                     Ok(()) => {
                         this.list = Self::all(this.custom.as_ref());
-                        if this.before == id {
-                            this.before = templates::DEFAULT.into();
-                        }
                         if this.picked == id {
                             this.picked = templates::DEFAULT.into();
                         }
@@ -187,9 +198,10 @@ impl TemplatesDialog {
         let thumb = super::thumbnail(t, self.custom.as_ref(), cx);
         let id = t.id.clone();
         let mine = t.is_user();
-        let (reveal_dir, del) = (t.dir().map(|d| d.join("template.typ")), t.clone());
+        let (reveal_dir, del) = (t.dir().map(|d| d.join("template.typ")), t.id.clone());
         div()
             .id(SharedString::from(format!("tpl-{}", t.id)))
+            .flex_none()
             .flex()
             .gap(px(10.))
             .p(px(6.))
@@ -230,7 +242,8 @@ impl TemplatesDialog {
                         .child(
                             button(SharedString::from(format!("reveal-{}", t.id)), "folder-open")
                                 .tooltip(tooltip("Show in Finder: open the template's files"))
-                                .on_click(move |_, _, _| {
+                                .on_click(move |_, _, cx| {
+                                    cx.stop_propagation();
                                     if let Some(p) = &reveal_dir {
                                         super::reveal(p);
                                     }
@@ -239,7 +252,10 @@ impl TemplatesDialog {
                         .child(
                             button(SharedString::from(format!("delete-{}", t.id)), "trash-2")
                                 .tooltip(tooltip("Delete template"))
-                                .on_click(cx.listener(move |this, _, window, cx| this.delete(&del, window, cx))),
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    cx.stop_propagation();
+                                    this.delete(&del, window, cx);
+                                })),
                         ),
                 )
             })
@@ -254,9 +270,10 @@ impl Render for TemplatesDialog {
         if !tags.iter().any(|(n, _)| *n == self.tag) {
             self.tag.clear();
         }
-        let shown: Vec<Template> = self.shown(cx).into_iter().cloned().collect();
-        let (builtin, custom): (Vec<&Template>, Vec<&Template>) = shown.iter().partition(|t| t.builtin && t.id != templates::CUSTOM_ID);
-        let mut list = div().flex().flex_col().gap(px(4.));
+        let shown = self.shown(cx);
+        let (builtin, custom) = shown.split_at(shown.partition_point(|t| t.builtin && t.id != templates::CUSTOM_ID));
+        let mut list = div().id("template-list").w(px(380.)).flex_none().overflow_y_scroll()
+            .track_scroll(&self.scroll).flex().flex_col().gap(px(4.));
         if shown.is_empty() {
             let q = self.search.read(cx).text().trim().to_string();
             list = list.child(div().p(px(12.)).text_color(t.muted).child(format!("No templates match “{q}”.")));
@@ -328,7 +345,7 @@ impl Render for TemplatesDialog {
                                 .child(super::widgets::heading("Tags"))
                                 .child(div().id("tags").flex_1().overflow_y_scroll().child(tag_list)),
                         )
-                        .child(div().id("template-list").w(px(380.)).flex_none().overflow_y_scroll().child(list))
+                        .child(list)
                         .child(
                             div()
                                 .id("template-pages")

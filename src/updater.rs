@@ -17,8 +17,8 @@ use std::{
 
 use gpui::{App, AppContext, Entity, Global};
 
-pub const RELEASE_REPO: &str = "dustinmichels/peanut-writer";
-const DMG: &str = "Peanut-Writer.dmg";
+const RELEASE_REPO: &str = "dustinmichels/peanut-writer-gpui";
+const DMG: &str = "PW.dmg";
 const CHECKSUMS: &str = "checksums.txt";
 const INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 /// Folders beside the app an update is staged in.
@@ -33,7 +33,7 @@ pub struct Release {
     /// Why this copy can't replace itself (Update then downloads the disk image in the browser).
     pub cant_replace: Option<String>,
     dmg_url: String,
-    checksums_url: Option<String>,
+    checksums_url: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -213,7 +213,7 @@ fn latest(current: &str) -> Result<Option<Release>, String> {
         ),
         cant_replace: why_not_replaceable(),
         dmg_url,
-        checksums_url: asset(CHECKSUMS),
+        checksums_url: asset(CHECKSUMS).ok_or(format!("release {tag} has no {CHECKSUMS}"))?,
     }))
 }
 
@@ -287,8 +287,8 @@ fn stage_in(rel: &Release, bundle: &Path, dir: &Path) -> Result<PathBuf, String>
     io::copy(&mut res.body_mut().as_reader(), &mut file).map_err(|e| e.to_string())?;
     drop(file);
 
-    if let Some(url) = &rel.checksums_url {
-        let sums = ureq::get(url)
+    {
+        let sums = ureq::get(&rel.checksums_url)
             .header("User-Agent", "Peanut Writer")
             .call()
             .and_then(|mut r| r.body_mut().read_to_string())
@@ -309,12 +309,7 @@ fn stage_in(rel: &Release, bundle: &Path, dir: &Path) -> Result<PathBuf, String>
         .arg(&mnt)
         .arg(&dmg))?;
     let copied = (|| {
-        let app = std::fs::read_dir(&mnt)
-            .map_err(|e| e.to_string())?
-            .flatten()
-            .map(|e| e.path())
-            .find(|p| p.extension().is_some_and(|e| e == "app"))
-            .ok_or(format!("{DMG} holds no app"))?;
+        let app = mnt.join("PW.app");
         let new = dir.join(bundle.file_name().unwrap_or(app.as_os_str()));
         run(Command::new("ditto").arg(&app).arg(&new))?;
         Ok::<_, String>(new)
@@ -322,7 +317,10 @@ fn stage_in(rel: &Release, bundle: &Path, dir: &Path) -> Result<PathBuf, String>
     run(Command::new("hdiutil").args(["detach", "-quiet"]).arg(&mnt)).ok();
     let new = copied?;
     std::fs::remove_file(&dmg).ok();
-    run(Command::new("codesign").args(["--verify", "--deep", "--strict"]).arg(&new))
+    run(Command::new("codesign").args([
+        "--verify", "--deep", "--strict",
+        "-R=anchor apple generic and identifier \"com.dustinmichels.pw\" and certificate leaf[subject.OU] = \"LLM5F36KYW\"",
+    ]).arg(&new))
         .map_err(|e| format!("the new app's signature is broken: {e}"))?;
     Ok(new)
 }

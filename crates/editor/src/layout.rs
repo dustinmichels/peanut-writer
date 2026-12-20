@@ -164,8 +164,6 @@ pub struct Shaped {
     pub band: Option<Hsla>,
     /// A rule down the left edge, and its width (quotes, front matter).
     pub rule: Option<(Hsla, f32)>,
-    /// Right-aligns the text (a code fence's language).
-    pub right: bool,
     pub widget: Widget,
     /// Inline pictures (typeset math): where they start in the shown text, and their size.
     pub images: Vec<(usize, Picture, f32, f32)>,
@@ -343,7 +341,6 @@ pub fn hidden() -> Shaped {
         height: 0.,
         band: None,
         rule: None,
-        right: false,
         widget: Widget::None,
         images: Vec::new(),
     }
@@ -409,13 +406,12 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
         height: 0.,
         band: inp.tint.map(|c| c.opacity(0.12)).or(st.band),
         rule: inp.tint.map(|c| (c, 3.)).or(st.rule),
-        right: false,
         widget: Widget::None,
         images: Vec::new(),
     };
 
     // Lines drawn whole as something else while their Markdown is hidden.
-    if hidden {
+    if hidden || (inp.kind == Kind::Fence && !inp.show_markdown) {
         let avail = inp.width - 24.;
         let caption_line =
             |text: &str| shape_line(ts, text.to_string(), 13., UI_FONT, t.muted);
@@ -648,23 +644,25 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
             }
             Kind::Fence => {
                 // The language, small and to the right, on the code's band.
-                let lang = md::fence_of(text).map_or("", |f| f.2.trim());
-                let start = lang.as_ptr() as usize - text.as_ptr() as usize;
+                let lang = md::fence_of(text).map_or("", |f| f.2.trim_start());
+                let start = text.len() - lang.len();
+                let label = if inp.revealed && lang.is_empty() { "language" } else { lang };
                 let size = s * 0.68;
                 let run = TextRun {
-                    len: lang.len(),
+                    len: label.len(),
                     font: font(MONO_FONT),
                     color: t.muted,
                     background_color: None,
                     underline: None,
                     strikethrough: None,
                 };
-                out.text = Some(shape_one(ts, lang.into(), size, &[run], None));
+                let shaped = shape_one(ts, label.into(), size, &[run], None);
+                out.inset = (inp.width - 12. - shaped.width().as_f32()).max(0.);
+                out.text = Some(shaped);
                 out.map.push((start, 0, lang.len()));
                 out.font_size = size;
                 out.lh = (size * 1.6).max(16.);
                 out.height = out.lh;
-                out.right = true;
                 return out;
             }
             _ => {}
@@ -970,13 +968,5 @@ impl Shaped {
             out.push((self.x_of(s, row), y, x1, y + self.lh));
         }
         out
-    }
-
-    /// The text's x offset within the line (right-aligned fence labels).
-    pub fn align_x(&self, width: f32) -> f32 {
-        match (&self.text, self.right) {
-            (Some(t), true) => width - 12. - t.width().as_f32(),
-            _ => 0.,
-        }
     }
 }

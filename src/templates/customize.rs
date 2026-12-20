@@ -127,8 +127,8 @@ impl CustomizePane {
         let mut subs = Vec::new();
         let mut fonts = Vec::new();
         for (k, label) in [(FontKey::Body, "Body"), (FontKey::Heading, "Headings and title"), (FontKey::Mono, "Code")] {
-            let value = font_mut(&mut custom.style.clone(), k).clone();
-            let picker = cx.new(|cx| FontPicker::new(&value, base_font(&base_t.docx, k), cx));
+            let value = font_mut(&mut custom.style, k);
+            let picker = cx.new(|cx| FontPicker::new(value, base_font(&base_t.docx, k), cx));
             subs.push(cx.subscribe(&picker, move |this, _, e: &FontEvent, cx| {
                 let FontEvent::Picked(v) = e;
                 let v = v.clone();
@@ -138,8 +138,8 @@ impl CustomizePane {
         }
         let mut colors = Vec::new();
         for &(k, label) in COLORS {
-            let value = color_mut(&mut custom.style.clone(), k).clone();
-            let field = cx.new(|cx| ColorField::new(&value, base_color(&base_t.docx, k), cx));
+            let value = color_mut(&mut custom.style, k);
+            let field = cx.new(|cx| ColorField::new(value, base_color(&base_t.docx, k), cx));
             subs.push(cx.subscribe(&field, move |this, _, e: &ColorEvent, cx| {
                 let ColorEvent::Changed(v) = e;
                 let v = v.clone();
@@ -165,6 +165,11 @@ impl CustomizePane {
         &self.custom
     }
 
+    pub(crate) fn saved_as(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.md = Some(path);
+        cx.notify();
+    }
+
     fn save(&mut self, cx: &mut Context<Self>) {
         match super::write_custom(self.md.as_deref(), &mut self.custom) {
             Ok(()) => {
@@ -182,17 +187,17 @@ impl CustomizePane {
     }
 
     fn set_base(&mut self, id: &str, cx: &mut Context<Self>) {
-        self.custom.base = templates::get(id).id;
-        self.base = templates::get(&self.custom.base);
+        self.base = templates::get(id);
+        self.custom.base = self.base.id.clone();
         self.base_open = false;
-        let d = self.base.docx.clone();
+        let d = &self.base.docx;
         for (k, _, p) in &self.fonts {
-            let v = font_mut(&mut self.custom.style, *k).clone();
-            p.update(cx, |p, cx| p.set(&v, base_font(&d, *k), cx));
+            let v = font_mut(&mut self.custom.style, *k);
+            p.update(cx, |p, cx| p.set(v, base_font(d, *k), cx));
         }
         for (k, _, f) in &self.colors {
-            let v = color_mut(&mut self.custom.style, *k).clone();
-            f.update(cx, |f, cx| f.set(&v, base_color(&d, *k), cx));
+            let v = color_mut(&mut self.custom.style, *k);
+            f.update(cx, |f, cx| f.set(v, base_color(d, *k), cx));
         }
         self.save(cx);
     }
@@ -225,8 +230,8 @@ impl CustomizePane {
 impl Render for CustomizePane {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme();
-        let d = self.base.docx.clone();
-        let s = self.custom.style.clone();
+        let d = &self.base.docx;
+        let s = &self.custom.style;
         let opts = |base: String, list: Vec<(String, String)>| {
             std::iter::once((String::new(), format!("Template's ({base})"))).chain(list).collect::<Vec<_>>()
         };

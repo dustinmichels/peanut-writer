@@ -11,7 +11,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Bounds, Context, Entity, EventEmitter, MouseButton, MouseDownEvent, ObjectFit, Pixels,
+    Bounds, Context, Entity, EventEmitter, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, ScrollHandle,
     RenderImage, SharedString, Subscription, Window, canvas, div, img, prelude::*, px,
 };
 use image::{Frame, ImageBuffer};
@@ -20,6 +21,7 @@ use render::{Engine, Page, Request};
 use serde_json::Value;
 use theme::{UI_FONT, theme};
 
+use super::inspector::{self, Guide};
 use super::widgets::{ColorEvent, ColorField, FontEvent, FontPicker, btn, checkbox, chips, heading, row, slider};
 use crate::ui::{icon, tooltip};
 
@@ -222,7 +224,86 @@ struct PageView {
     page: Page,
     image: Arc<RenderImage>,
     regions: Vec<Region>,
+    elements: Vec<Region>,
 }
+
+struct Drag {
+    guide: Guide,
+    origin: Pixels,
+    value: f64,
+    down: MouseDownEvent,
+}
+
+impl Guide {
+    fn field(self) -> &'static Field {
+        SECTIONS.iter().flat_map(|s| s.2).find(|f| f.0 == self.key).unwrap()
+    }
+
+    fn adjust(self, value: f64, steps: f64) -> f64 {
+        let Kind::Num(min, max, step, _) = self.field().2 else { unreachable!() };
+        let value = value + steps * step;
+        ((value.clamp(min, max) / step).round() * step * 100.).round() / 100.
+    }
+
+    fn label(self, value: f64) -> String {
+        let Field(_, label, Kind::Num(_, _, _, unit)) = self.field() else { unreachable!() };
+        format!("{label}: {value} {unit}")
+    }
+}
+
+// Unlike a gallery thumbnail, the Studio sample exercises the styles even when the
+// document doesn't contain an example.
+const SAMPLE: &str = r#"---
+title: Lorem Ipsum Dolor Sit Amet
+subtitle: Consectetur adipiscing elit
+author: Marcus Tullius
+date: December 2026
+header: Lorem Ipsum
+---
+
+[TOC]
+
+# Lorem ipsum dolor
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.[^1]
+
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur, with **bold**, *italic*, `inline code` and [a link](https://example.com).
+
+## Consectetur adipiscing
+
+- Nemo enim ipsam voluptatem
+- Quia voluptas sit aspernatur
+  - Aut odit aut fugit
+    - Sed quia consequuntur
+
+1. Neque porro quisquam est
+2. Qui dolorem ipsum quia dolor
+
+> [!NOTE] Nota bene
+> Nam libero tempore, cum soluta nobis est eligendi optio.
+
+> Quis autem vel eum iure reprehenderit qui in ea voluptate velit esse quam nihil molestiae consequatur?
+
+### Tempor incididunt
+
+At vero eos et accusamus et iusto odio dignissimos ducimus (@tbl:sample).
+
+| Lorem    | Ipsum | Dolor |
+| :------- | :---: | ----: |
+| Sit amet |  12   | 3,400 |
+| Elit sed |   7   | 1,250 |
+
+Table: Lorem ipsum dolor sit amet {#tbl:sample}
+
+```python
+def lorem(ipsum):
+    return [dolor for dolor in ipsum if dolor.sit()]
+```
+
+$$ e^{i\pi} + 1 = 0 $$
+
+[^1]: Lorem ipsum dolor sit amet, a footnote.
+"#;
 
 /// Points of page shown a pixel.
 const PAGE_WIDTH: f32 = 440.;
@@ -237,6 +318,11 @@ pub struct TemplateStudio {
     section: &'static str,
     level: usize,
     selection: Option<(usize, Region)>,
+    focus: FocusHandle,
+    scroll: ScrollHandle,
+    page: usize,
+    guide: Option<usize>,
+    drag: Option<Drag>,
     undo: Vec<Theme>,
     redo: Vec<Theme>,
     last_edit: Option<(String, Instant)>,
@@ -276,6 +362,8 @@ impl TemplateStudio {
         }
         custom.theme = custom.theme.map(filled);
         let error = super::write_custom(md.as_deref(), &mut custom).err();
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
         let mut this = Self {
             md,
             markdown,
@@ -285,6 +373,11 @@ impl TemplateStudio {
             section: "page",
             level: 0,
             selection: None,
+            focus,
+            scroll: ScrollHandle::new(),
+            page: 0,
+            guide: None,
+            drag: None,
             undo: Vec::new(),
             redo: Vec::new(),
             last_edit: None,
@@ -308,8 +401,9 @@ impl TemplateStudio {
         &self.custom
     }
 
-    /// The document's text changed: draw it again.
-    pub fn set_markdown(&mut self, markdown: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn saved_as(&mut self, md: PathBuf, markdown: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.base_dir = md.parent().map(std::path::Path::to_path_buf);
+        self.md = Some(md);
         self.markdown = markdown;
         if !self.sample {
             self.draw(window, cx);
@@ -329,11 +423,11 @@ impl TemplateStudio {
         }
         self.in_flight = true;
         let req = Request {
-            markdown: if self.sample { templates::sample_for(&self.template).to_string() } else { self.markdown.clone() },
+            markdown: if self.sample { SAMPLE.to_string() } else { self.markdown.clone() },
             base_dir: if self.sample { None } else { self.base_dir.clone() },
+            bibliography: if self.sample { None } else { self.md.as_ref().map(|p| p.with_extension("bib")) },
             template: Some(templates::CUSTOM_ID.into()),
             custom: Some(self.custom.clone()),
-            ..Request::default()
         };
         let density = PAGE_WIDTH / 612. * window.scale_factor();
         let engine = super::shared_engine(cx);
@@ -351,7 +445,8 @@ impl TemplateStudio {
                                 let buffer = ImageBuffer::from_raw(w, h, bgra).expect("w*h*4 bytes");
                                 let image = Arc::new(RenderImage::new([Frame::new(buffer)]));
                                 let regions = templates::regions(&page);
-                                PageView { page, image, regions }
+                                let elements = inspector::elements(&regions);
+                                PageView { page, image, regions, elements }
                             })
                             .collect::<Vec<_>>(),
                     )
@@ -362,6 +457,17 @@ impl TemplateStudio {
                 match result {
                     Ok(pages) => {
                         let old = std::mem::replace(&mut this.pages, pages);
+                        this.page = this.page.min(this.pages.len().saturating_sub(1));
+                        if let Some((ix, r)) = this.selection.take() {
+                            // Reflow can move a selected paragraph onto another page.
+                            let found = |p: &PageView| p.elements.iter().position(|v| inspector::same_element(v, &r));
+                            let next = this.pages.get(ix).and_then(found).map(|j| (ix, j))
+                                .or_else(|| this.pages.iter().enumerate().find_map(|(i, p)| found(p).map(|j| (i, j))));
+                            if let Some((i, j)) = next {
+                                this.page = i;
+                                this.selection = Some((i, this.pages[i].elements[j].clone()));
+                            }
+                        }
                         window.on_next_frame(move |window, _| {
                             for p in old {
                                 window.drop_image(p.image).ok();
@@ -387,14 +493,155 @@ impl TemplateStudio {
         let scale = f32::from(b.size.width) / p.page.width_pt;
         let x = f32::from(e.position.x - b.origin.x) / scale;
         let y = f32::from(e.position.y - b.origin.y) / scale;
-        self.selection = templates::region_at(&p.regions, x, y).cloned().map(|r| (ix, r));
+        let hit = templates::region_at(&p.regions, x, y)
+            .and_then(|r| p.elements.iter().find(|v| inspector::same_element(v, r))).cloned();
+        self.page = ix;
+        self.select(hit, cx);
+    }
+
+    fn select(&mut self, region: Option<Region>, cx: &mut Context<Self>) {
+        self.guide = None;
+        self.selection = region.map(|r| (self.page, r));
         if let Some((_, r)) = &self.selection {
             self.section = section_for(&r.kind);
             if r.kind == "heading" {
-                self.level = (r.level as usize).clamp(1, 3) - 1;
+                self.level = (r.level as usize).clamp(1, self.theme().headings.len()) - 1;
             }
         }
         cx.notify();
+    }
+
+    fn guides(&self, i: usize, reads: Option<&[String]>) -> Vec<Guide> {
+        let p = &self.pages[i];
+        let selected = self.selection.as_ref().filter(|(ix, _)| *ix == i).map(|(_, r)| r);
+        inspector::guides(self.theme(), reads, p.page.width_pt, p.page.height_pt, &p.regions, selected)
+    }
+
+    fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let key = e.keystroke.key.as_str();
+        if key == "escape" {
+            if self.drag.take().is_none() {
+                self.select(None, cx);
+            }
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
+        let Some(page) = self.pages.get(self.page) else { return };
+        if self.drag.is_some() {
+            return;
+        }
+        if key == "tab" || self.guide.is_some() {
+            let guides = self.guides(self.page, templates::studio_reads(&self.template).as_deref());
+            let i = self.guide.unwrap_or(0);
+            if key == "tab" {
+                let n = guides.len() + 1;
+                let at = self.guide.map_or(0, |i| i + 1);
+                self.guide = ((at + if e.keystroke.modifiers.shift { n - 1 } else { 1 }) % n).checked_sub(1);
+                cx.stop_propagation();
+                cx.notify();
+                return;
+            }
+            if let Some(g) = guides.get(i) {
+                let by = match key {
+                    "up" | "right" => 1.,
+                    "down" | "left" => -1.,
+                    "home" => f64::NEG_INFINITY,
+                    "end" => f64::INFINITY,
+                    _ => return,
+                };
+                self.set(pointer(g.key, g.level), g.adjust(g.value, by).into(), window, cx);
+                cx.stop_propagation();
+                return;
+            }
+        }
+        let elements = &page.elements;
+        let at = self.selection.as_ref().and_then(|(_, r)| elements.iter().position(|v| v == r));
+        let n = elements.len();
+        let (mut page, mut ix) = (self.page, at.unwrap_or(0));
+        match key {
+            "home" => ix = 0,
+            "end" => ix = n.saturating_sub(1),
+            "up" | "left" => {
+                if at == Some(0) {
+                    page = (page + self.pages.len() - 1) % self.pages.len();
+                }
+                ix = at.and_then(|i| i.checked_sub(1)).unwrap_or_else(|| self.pages[page].elements.len().saturating_sub(1));
+            }
+            "down" | "right" => {
+                if at.is_some_and(|i| i + 1 == n) || n == 0 {
+                    page = (page + 1) % self.pages.len();
+                    ix = 0;
+                } else if at.is_some() {
+                    ix += 1;
+                }
+            }
+            "enter" | "space" => {}
+            _ => return,
+        }
+        self.page = page;
+        self.scroll.scroll_to_item(page + 1);
+        self.select(self.pages[page].elements.get(ix).cloned(), cx);
+        cx.stop_propagation();
+    }
+
+    fn move_guide(&mut self, e: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(drag) = &mut self.drag else { return };
+        let Some(p) = self.pages.get(self.page) else { return };
+        let g = drag.guide;
+        let pos = if g.vertical { e.position.x } else { e.position.y };
+        let v = g.adjust(g.dragged(f32::from(pos - drag.origin), PAGE_WIDTH / p.page.width_pt), 0.);
+        if v != drag.value {
+            drag.value = v;
+            cx.notify();
+        }
+    }
+
+    fn finish_guide(&mut self, _: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(drag) = self.drag.take() else { return };
+        let g = drag.guide;
+        if drag.value == g.value {
+            self.click_page(self.page, &drag.down, cx);
+        } else {
+            // A drag, however long, is a single edit. Esc drops the preview without writing.
+            self.last_edit = None;
+            self.set(pointer(g.key, g.level), drag.value.into(), window, cx);
+            self.last_edit = None;
+        }
+        cx.notify();
+    }
+
+    fn handle(&self, i: usize, j: usize, g: Guide, scale: f32, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let t = theme();
+        let active = self.page == i && self.guide == Some(j);
+        let value = if active { self.drag.as_ref().map_or(g.value, |d| d.value) } else { g.value };
+        let pos = px(g.position(value) * scale - 4.);
+        let start = px(g.start * scale);
+        let len = px(g.length * scale);
+        div()
+            .id(SharedString::from(format!("guide-{i}-{j}")))
+            .absolute()
+            .when(g.vertical, |d| d.left(pos).top(start).w(px(9.)).h(len).cursor_col_resize())
+            .when(!g.vertical, |d| d.left(start).top(pos).w(len).h(px(9.)).cursor_row_resize())
+            .child(div().absolute().border_dashed().border_color(if active { t.accent } else { t.muted.opacity(0.6) })
+                .when(g.vertical, |d| d.left(px(4.)).h_full().border_l_1())
+                .when(!g.vertical, |d| d.top(px(4.)).w_full().border_t_1()))
+            .when(active, |d| d.child(div().absolute().top(px(6.)).left(px(6.)).bg(t.surface)
+                .px(px(4.)).text_color(t.ink).text_size(px(11.)).whitespace_nowrap().child(g.label(value))))
+            .tooltip(tooltip(g.label(value)))
+            .on_mouse_down(MouseButton::Left, cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                this.focus.focus(window, cx);
+                this.page = i;
+                this.guide = Some(j);
+                this.drag = Some(Drag {
+                    guide: g,
+                    value: g.value,
+                    origin: if g.vertical { e.position.x } else { e.position.y },
+                    down: e.clone(),
+                });
+                cx.stop_propagation();
+                cx.notify();
+            }))
     }
 
     // --- Changing the theme ---------------------------------------------------------------
@@ -406,6 +653,7 @@ impl TemplateStudio {
             cx.notify();
             return false;
         }
+        self.level = self.level.min(th.headings.len().saturating_sub(1));
         self.custom.theme = Some(th);
         match super::write_custom(self.md.as_deref(), &mut self.custom) {
             Ok(()) => {
@@ -457,20 +705,37 @@ impl TemplateStudio {
 
     fn start_from(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.start_open = false;
+        self.guide = None;
+        self.selection = None;
+        self.last_edit = None;
         let t = templates::get(id);
         let th = filled(templates::theme_of(&t));
-        // A template that draws itself is drawn by its own Typst: based on it, or no longer
-        // on one. Undo can't cross the change of drawing.
-        if t.studio.is_some() || self.template.studio.is_some() {
-            self.custom.base = t.id.clone();
-            self.undo.clear();
-            self.redo.clear();
-        } else {
-            self.undo.push(self.theme().clone());
-            self.redo.clear();
+        // Changing the Typst drawing cannot be undone by restoring just the theme.
+        if t.id != self.custom.base && (t.studio.is_some() || self.template.studio.is_some()) {
+            let answer = window.prompt(
+                gpui::PromptLevel::Warning,
+                &format!("Replace this document's design with “{}”?", t.name),
+                Some("This changes the template's drawing and clears Template Studio's undo history."),
+                &["Replace", "Cancel"],
+                cx,
+            );
+            cx.spawn_in(window, async move |this, cx| {
+                if answer.await == Ok(0) {
+                    this.update_in(cx, |this, window, cx| {
+                        this.custom.base = t.id.clone();
+                        this.template = t;
+                        this.undo.clear();
+                        this.redo.clear();
+                        this.apply(th, window, cx);
+                    }).ok();
+                }
+            }).detach();
+            cx.notify();
+            return;
         }
+        self.undo.push(self.theme().clone());
+        self.redo.clear();
         self.apply(th, window, cx);
-        self.template = self.custom.template();
     }
 
     fn remove(&mut self, cx: &mut Context<Self>) {
@@ -588,7 +853,7 @@ impl Render for TemplateStudio {
         // A template that draws itself reads only some settings; Page always (columns work in
         // any template).
         let reads = templates::studio_reads(&self.template);
-        let has = |key: &str| reads.as_ref().is_none_or(|r| r.iter().any(|k| k == key || k == key.split('.').next().unwrap_or(key)));
+        let has = |key: &str| inspector::reads(reads.as_deref(), key);
         let shown: Vec<&(&str, &str, &[Field])> =
             SECTIONS.iter().filter(|s| s.0 == "page" || s.2.iter().any(|f| has(f.0))).collect();
         if !shown.iter().any(|s| s.0 == self.section) {
@@ -609,7 +874,7 @@ impl Render for TemplateStudio {
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.section = id;
-                    this.selection = None;
+                    this.select(None, cx);
                     cx.notify();
                 }))
         }));
@@ -621,7 +886,7 @@ impl Render for TemplateStudio {
                 "Level",
                 chips(
                     "heading-level",
-                    (1..=3).map(|l| (l.to_string(), format!("Heading {l}"))).collect(),
+                    (1..=self.theme().headings.len()).map(|l| (l.to_string(), format!("Heading {l}"))).collect(),
                     &(level + 1).to_string(),
                     {
                         let view = cx.entity().downgrade();
@@ -638,7 +903,7 @@ impl Render for TemplateStudio {
             ));
         }
         for f in section.2 {
-            if section.0 == "page" || has(f.0) {
+            if has(f.0) {
                 let control = self.control(f, &json, window, cx);
                 settings = settings.child(row(f.1, control));
             }
@@ -697,7 +962,7 @@ impl Render for TemplateStudio {
             .flex_none()
             .flex()
             .flex_col()
-            .border_r_1()
+            .border_l_1()
             .border_color(t.border)
             .child(
                 div()
@@ -719,7 +984,7 @@ impl Render for TemplateStudio {
                             .text_size(px(12.))
                             .text_color(t.muted)
                             .child(icon("focus").size(px(13.)))
-                            .child(format!("Selected: {picked} — click an element on the page to see its settings")),
+                            .child(format!("{picked} — click the page to select an element")),
                     )
                     .child(nav),
             )
@@ -760,6 +1025,9 @@ impl Render for TemplateStudio {
         bounds.borrow_mut().resize(self.pages.len(), Bounds::default());
         let pages = div()
             .id("studio-pages")
+            .track_focus(&self.focus)
+            .track_scroll(&self.scroll)
+            .on_key_down(cx.listener(Self::key))
             .flex_1()
             .min_w_0()
             .overflow_y_scroll()
@@ -782,14 +1050,18 @@ impl Render for TemplateStudio {
                             Rc::new(move |on, window, cx| {
                                 view.update(cx, |this, cx| {
                                     this.sample = on;
-                                    this.selection = None;
+                                    this.page = 0;
+                                    this.scroll.scroll_to_item(0);
+                                    this.select(None, cx);
+                                    this.focus.focus(window, cx);
                                     this.draw(window, cx);
                                 })
                                 .ok();
                             })
                         },
                     ))
-                    .child(div().text_color(t.muted).child("Sample text")),
+                    .child(div().text_color(t.muted).child("Sample text"))
+                    .child(div().text_size(px(11.)).text_color(t.muted).child("Tab: guides · Arrow keys: inspect or adjust")),
             )
             .children(self.pages.iter().enumerate().map(|(i, p)| {
                 let scale = PAGE_WIDTH / p.page.width_pt;
@@ -811,7 +1083,7 @@ impl Render for TemplateStudio {
                             }
                         }, |_, _, _, _| {})
                         .absolute()
-                        .size_full(),
+                        .inset_0(),
                     )
                     .when_some(sel, |d, r| {
                         d.child(
@@ -826,7 +1098,12 @@ impl Render for TemplateStudio {
                                 .border_color(t.accent),
                         )
                     })
-                    .on_mouse_down(MouseButton::Left, cx.listener(move |this, e: &MouseDownEvent, _, cx| this.click_page(i, e, cx)))
+                    .children(self.guides(i, reads.as_deref()).into_iter().enumerate()
+                        .map(|(j, g)| self.handle(i, j, g, scale, cx)))
+                    .on_mouse_down(MouseButton::Left, cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                        this.focus.focus(window, cx);
+                        this.click_page(i, e, cx);
+                    }))
             }));
 
         div()
@@ -836,7 +1113,10 @@ impl Render for TemplateStudio {
             .text_size(px(13.))
             .text_color(t.ink)
             .bg(t.surface)
-            .child(pane)
+            .on_mouse_move(cx.listener(Self::move_guide))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::finish_guide))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::finish_guide))
             .child(pages)
+            .child(pane)
     }
 }

@@ -575,23 +575,12 @@ pub fn reader_link(r: &Reference, f: &Path) -> Option<String> {
 
 /// The page a citation's locator starts at ("p. 4", "pp. 4–7", "p. ix"), or "".
 pub fn locator_page(locator: &str) -> String {
-    let l = locator.trim().to_lowercase();
-    let l = ["pages", "page", "pp.", "pp", "p.", "p"]
-        .iter()
-        .find_map(|p| l.strip_prefix(p))
-        .unwrap_or(&l)
-        .trim_start();
-    let n: String = l.chars().take_while(|c| c.is_ascii_digit()).collect();
-    if !n.is_empty() {
-        return n;
-    }
-    let roman: String = l.chars().take_while(|c| "ivxlcdm".contains(*c)).collect();
-    let next = l[roman.len()..].chars().next();
-    if !roman.is_empty() && next.is_none_or(|c| !c.is_alphanumeric()) {
-        roman
-    } else {
-        String::new()
-    }
+    static PAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)^(?:pp?\.?|pages?)?\s*([0-9]+|[ivxlcdm]+)\b").unwrap()
+    });
+    PAGE.captures(locator.trim())
+        .map(|m| m[1].to_owned())
+        .unwrap_or_default()
 }
 
 /// Where in the PDF `f` (from 1) the page labelled `label` stands: Zotero's link takes that,
@@ -709,6 +698,8 @@ mod tests {
             ("p. 4", "4"),
             ("pp. 4–7", "4"),
             ("p. ix", "ix"),
+            ("Pages XIV–XVI", "XIV"),
+            ("p. 42b", ""),
             ("chap. 2", ""),
             ("12", "12"),
             ("", ""),

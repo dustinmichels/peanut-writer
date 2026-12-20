@@ -163,7 +163,7 @@ fn paint_line(x: f32, width: f32, y: f32, s: &Shaped, window: &mut Window, cx: &
     let t = theme();
     let lh = px(s.lh);
     if let Some(text) = &s.text {
-        let origin = point(px(x + s.inset + s.align_x(width)), px(y + s.pad_top));
+        let origin = point(px(x + s.inset), px(y + s.pad_top));
         text.paint_background(origin, lh, TextAlign::Left, None, window, cx)
             .ok();
         text.paint(origin, lh, TextAlign::Left, None, window, cx)

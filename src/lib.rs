@@ -320,12 +320,19 @@ pub fn open_path(path: &Path, cx: &mut App) {
         .collect();
     let name = document::name(&md);
     let base = md.parent().map(Path::to_path_buf);
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text).to_string();
+    let mut text = text;
+    if text.starts_with('\u{feff}') {
+        text.remove(0);
+    }
     recent::remember(&md, cx);
     // The blank windows go once the document's is open, so the app never has none.
     let close_blank = Box::new(move |cx: &mut App| {
         for ws in blank {
-            ws.update(cx, |_, window, _| window.remove_window()).ok();
+            ws.update(cx, |ws, window, cx| {
+                if ws.is_blank(cx) {
+                    window.remove_window();
+                }
+            }).ok();
         }
     });
     new_window(Some((text, Some(md), base, name)), false, Some(close_blank), cx);
@@ -374,13 +381,13 @@ fn set_menus(cx: &mut App) {
     }
     open_recent.push(MenuItem::action("Clear Menu", ClearRecent).disabled(recent.is_empty()));
     cx.set_menus([
-        Menu::new("Peanut Writer").items([
+        Menu::new("PW").items([
             MenuItem::action("Settings…", OpenSettings),
             MenuItem::action("Check for Updates…", CheckForUpdates),
             MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),
-            MenuItem::action("Quit Peanut Writer", Quit),
+            MenuItem::action("Quit PW", Quit),
         ]),
         Menu::new("File").items([
             MenuItem::action("New", NewDocument),
@@ -466,7 +473,7 @@ fn set_menus(cx: &mut App) {
             MenuItem::action("Markdown Cheat Sheet", CheatSheet),
             MenuItem::action("Welcome Guide", WelcomeGuide),
             MenuItem::separator(),
-            MenuItem::action("About Peanut Writer", About),
+            MenuItem::action("About PW", About),
         ]),
     ]);
 }

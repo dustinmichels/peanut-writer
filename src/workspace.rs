@@ -339,7 +339,7 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
         w.show_help(Help::CheatSheet, cx)
     }),
     ("Welcome Guide", "", |_, _, cx| crate::open_welcome(cx)),
-    ("About Peanut Writer", "", |w, _, cx| w.show_help(Help::About, cx)),
+    ("About PW", "", |w, _, cx| w.show_help(Help::About, cx)),
     ("New Version", "", |w, win, cx| {
         if !w.show_versions {
             w.toggle_versions(win, cx);
@@ -402,6 +402,13 @@ enum Entry {
     Template(usize),
 }
 
+#[derive(Clone, Copy)]
+enum AfterSave {
+    Stay,
+    Sync,
+    Close,
+}
+
 struct FindBar {
     field: Entity<TextField>,
     matches: Vec<Range<usize>>,
@@ -461,8 +468,9 @@ pub struct Workspace {
     /// The document's file and its `Name.bib` as last read or written, to notice outside edits.
     seen: Stamp,
     bib_seen: Stamp,
-    /// Counts edits; an autosave runs only if no edit came after the one that scheduled it.
-    edits: usize,
+    autosave: Option<gpui::Task<()>>,
+    count_words: Option<gpui::Task<()>>,
+    selected_words: usize,
     /// The next text change is a reload, not an edit.
     loading: bool,
     asking_reload: bool,
@@ -488,6 +496,7 @@ pub struct Workspace {
     more_open: bool,
     /// The text the peanOUT copies were last written from.
     synced: Option<String>,
+    exports_pending: usize,
     /// The open dialog (figure, table, citation…), drawn over the window; one at a time.
     modal: Option<(gpui::AnyView, Subscription)>,
     /// The references, the References pane and Zotero's status.
@@ -533,7 +542,7 @@ impl Workspace {
             show_markdown: false,
             split: 0.5,
             dragging_split: false,
-            words: render::word_count(text),
+            words: 0,
             templates: render::templates(),
             find: None,
             palette: None,
@@ -542,7 +551,9 @@ impl Workspace {
             toast_file: None,
             seen: None,
             bib_seen: None,
-            edits: 0,
+            autosave: None,
+            count_words: None,
+            selected_words: 0,
             loading: false,
             asking_reload: false,
             start: false,
@@ -562,6 +573,7 @@ impl Workspace {
             width: 1440.,
             more_open: false,
             synced: None,
+            exports_pending: 0,
             modal: None,
             cites: Default::default(),
             table_picker: None,
@@ -574,6 +586,7 @@ impl Workspace {
         apply_appearance(window, cx);
         this.note_files();
         this.init_cites(window, cx);
+        this.schedule_count(cx);
         this.refresh_settings();
         this.sync_peanut(cx);
         this.typeset(window, cx);
@@ -736,10 +749,10 @@ impl Workspace {
         if now.is_none() || now == self.seen {
             return;
         }
-        self.seen = now;
         let Ok(text) = std::fs::read_to_string(&md) else {
             return;
         };
+        self.seen = now;
         if text == self.editor.read(cx).text() {
             return;
         }
@@ -757,13 +770,23 @@ impl Workspace {
         );
         cx.spawn_in(window, async move |this, cx| {
             let answer = rx.await.ok();
-            this.update_in(cx, |this, _, cx| {
+            this.update_in(cx, |this, window, cx| {
                 this.asking_reload = false;
+                if this.path.as_ref() != Some(&md) {
+                    return;
+                }
+                if answer.is_none() {
+                    this.seen = None;
+                    return;
+                }
                 if answer == Some(1) {
                     this.load_text(&text, cx);
                     this.dirty = false;
-                } else if let Err(e) = crate::backup::backup(&md, &document::pictures(&text, md.parent().unwrap_or(&md)), chrono::Local::now()) {
+                } else if let Err(e) = crate::backup::backup(&md, chrono::Local::now()) {
+                    this.seen = None;
                     this.flash(format!("Couldn't back up the file's version: {e}"), cx);
+                } else {
+                    this.schedule_autosave(window, cx);
                 }
                 cx.notify();
             })
@@ -781,19 +804,22 @@ impl Workspace {
         cx.notify();
     }
 
-    /// What the preview and exports typeset: the text, its folder and its `Name.bib`.
     fn request(&self, cx: &App) -> render::Request {
+        self.render_request(self.editor.read(cx).text().to_owned(), None)
+    }
+
+    fn render_request(&self, markdown: String, template: Option<String>) -> render::Request {
         render::Request {
-            markdown: self.preview_text(cx),
+            markdown,
             base_dir: self.base_dir.clone(),
-            template: self.design.trying(),
+            template,
             bibliography: self.path.as_ref().map(|p| p.with_extension("bib")),
             custom: self.design.custom().cloned(),
         }
     }
 
     fn typeset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let req = self.request(cx);
+        let req = self.render_request(self.preview_text(cx), self.design.trying());
         self.preview.update(cx, |p, cx| p.update(req, window, cx));
     }
 
@@ -813,7 +839,7 @@ impl Workspace {
                     self.start = false;
                     self.schedule_autosave(window, cx);
                 }
-                self.words = render::word_count(editor.read(cx).text());
+                self.schedule_count(cx);
                 self.typeset(window, cx);
                 self.refresh_find(false, cx);
                 self.show_citations(false, cx);
@@ -824,7 +850,7 @@ impl Workspace {
             }
             EditorEvent::Scrolled => {}
             EditorEvent::SectionFocused => self.typeset(window, cx),
-            EditorEvent::SelectionChanged => {}
+            EditorEvent::SelectionChanged => self.count_selection(cx),
             EditorEvent::SlashCommand(id) => self.slash_command(id, window, cx),
             EditorEvent::ConfirmDeleteBlock { range, broken } => {
                 self.confirm_delete_block(range.clone(), broken.clone(), window, cx)
@@ -992,23 +1018,47 @@ impl Workspace {
 
     // ── Files ───────────────────────────────────────────────────────────
 
+    fn count_selection(&mut self, cx: &App) {
+        let e = self.editor.read(cx);
+        let s = e.selection();
+        self.selected_words = if s.start == s.end {
+            0
+        } else {
+            render::word_count(&e.text()[s.start.min(s.end)..s.start.max(s.end)])
+        };
+    }
+
+    fn schedule_count(&mut self, cx: &mut Context<Self>) {
+        self.count_selection(cx);
+        let debounce = self.count_words.is_some();
+        self.count_words = Some(cx.spawn(async move |this, cx| {
+            if debounce {
+                cx.background_executor().timer(Duration::from_millis(150)).await;
+            }
+            let Ok(text) = this.update(cx, |this, cx| this.editor.read(cx).text().to_owned()) else {
+                return;
+            };
+            let words = cx.background_executor().spawn(async move { render::word_count(&text) }).await;
+            this.update(cx, |this, cx| {
+                this.words = words;
+                cx.notify();
+            }).ok();
+        }));
+    }
+
     /// Saves 2 s after typing stops (documents with a file only).
     fn schedule_autosave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.path.is_none() {
             return;
         }
-        self.edits += 1;
-        let edit = self.edits;
-        cx.spawn_in(window, async move |this, cx| {
+        self.autosave = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(Duration::from_secs(2)).await;
             this.update_in(cx, |this, window, cx| {
-                if this.edits == edit && this.dirty && !this.asking_reload {
+                if this.dirty && !this.asking_reload {
                     this.save(window, cx);
                 }
-            })
-            .ok();
-        })
-        .detach();
+            }).ok();
+        }));
     }
 
     /// The user saving (⌘S): with Auto format on, the Markdown is tidied first (one undo step);
@@ -1050,9 +1100,12 @@ impl Workspace {
     }
 
     fn save_then_sync(&mut self, set: &crate::settings::Settings, window: &mut Window, cx: &mut Context<Self>) {
-        self.save(window, cx);
-        if set.sync_on_save == Some(true) && self.path.is_some() && !self.dirty && self.unsynced(cx) {
-            self.sync_files(window, cx);
+        if let Some(path) = self.path.clone() {
+            if self.write_to(&path, window, cx) && set.sync_on_save == Some(true) && self.unsynced(cx) {
+                self.sync_saved(cx);
+            }
+        } else {
+            self.save_as(window, cx);
         }
     }
 
@@ -1122,6 +1175,10 @@ impl Workspace {
     /// Asks for a name and a place, and saves the document in a `Name.peanut` package there,
     /// bringing its pictures, references, settings and template along.
     fn save_as(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.prompt_save(AfterSave::Stay, window, cx);
+    }
+
+    fn prompt_save(&mut self, after: AfterSave, window: &mut Window, cx: &mut Context<Self>) {
         let name = match &self.path {
             Some(_) => self.name.clone(),
             None => {
@@ -1139,17 +1196,18 @@ impl Workspace {
             let Ok(Ok(Some(chosen))) = rx.await else {
                 return;
             };
-            this.update_in(cx, |this, window, cx| this.save_into_package(&chosen, window, cx))
+            this.update_in(cx, |this, window, cx| this.save_into_package(&chosen, after, window, cx))
                 .ok();
         })
         .detach();
     }
 
-    fn save_into_package(&mut self, chosen: &Path, window: &mut Window, cx: &mut Context<Self>) {
+    fn save_into_package(&mut self, chosen: &Path, after: AfterSave, window: &mut Window, cx: &mut Context<Self>) {
         let mut md = document::package_for(chosen);
         // Its own package under another spelling: saved as itself.
         if let Some(own) = &self.path
-            && std::fs::canonicalize(&md).ok().as_ref() == std::fs::canonicalize(own).ok().as_ref()
+            && let Ok(target) = std::fs::canonicalize(&md)
+            && std::fs::canonicalize(own).is_ok_and(|p| p == target)
         {
             md = own.clone();
         }
@@ -1159,7 +1217,7 @@ impl Workspace {
                 self.flash(format!("“{name}” is open in another window: close it there first"), cx);
                 return;
             }
-            if md.exists() {
+            if md.parent().is_some_and(Path::exists) {
                 let rx = window.prompt(
                     PromptLevel::Warning,
                     &format!("“{}” already exists. Do you want to replace it?", document::name(&md)),
@@ -1169,7 +1227,7 @@ impl Workspace {
                 );
                 cx.spawn_in(window, async move |this, cx| {
                     if rx.await.ok() == Some(0) {
-                        this.update_in(cx, |this, window, cx| this.save_copy(&md, window, cx))
+                        this.update_in(cx, |this, window, cx| this.save_copy(&md, after, window, cx))
                             .ok();
                     }
                 })
@@ -1177,37 +1235,45 @@ impl Workspace {
                 return;
             }
         }
-        self.save_copy(&md, window, cx);
+        self.save_copy(&md, after, window, cx);
     }
 
-    /// Writes the document to `md` with its pictures and sidecars, and makes it the open one.
-    fn save_copy(&mut self, md: &Path, window: &mut Window, cx: &mut Context<Self>) {
-        let moved = self.path.as_deref() != Some(md);
-        if moved {
-            let to = md.parent().unwrap_or(md);
-            let text = self.editor.read(cx).text().to_string();
-            let carried = std::fs::create_dir_all(to)
-                .and_then(|()| match &self.base_dir {
-                    Some(from) => document::copy_pictures(&text, from, to),
-                    None => Ok(()),
-                })
-                .and_then(|()| document::carry_sidecars(self.path.as_deref(), md));
-            if let Err(e) = carried {
-                self.flash(format!("Couldn't save: {e}"), cx);
-                return;
-            }
-        }
+    fn save_copy(&mut self, md: &Path, after: AfterSave, window: &mut Window, cx: &mut Context<Self>) {
         let old = self.path.clone();
-        if self.write_to(md, window, cx)
-            && moved
-            && let Some(old) = old
-        {
+        if !self.write_to(md, window, cx) {
+            return;
+        }
+        if let Some(old) = old.filter(|p| p != md) {
             self.backup_later(old, cx);
+        }
+        match after {
+            AfterSave::Close => {
+                if self.should_close(window, cx) {
+                    window.remove_window();
+                }
+            }
+            AfterSave::Sync => self.sync_saved(cx),
+            AfterSave::Stay => {
+                if crate::settings::effective(Some(md)).sync_on_save == Some(true) && self.unsynced(cx) {
+                    self.sync_saved(cx);
+                }
+            }
         }
     }
 
     /// Writes the text to `path` (filling in an empty title, author and date first). True when saved.
     fn write_to(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let moved = self.path.as_deref() != Some(path);
+        if !moved && (self.asking_reload || document::stamp(path) != self.seen) {
+            self.check_outside_edits(window, cx);
+            if self.asking_reload {
+                return false;
+            }
+            if document::stamp(path) != self.seen {
+                self.flash("Can't read the original file. Use Save As to keep your edits.".into(), cx);
+                return false;
+            }
+        }
         let old = self.editor.read(cx).text().to_string();
         let text = document::fill_properties(
             &old,
@@ -1215,13 +1281,17 @@ impl Workspace {
             &document::default_author(),
             &document::today(),
         );
-        if text != old {
-            self.loading = true;
-            replace_changed(&self.editor, &old, &text, cx);
-        }
-        let ok = match crate::atomicfile::write(path, text.as_bytes()) {
+        let result = if moved {
+            document::save_as(self.path.as_deref(), self.base_dir.as_deref(), path, &text)
+        } else {
+            crate::atomicfile::write(path, text.as_bytes())
+        };
+        let ok = match result {
             Ok(()) => {
-                let moved = self.path.as_deref() != Some(path);
+                if text != old {
+                    self.loading = true;
+                    replace_changed(&self.editor, &old, &text, cx);
+                }
                 self.path = Some(path.to_path_buf());
                 self.base_dir = path.parent().map(Path::to_path_buf);
                 self.name = document::name(path);
@@ -1229,6 +1299,9 @@ impl Workspace {
                 self.note_files();
                 window.set_window_title(&self.name);
                 if moved {
+                    self.synced = None;
+                    self.design_saved_as(window, cx);
+                    self.sync_references(cx);
                     self.refresh_settings();
                     crate::recent::remember(path, cx);
                     let base = self.base_dir.clone();
@@ -1250,11 +1323,7 @@ impl Workspace {
     fn backup_later(&self, md: PathBuf, cx: &mut Context<Self>) {
         cx.background_executor()
             .spawn(async move {
-                let Ok(text) = std::fs::read_to_string(&md) else {
-                    return;
-                };
-                let pictures = document::pictures(&text, md.parent().unwrap_or(&md));
-                if let Err(e) = crate::backup::backup(&md, &pictures, chrono::Local::now()) {
+                if let Err(e) = crate::backup::backup(&md, chrono::Local::now()) {
                     eprintln!("pw: can't back up {}: {e}", md.display());
                 }
             })
@@ -1315,7 +1384,8 @@ impl Workspace {
     fn write_exports(&mut self, jobs: Vec<(Format, PathBuf)>, offer_open: bool, cx: &mut Context<Self>) {
         let engine = self.preview.read(cx).engine();
         let req = self.request(cx);
-        let text = req.markdown.clone();
+        let sync_path = self.path.clone().filter(|_| !offer_open);
+        self.exports_pending += 1;
         self.flash("Exporting…".into(), cx);
         cx.spawn(async move |this, cx| {
             let paths: Vec<PathBuf> = jobs.iter().map(|(_, p)| p.clone()).collect();
@@ -1327,23 +1397,25 @@ impl Workspace {
                         Format::Pdf => engine.export_pdf(&req, p),
                         Format::Docx => engine.export_docx(&req, p),
                         Format::Html => engine.export_html(&req, p),
-                    })
+                    }).map(|()| req.markdown)
                 })
                 .await;
-            this.update(cx, |this, cx| match result {
-                Ok(()) => {
-                    if paths.iter().all(|p| p.parent().is_some_and(|d| d.ends_with("peanOUT"))) {
-                        this.synced = Some(text);
-                    }
-                    let names: Vec<String> = paths.iter().map(|p| file_name(p)).collect();
-                    let last = paths.last().cloned();
-                    this.toast(
-                        format!("Exported {}", names.join(" and ")),
-                        last.filter(|_| offer_open),
-                        cx,
-                    );
+            this.update(cx, |this, cx| {
+                this.exports_pending -= 1;
+                let text = match result {
+                    Ok(text) => text,
+                    Err(e) => return this.flash(format!("Export failed: {e}"), cx),
+                };
+                if sync_path.is_some() && sync_path == this.path {
+                    this.synced = Some(text);
                 }
-                Err(e) => this.flash(format!("Export failed: {e}"), cx),
+                let names: Vec<String> = paths.iter().map(|p| file_name(p)).collect();
+                let last = paths.last().cloned();
+                this.toast(
+                    format!("Exported {}", names.join(" and ")),
+                    last.filter(|_| offer_open),
+                    cx,
+                );
             })
             .ok();
         })
@@ -1353,12 +1425,15 @@ impl Workspace {
     /// Saves, then writes the PDF and Word copies to the peanOUT folder beside the document.
     fn sync_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(path) = self.path.clone() else {
-            self.save_as(window, cx);
+            self.prompt_save(AfterSave::Sync, window, cx);
             return;
         };
-        if !self.write_to(&path, window, cx) {
-            return;
+        if self.write_to(&path, window, cx) {
+            self.sync_saved(cx);
         }
+    }
+
+    fn sync_saved(&mut self, cx: &mut Context<Self>) {
         let Some(out) = self.peanout(cx) else { return };
         let jobs = vec![
             (Format::Pdf, out.join(format!("{}.pdf", self.name))),
@@ -1409,6 +1484,10 @@ impl Workspace {
     /// Saves a document with a file, or asks about an untitled one's unsaved changes; true when
     /// the window may close now. A saved document gets a last backup.
     pub fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.exports_pending != 0 {
+            self.flash("Export still in progress. Close again after it finishes.".into(), cx);
+            return false;
+        }
         if let Some(path) = self.path.clone() {
             if self.dirty && !self.write_to(&path, window, cx) {
                 return false;
@@ -1428,7 +1507,10 @@ impl Workspace {
                     eprintln!("pw: can't sync {}: {e}", path.display());
                 }
             }
-            self.backup_later(path, cx);
+            // The last window can quit the process before a detached backup runs.
+            if let Err(e) = crate::backup::backup(&path, chrono::Local::now()) {
+                eprintln!("pw: can't back up {}: {e}", path.display());
+            }
             return true;
         }
         if !self.dirty {
@@ -1450,7 +1532,7 @@ impl Workspace {
                         window.remove_window();
                     }
                 }
-                Some(0) => this.save_as(window, cx),
+                Some(0) => this.prompt_save(AfterSave::Close, window, cx),
                 Some(1) => {
                     this.dirty = false;
                     window.remove_window();
@@ -2642,7 +2724,7 @@ impl Workspace {
         };
         Some(modal(
             "start",
-            "Welcome to Peanut Writer",
+            "Welcome to PW",
             cx.listener(|this, _: &(), w, cx| this.close_start(w, cx)),
             div()
                 .flex()
@@ -3008,6 +3090,7 @@ impl Workspace {
 
     fn render_status(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme();
+        let action = self.design_toast_action(cx);
         let preview = self.preview.read(cx);
         let pages = preview.page_count();
         let template = self.template_name(cx);
@@ -3053,7 +3136,7 @@ impl Workspace {
                 if a == b {
                     format!("{} {unit}", thousands(self.words))
                 } else {
-                    let picked = render::word_count(&e.text()[a..b]);
+                    let picked = self.selected_words;
                     format!("{} of {} {unit}", thousands(picked), thousands(self.words))
                 }
             })
@@ -3098,6 +3181,7 @@ impl Workspace {
             .when_some(self.message.clone(), |d, m| {
                 d.child(div().text_color(t.accent_ink).child(m))
             })
+            .children(action)
             .when_some(self.toast_file.clone(), |d, file| {
                 let open = file.clone();
                 let link = |id: &'static str, label: &'static str| {
@@ -3789,6 +3873,7 @@ mod pipeline_tests {
         };
         assert_eq!(titles(cx), ["First"]);
         assert!(!ws.read_with(cx, |ws, _| ws.dirty));
+        assert!(ws.read_with(cx, |ws, _| ws.words > 0));
 
         ws.update(cx, |ws, cx| {
             let end = ws.editor.read(cx).text().len();
@@ -3804,5 +3889,10 @@ mod pipeline_tests {
             ws.read_with(cx, |ws, cx| ws.preview.read(cx).page_count()),
             1
         );
+        ws.update(cx, |ws, cx| ws.edit(cx, |e, cx| e.focus_section(Some(0), cx)));
+        ws.read_with(cx, |ws, cx| {
+            assert!(!ws.preview_text(cx).contains("# Second"));
+            assert!(ws.request(cx).markdown.contains("# Second"));
+        });
     }
 }

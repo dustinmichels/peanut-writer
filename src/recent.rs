@@ -1,5 +1,4 @@
-//! File → Open Recent: the documents last opened or saved, newest first, kept in a plain list
-//! (one path a line) in the app's folder in Application Support.
+//! File → Open Recent: the documents last opened or saved, newest first, in `state.json`.
 
 use std::path::{Path, PathBuf};
 
@@ -9,27 +8,35 @@ use gpui::App;
 const KEPT: usize = 30;
 pub const SHOWN: usize = 8;
 
-fn file() -> Option<PathBuf> {
-    crate::settings::app_dir().map(|d| d.join("recent"))
+#[derive(serde::Deserialize, serde::Serialize)]
+struct State {
+    recent: Option<Vec<PathBuf>>,
 }
 
-/// Every remembered document, newest first.
+fn read_state(file: &Path) -> Option<Vec<PathBuf>> {
+    let bytes = std::fs::read(file).ok()?;
+    let state: State = serde_json::from_slice(&bytes).ok()?;
+    Some(state.recent.unwrap_or_default())
+}
+
+/// Keep PW's existing history, otherwise start from Peanut Writer's. A cleared list stays empty.
 pub fn load() -> Vec<PathBuf> {
-    file()
-        .and_then(|f| std::fs::read_to_string(f).ok())
-        .map_or_else(Vec::new, |s| s.lines().map(PathBuf::from).collect())
+    let Some(dir) = crate::settings::app_dir() else { return Vec::new() };
+    read_state(&dir.join("state.json"))
+        .or_else(|| std::fs::read_to_string(dir.join("recent")).ok().map(|s| s.lines().map(PathBuf::from).collect()))
+        .or_else(|| read_state(&crate::settings::original_dir()?.join("state.json")))
+        .unwrap_or_default()
 }
 
-fn store(list: &[PathBuf], cx: &mut App) {
-    if let Some(f) = file() {
-        let text: String = list
-            .iter()
-            .map(|p| format!("{}\n", p.display()))
-            .collect();
-        let saved = f
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&f, text));
+fn store(list: Vec<PathBuf>, cx: &mut App) {
+    if let Some(dir) = crate::settings::app_dir() {
+        let f = dir.join("state.json");
+        let saved = serde_json::to_vec_pretty(&State { recent: Some(list) })
+            .map_err(std::io::Error::other)
+            .and_then(|data| {
+                std::fs::create_dir_all(&dir)?;
+                crate::atomicfile::write(&f, &data)
+            });
         if let Err(e) = saved {
             eprintln!("pw: can't save the recent documents to {}: {e}", f.display());
         }
@@ -43,19 +50,19 @@ pub fn remember(path: &Path, cx: &mut App) {
     list.retain(|p| p != path);
     list.insert(0, path.to_path_buf());
     list.truncate(KEPT);
-    store(&list, cx);
-    cx.add_recent_document(path);
+    store(list, cx);
+    cx.add_recent_document(crate::document::shown_path(path));
 }
 
 pub fn clear(cx: &mut App) {
-    store(&[], cx);
+    store(Vec::new(), cx);
 }
 
 /// Drops `path` from the list (Browse Recent Documents' ×, or a document that's gone).
 pub fn forget(path: &Path, cx: &mut App) {
     let mut list = load();
     list.retain(|p| p != path);
-    store(&list, cx);
+    store(list, cx);
 }
 
 /// The menu's documents that are still there: (label, path). A name shown twice gets its folder.
@@ -77,7 +84,7 @@ fn labels(list: &[PathBuf], home: Option<&str>) -> Vec<(String, PathBuf)> {
         .map(|p| {
             let mut label = name(p);
             if list.iter().filter(|q| name(q) == label).count() > 1 {
-                let folder = p
+                let folder = crate::document::shown_path(p)
                     .parent()
                     .map_or(String::new(), |d| d.display().to_string());
                 let folder = match home.and_then(|h| folder.strip_prefix(h)) {
@@ -94,6 +101,18 @@ fn labels(list: &[PathBuf], home: Option<&str>) -> Vec<(String, PathBuf)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_peanut_writer_state_including_cleared_history() {
+        let file = crate::atomicfile::test_dir().join("state.json");
+        std::fs::write(&file, r#"{"recent":["/d/Book.peanut/Book.md","/d/Other.md"]}"#).unwrap();
+        assert_eq!(
+            read_state(&file).unwrap(),
+            [PathBuf::from("/d/Book.peanut/Book.md"), PathBuf::from("/d/Other.md")]
+        );
+        std::fs::write(&file, r#"{"recent":null}"#).unwrap();
+        assert_eq!(read_state(&file), Some(Vec::new()));
+    }
 
     #[test]
     fn names_shown_twice_get_their_folder() {

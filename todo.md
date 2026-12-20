@@ -1,13 +1,8 @@
-# Features to add
+# PW for macOS — feature checklist
 
-> Everything below is wired into the window. Left: the signed, notarized release (needs `CODESIGN_IDENTITY` and a
-> notary profile for `mise run release -- --publish`), then copying `packaging/peanut-writer.rb` into the tap.
-
-Features of the original [Peanut Writer](../peanut-writer) (Go + Wails + Vue) that `pw` doesn't have yet, from its
-docs (`docs/guide`, `docs/reference`), `CHANGELOG.md` and `frontend/src`. Already in `pw`: Markdown → Typst preview
-with scroll sync, PDF export, Sync Files (PDF only), open/save/save as, find, command palette, outline, Markdown view,
-zoom, Home/Insert/Design/View ribbon basics, inline pictures and the properties card, citations from `Name.bib`,
-File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section in the editor.
+Checked items describe implemented features from [Peanut Writer](../peanut-writer).
+They don't guarantee identical behavior in every workflow. Local installation and
+public distribution are separate: this build is for local use only.
 
 ## Documents and files
 
@@ -32,7 +27,7 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
       from Finder
 - [x] Title bar: Show in Finder (folder holding the package) and Show Package Contents (inside, `Name.md` selected),
       both disabled until an untitled document is saved
-- [x] Open a `.peanut` package via File → Open (currently only Markdown files)
+- [x] Open a `.peanut` package via File → Open
 
 ## Backups and versions
 
@@ -54,7 +49,7 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
 - [x] Web page export (⌥⌘E): single self-contained `.html` (pictures and equations inline) in the template's fonts and
       colors; contents, cross-references and footnotes are links; print-only page breaks. Written straight to
       `peanOUT/Name.html`, then a message with Show in Finder / Open in Browser
-- [x] Export button menu: PDF, Word, Web page (only PDF today)
+- [x] Export button menu: PDF, Word, Web page
 - [x] Sync Files also writes `peanOUT/Name.docx`
 - [x] Sync files on save / on quit settings (only when the document changed since last sync)
 
@@ -66,7 +61,7 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
 - [x] ⌘← / ⌘→ jump by block (paragraph, heading, quote, list item, code block); ⌘↑ / ⌘↓ previous/next heading; ⇧
       to select
 - [x] ⌘⌫ in a code block, quote or callout deletes the whole block
-  - [x] Ask first, listing the cross-references that would break (today it relies on undo)
+  - [x] Ask first, listing the cross-references that would break
 - [x] ⌘\ in a quote/callout with nothing to clear makes it normal text
 - [x] ⌘↩ page break; `\` at line start offers `\pagebreak`; page break shown as one tag that Backspace deletes whole
 - [x] Slash menu: `/` at line start or after a space lists inserts (picture, picture grid, table, paste table, link,
@@ -82,7 +77,7 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
 - [x] Focus on section (⇧⌘F): the editor shows only the current section (View tab, View menu, palette); outline clicks
       switch sections
   - [x] Preview shows only the section too; outline fades the others and boxes the focused section; outline pill
-  - [x] Find while focused: matches outside the section (today the selection is pinned to the section's edge)
+  - [x] Find while focused: matches outside the section switch focus
 - [x] Drag & drop / paste pictures into the editor (copied into `images/`)
 - [x] Paste a table (from a spreadsheet/HTML) → Markdown table, with a Paste Table dialog
 - [x] Clicking a link opens a dialog to edit its address/text or remove it (⌘K adds or edits)
@@ -228,5 +223,11 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
 ## Distribution
 
 - [x] macOS `.app` bundle with icon and `.peanut` / `.md` document type registration
-- [ ] Signed, notarized DMG release; Homebrew cask (`dustinmichels/tap`)
+- [x] Local install alongside Peanut Writer (`mise run install-app`) and local disk image (`mise run dmg`)
 - [x] Auto-updater: check on launch and daily, Update → Restart & Apply; DMG-run copies offer Download
+
+### Public release — deferred, not part of local installation
+
+No release submitted to Apple or published on GitHub or Homebrew. `packaging/release.sh`
+requires a Developer ID and notary credentials. A public PW release repository and
+the generated `pw.rb` in `dustinmichels/tap` are needed for public updates and cask installs.

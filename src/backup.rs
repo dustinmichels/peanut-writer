@@ -45,19 +45,22 @@ pub struct Snapshot {
     pub pictures: Vec<PathBuf>,
 }
 
-/// Backs up the document at `md` (its text, sibling `Name.bib`, and
-/// `pictures`, absolute paths of those it shows) if its text or references
-/// changed since its newest backup. Returns whether a backup was made.
-pub fn backup(md: &Path, pictures: &[PathBuf], now: DateTime<Local>) -> io::Result<bool> {
-    let bib = match fs::read(dir(md).join(format!("{}.bib", stem(md)))) {
-        Ok(b) => Some(b),
-        Err(e) if e.kind() == ErrorKind::NotFound => None,
-        Err(e) => return Err(e),
-    };
-    let snap = Snapshot { text: fs::read_to_string(md)?, bib, pictures: pictures.to_vec() };
+// Background saves and foreground restores can target the same timestamp.
+static BACKUPS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Read a single snapshot and only parse its Markdown when a backup is due.
+pub fn backup(md: &Path, now: DateTime<Local>) -> io::Result<bool> {
+    let _guard = BACKUPS.lock().unwrap();
+    backup_locked(md, now)
+}
+
+fn backup_locked(md: &Path, now: DateTime<Local>) -> io::Result<bool> {
+    let bib = atomicfile::read_optional(&md.with_extension("bib"))?;
+    let mut snap = Snapshot { text: fs::read_to_string(md)?, bib, pictures: Vec::new() };
     if !changed(md, &snap) {
         return Ok(false);
     }
+    snap.pictures = crate::document::pictures(&snap.text, dir(md));
     write(md, &snap, now.fixed_offset())?;
     Ok(true)
 }
@@ -160,7 +163,7 @@ fn keep_picture(src: &Path, dst: &Path, prev: Option<&Path>, rel: &Path) -> io::
 
 /// Copies `src` to the new file `dst`, keeping its modification time (which
 /// `keep_picture` compares). On macOS `fs::copy` clones on APFS.
-fn copy_file(src: &Path, dst: &Path, modified: std::time::SystemTime) -> io::Result<()> {
+pub(crate) fn copy_file(src: &Path, dst: &Path, modified: std::time::SystemTime) -> io::Result<()> {
     if fs::symlink_metadata(dst).is_ok() {
         return Err(io::Error::from(ErrorKind::AlreadyExists));
     }
@@ -205,41 +208,33 @@ fn remove(doc: &Path, old: &Stamp) {
     }
 }
 
+/// Read first: backing up the current document can prune the selected backup.
+pub fn open(doc: &Path, path: &Path) -> io::Result<String> {
+    let _guard = BACKUPS.lock().unwrap();
+    if !stamps(doc).iter().any(|s| s.path == path) {
+        return Err(io::Error::new(ErrorKind::NotFound, "that backup no longer exists"));
+    }
+    let (text, bib) = restore(doc, path)?;
+    backup_locked(doc, Local::now())?;
+    // Older backups didn't include references. Their absence isn't a deletion.
+    if bib.is_some() {
+        atomicfile::replace_document(doc, &text, &[(doc.with_extension("bib"), bib)])?;
+    } else {
+        atomicfile::write(doc, text.as_bytes())?;
+    }
+    Ok(text)
+}
+
 /// Puts back the pictures of the backup at `path` (a `Backup`'s path) that
 /// the document's folder lacks, and returns the backup's text and references
 /// (`None` if it holds none).
 pub fn restore(doc: &Path, path: &Path) -> io::Result<(String, Option<Vec<u8>>)> {
     let text = fs::read_to_string(path)?;
     let bdir = dir(path);
-    let bib = match fs::read(bdir.join(format!("{}.bib", stem(doc)))) {
-        Ok(b) => Some(b),
-        Err(e) if e.kind() == ErrorKind::NotFound => None,
-        Err(e) => return Err(e),
-    };
-    match put_back(&bdir.join("images"), bdir, dir(doc)) {
-        Err(e) if e.kind() != ErrorKind::NotFound => Err(e), // NotFound: no pictures
-        _ => Ok((text, bib)),
-    }
-}
-
-/// Copies the files under `d` (in `from`) to the same place in `to`, never
-/// over one that's there.
-fn put_back(d: &Path, from: &Path, to: &Path) -> io::Result<()> {
-    for e in fs::read_dir(d)? {
-        let e = e?;
-        let (p, t) = (e.path(), e.file_type()?);
-        if t.is_dir() {
-            put_back(&p, from, to)?;
-        } else if t.is_file() {
-            let dst = to.join(p.strip_prefix(from).expect("under from"));
-            if fs::symlink_metadata(&dst).is_ok() {
-                continue;
-            }
-            fs::create_dir_all(dir(&dst))?;
-            copy_file(&p, &dst, e.metadata()?.modified()?)?;
-        }
-    }
-    Ok(())
+    let bib = atomicfile::read_optional(&bdir.join(format!("{}.bib", stem(doc))))?;
+    // Shared timestamps can also hold another document's pictures.
+    crate::document::copy_pictures(&text, bdir, dir(doc))?;
+    Ok((text, bib))
 }
 
 fn stamp_dir(doc: &Path, stamp: &str) -> PathBuf {
@@ -430,6 +425,45 @@ mod tests {
         assert_eq!(text, "![](images/a.png)");
         assert_eq!(bib.as_deref(), Some(&b"@book{a,}"[..]));
         assert_eq!(fs::read_to_string(&pic).unwrap(), "picture");
+    }
+
+    #[test]
+    fn restores_only_referenced_missing_pictures_in_their_original_folders() {
+        let d = test_dir();
+        let md = d.join("notes.md");
+        fs::create_dir(d.join("figures")).unwrap();
+        fs::write(d.join("figures/a.png"), "a").unwrap();
+        fs::write(d.join("b.png"), "b").unwrap();
+        fs::write(&md, "![](figures/a.png)\n\n![](b.png)").unwrap();
+        backup(&md, Local::now()).unwrap();
+        let path = list(&md).pop().unwrap().path;
+        fs::create_dir(dir(&path).join("images")).unwrap();
+        fs::write(dir(&path).join("images/other.png"), "other").unwrap();
+        fs::remove_file(d.join("figures/a.png")).unwrap();
+        fs::write(d.join("b.png"), "edited").unwrap();
+        restore(&md, &path).unwrap();
+        assert_eq!(fs::read_to_string(d.join("figures/a.png")).unwrap(), "a");
+        assert_eq!(fs::read_to_string(d.join("b.png")).unwrap(), "edited");
+        assert!(!d.join("images/other.png").exists());
+    }
+
+    #[test]
+    fn opening_oldest_backup_reads_before_pruning_and_keeps_legacy_references() {
+        let d = test_dir();
+        let doc = d.join("notes.md");
+        let bib = doc.with_extension("bib");
+        fs::write(&doc, "current").unwrap();
+        fs::write(&bib, "references").unwrap();
+        let at = local(2126, 11, 10, 9);
+        for i in 0..RECENT {
+            write(&doc, &snap(&format!("draft {i}")), at).unwrap();
+        }
+        let oldest = list(&doc).pop().unwrap().path;
+        assert_eq!(open(&doc, &oldest).unwrap(), "draft 0");
+        assert_eq!(fs::read_to_string(&doc).unwrap(), "draft 0");
+        assert_eq!(fs::read_to_string(&bib).unwrap(), "references");
+        assert_eq!(texts(&doc)[0], "current");
+        assert!(!oldest.exists());
     }
 
     #[test]

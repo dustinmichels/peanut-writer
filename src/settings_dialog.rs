@@ -124,7 +124,8 @@ const FIELDS: &[Field] = &[
 ];
 
 /// A setting's value: a checkbox's or a choice's.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, serde::Serialize)]
+#[serde(untagged)]
 enum Value {
     Bool(bool),
     Choice(String),
@@ -143,24 +144,16 @@ fn get(s: &Settings, k: Key) -> Option<Value> {
     }
 }
 
-fn set(s: &mut Settings, k: Key, v: Option<Value>) {
-    let b = |v: &Option<Value>| match v {
-        Some(Value::Bool(b)) => Some(*b),
-        _ => None,
-    };
-    let c = |v: Option<Value>| match v {
-        Some(Value::Choice(c)) => Some(c),
-        _ => None,
-    };
+fn key_name(k: Key) -> &'static str {
     match k {
-        Key::AutoFormat => s.auto_format = b(&v),
-        Key::HeadingCase => s.heading_case = c(v),
-        Key::TopLevelH2 => s.top_level_h2 = b(&v),
-        Key::SyncOnSave => s.sync_on_save = b(&v),
-        Key::SyncOnQuit => s.sync_on_quit = b(&v),
-        Key::Appearance => s.appearance = c(v),
-        Key::Peanut => s.peanut = b(&v),
-        Key::PeanutActivity => s.peanut_activity = c(v),
+        Key::AutoFormat => "autoFormat",
+        Key::HeadingCase => "headingCase",
+        Key::TopLevelH2 => "topLevelH2",
+        Key::SyncOnSave => "syncOnSave",
+        Key::SyncOnQuit => "syncOnQuit",
+        Key::Appearance => "appearance",
+        Key::Peanut => "peanut",
+        Key::PeanutActivity => "peanutActivity",
     }
 }
 
@@ -203,7 +196,7 @@ impl SettingsDialog {
         let filter = cx.new(|cx| TextField::new("Filter settings", cx));
         let author = cx.new(|cx| {
             let mut f = TextField::new("Your full name", cx);
-            f.set_text(global.author.as_deref().unwrap_or(""), cx);
+            f.set_text(global.author.as_deref().unwrap_or_else(|| crate::document::account_name()), cx);
             f
         });
         let subs = vec![
@@ -214,8 +207,7 @@ impl SettingsDialog {
             cx.subscribe(&author, |this, f, e: &TextFieldEvent, cx| match e {
                 TextFieldEvent::Changed => {
                     let a = f.read(cx).text().trim().to_string();
-                    this.global.author = (!a.is_empty()).then_some(a);
-                    this.write(false, cx);
+                    this.write(false, "author", Some(Value::Choice(a)), cx);
                 }
                 TextFieldEvent::Cancel => cx.emit(SettingsEvent::Close),
                 _ => {}
@@ -235,15 +227,27 @@ impl SettingsDialog {
         }
     }
 
-    /// Writes the pane's settings: the document's (`document`) or the user's.
-    fn write(&mut self, document: bool, cx: &mut Context<Self>) {
-        let result = match (&self.md, document) {
-            (Some(md), true) => settings::write(&crate::document::sidecar(md, "settings.json"), &self.doc),
-            _ => settings::global_file()
-                .map_or(Ok(()), |f| settings::write(&f, &self.global)),
+    fn write(&mut self, document: bool, key: &str, value: Option<Value>, cx: &mut Context<Self>) {
+        let path = if document {
+            self.md.as_deref().map(|md| crate::document::sidecar(md, "settings.json"))
+        } else {
+            settings::global_file()
         };
-        self.error = result.err().map(|e| format!("Couldn't save the settings: {e}"));
-        cx.emit(SettingsEvent::Changed);
+        let result = path
+            .ok_or_else(|| std::io::Error::other("No settings folder"))
+            .and_then(|p| settings::write(&p, key, value));
+        match result {
+            Ok(updated) => {
+                self.error = None;
+                if document {
+                    self.doc = updated;
+                } else {
+                    self.global = updated;
+                }
+                cx.emit(SettingsEvent::Changed);
+            }
+            Err(e) => self.error = Some(format!("Couldn't save the settings: {e}")),
+        }
         cx.notify();
     }
 
@@ -261,9 +265,7 @@ impl SettingsDialog {
     }
 
     fn change(&mut self, k: Key, v: Option<Value>, cx: &mut Context<Self>) {
-        let document = self.document_pane;
-        set(if document { &mut self.doc } else { &mut self.global }, k, v);
-        self.write(document, cx);
+        self.write(self.document_pane, key_name(k), v, cx);
     }
 }
 
@@ -418,7 +420,7 @@ impl Render for SettingsDialog {
                                 .flex_1()
                                 .child("Default author")
                                 .child(div().text_size(px(12.)).text_color(t.muted).child(
-                                    "A new document's author. Empty: your account's full name.",
+                                    "A new document's author. Leave empty for no author.",
                                 )),
                         )
                         .child(

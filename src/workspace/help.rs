@@ -235,7 +235,7 @@ impl Workspace {
             ),
             Help::About => modal(
                 "about",
-                "About Peanut Writer",
+                "About PW",
                 close,
                 div()
                     .w(px(380.))
@@ -249,7 +249,7 @@ impl Workspace {
                             .text_size(px(18.))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(t.roast)
-                            .child("Peanut Writer"),
+                            .child("PW"),
                     )
                     .child(
                         div()

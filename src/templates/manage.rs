@@ -80,7 +80,8 @@ impl ManageTemplates {
         cx.notify();
     }
 
-    fn edit(&mut self, t: &Template, window: &mut Window, cx: &mut Context<Self>) {
+    fn edit(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(t) = self.mine.iter().find(|t| t.id == id) else { return };
         let name = cx.new(|cx| {
             let mut f = TextField::new("Name", cx);
             f.set_text(&t.name, cx);
@@ -120,7 +121,8 @@ impl ManageTemplates {
         }
     }
 
-    fn delete(&mut self, t: &Template, window: &mut Window, cx: &mut Context<Self>) {
+    fn delete(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(t) = self.mine.iter().find(|t| t.id == id) else { return };
         let answer = window.prompt(
             PromptLevel::Warning,
             &format!("Delete the template “{}”?", t.name),
@@ -151,7 +153,8 @@ impl ManageTemplates {
         .detach();
     }
 
-    fn share(&mut self, t: &Template, cx: &mut Context<Self>) {
+    fn share(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(t) = self.mine.iter().find(|t| t.id == id) else { return };
         let dir = std::env::var_os("HOME").map_or_else(std::env::temp_dir, |h| PathBuf::from(h).join("Desktop"));
         let name = format!("{}.zip", crate::document::safe_file_name(&t.name));
         let rx = cx.prompt_for_new_path(&dir, Some(&name));
@@ -217,7 +220,7 @@ impl Render for ManageTemplates {
             div().h(px(28.)).px(px(8.)).flex().items_center().rounded(px(6.)).border_1().border_color(t.border).bg(t.field).child(f)
         };
         let mut list = div().flex().flex_col().gap(px(6.));
-        for tpl in self.mine.clone() {
+        for tpl in &self.mine {
             let editing = self.editing.as_ref().filter(|e| e.0 == tpl.id).cloned();
             let item = div().p(px(8.)).rounded(px(8.)).border_1().border_color(t.border);
             let id = tpl.id.clone();
@@ -253,7 +256,7 @@ impl Render for ManageTemplates {
                     )
             } else {
                 let in_use = tpl.id == self.current;
-                let (e, s, d) = (tpl.clone(), tpl.clone(), tpl.clone());
+                let (e, s, d) = (id.clone(), id.clone(), id.clone());
                 item.flex()
                     .items_center()
                     .gap(px(8.))

@@ -18,7 +18,7 @@ use typst::layout::{Frame, FrameItem, Transform};
 use typst::model::Destination;
 
 use crate::style::DocxStyle;
-use crate::{Engine, Page, Request};
+use crate::{Engine, Page, Request, write_atomic};
 
 /// Built-in templates in the gallery's order: id, template.typ, template.json.
 macro_rules! builtin {
@@ -1364,17 +1364,6 @@ fn write_meta(dir: &Path, t: &Template) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     b.push(b'\n');
     write_atomic(&dir.join("template.json"), &b)
-}
-
-/// Writes `data` to `p` through a temporary file beside it, so a failure leaves the old file.
-fn write_atomic(p: &Path, data: &[u8]) -> Result<(), String> {
-    let tmp = p.with_file_name(format!(".{}.tmp-{}", file_name(p), std::process::id()));
-    std::fs::write(&tmp, data)
-        .and_then(|_| std::fs::rename(&tmp, p))
-        .map_err(|e| {
-            std::fs::remove_file(&tmp).ok();
-            format!("{}: {e}", p.display())
-        })
 }
 
 // --- Gallery previews ------------------------------------------------------------------------

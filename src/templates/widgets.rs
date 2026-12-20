@@ -255,12 +255,13 @@ impl Render for ColorField {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme();
         let own = self.field.read(cx).text().trim().trim_start_matches('#').to_uppercase();
-        let shown = if own.is_empty() { self.inherited.clone() } else { own.clone() };
+        let shown = if own.is_empty() { &self.inherited } else { &own };
         div()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(px(6.))
-            .child(div().size(px(20.)).rounded(px(4.)).border_1().border_color(t.border_strong).bg(color(&shown)))
+            .child(div().size(px(20.)).rounded(px(4.)).border_1().border_color(t.border_strong).bg(color(shown)))
             .child(
                 div()
                     .w(px(78.))
@@ -274,7 +275,7 @@ impl Render for ColorField {
                     .bg(t.field)
                     .child(self.field.clone()),
             )
-            .child(div().flex().gap(px(2.)).children(SWATCHES.iter().map(|&s| {
+            .child(div().flex().flex_wrap().gap(px(2.)).children(SWATCHES.iter().map(|&s| {
                 div()
                     .id(SharedString::from(format!("swatch-{s}")))
                     .size(px(14.))
@@ -438,7 +439,7 @@ impl Render for FontPicker {
                             .max_h(px(260.))
                             .overflow_y_scroll()
                             .when(!listed, |d| d.child(div().p(px(8.)).text_color(t.muted).child("Listing fonts…")))
-                            .children(choices.into_iter().take(400).enumerate().map(|(i, v)| {
+                            .children(choices.into_iter().enumerate().map(|(i, v)| {
                                 let f = font_of(&v);
                                 let can = drawable.contains(&f);
                                 let on = v == self.value;

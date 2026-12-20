@@ -6,6 +6,7 @@
 
 mod customize;
 mod gallery;
+mod inspector;
 mod manage;
 mod properties;
 mod studio;

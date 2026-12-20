@@ -100,10 +100,8 @@ impl Workspace {
     /// Folds (`-1`) or unfolds (`+1`) a heading level; remembered for every document.
     pub(super) fn fold_outline(&mut self, delta: i8, cx: &mut Context<Self>) {
         self.outline.depth = (self.outline.depth as i8 + delta).clamp(1, 6) as u8;
-        let mut g = crate::settings::global();
-        g.outline_depth = Some(self.outline.depth);
         if let Some(f) = crate::settings::global_file()
-            && let Err(e) = crate::settings::write(&f, &g)
+            && let Err(e) = crate::settings::write(&f, "outlineDepth", Some(self.outline.depth))
         {
             self.flash(format!("Couldn't remember the outline's depth: {e}"), cx);
         }

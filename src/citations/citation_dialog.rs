@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle,
-    KeyDownEvent, SharedString, StyledText, Subscription, Window, div, prelude::*, px,
+    KeyDownEvent, ScrollHandle, SharedString, StyledText, Subscription, Window, div, prelude::*, px,
 };
 use regex::Regex;
 use theme::{MONO_FONT, UI_FONT, theme};
@@ -63,14 +63,13 @@ enum View {
 }
 
 /// A source listed: from the document's references, or from Zotero.
-struct Row {
-    key: String,
+struct Row<'a> {
+    key: &'a str,
     who: String,
-    year: String,
+    year: &'a str,
     title: String,
     container: String,
-    reference: Option<Reference>,
-    source: Option<Source>,
+    reference: Option<&'a Reference>,
 }
 
 pub struct CitationDialog {
@@ -85,6 +84,7 @@ pub struct CitationDialog {
     from_zotero: HashMap<String, Source>,
     /// The highlighted row.
     cursor: usize,
+    scroll: ScrollHandle,
     /// The citation in the text being changed, when opened from one.
     changing: Option<Citation>,
     view: View,
@@ -142,23 +142,22 @@ impl CitationDialog {
             cx.subscribe(&query, |this, _, e: &TextFieldEvent, cx| match e {
                 TextFieldEvent::Changed => {
                     this.cursor = 0;
+                    this.scroll.scroll_to_item(0);
                     this.find(cx);
                     cx.notify();
                 }
                 TextFieldEvent::Up => {
                     this.cursor = this.cursor.saturating_sub(1);
+                    this.scroll.scroll_to_item(this.cursor);
                     cx.notify();
                 }
                 TextFieldEvent::Down => {
-                    this.cursor = (this.cursor + 1).min(this.rows(cx).len().saturating_sub(1));
+                    this.cursor = (this.cursor + 1).min(this.row_count(cx).saturating_sub(1));
+                    this.scroll.scroll_to_item(this.cursor);
                     cx.notify();
                 }
                 // Enter picks the highlighted source; ⌘↩ inserts.
-                TextFieldEvent::Submit { .. } => {
-                    if let Some(r) = this.rows(cx).into_iter().nth(this.cursor) {
-                        this.toggle(r, cx);
-                    }
-                }
+                TextFieldEvent::Submit { .. } => this.toggle_at_cursor(cx),
                 TextFieldEvent::Cancel => cx.emit(CitationEvent::Close),
             }),
             cx.subscribe(&locator, |this, _, e: &TextFieldEvent, cx| match e {
@@ -179,6 +178,7 @@ impl CitationDialog {
                 .unwrap_or_default(),
             from_zotero: HashMap::new(),
             cursor: 0,
+            scroll: ScrollHandle::new(),
             changing,
             view: View::List,
             error: None,
@@ -209,6 +209,8 @@ impl CitationDialog {
         match read(&self.bib) {
             Ok(b) => {
                 self.refs = refs::list(&b);
+                self.cursor = 0;
+                self.scroll.scroll_to_item(0);
                 self.error = None;
             }
             Err(e) => self.error = Some(e),
@@ -261,6 +263,10 @@ impl CitationDialog {
     /// Asks whether Zotero is open with Better BibTeX; then, syncing or choosing, reads its
     /// collections and searches.
     fn check(&mut self, cx: &mut Context<Self>) {
+        self.check_status(true, cx);
+    }
+
+    fn check_status(&mut self, reload: bool, cx: &mut Context<Self>) {
         self.checking = true;
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -271,7 +277,8 @@ impl CitationDialog {
             this.update(cx, |this, cx| {
                 this.checking = false;
                 this.status = Some(status);
-                if this.ready()
+                if reload
+                    && this.ready()
                     && !matches!(this.view, View::Setup)
                     && (this.syncs() || matches!(this.view, View::Choose))
                 {
@@ -316,8 +323,9 @@ impl CitationDialog {
         let n = self.asked;
         let q = self.query.read(cx).text().trim().to_string();
         let inside = self.sync_collection().cloned();
+        // Don't let Enter pick a result from the previous query or collection.
+        self.results.clear();
         if (q.is_empty() && inside.is_none()) || (!self.syncs_all() && inside.is_none()) {
-            self.results.clear();
             self.searching = false;
             return;
         }
@@ -347,12 +355,13 @@ impl CitationDialog {
                     Ok(r) => {
                         this.results = r;
                         this.cursor = 0;
+                        this.scroll.scroll_to_item(0);
                         this.error = None;
                     }
                     Err(e) => {
                         this.error = Some(e.to_string());
-                        // Zotero may have been closed meanwhile: then the setup shows.
-                        this.check(cx);
+                        // Reloading collections here would retry a failed search forever.
+                        this.check_status(false, cx);
                     }
                 }
                 cx.notify();
@@ -362,69 +371,94 @@ impl CitationDialog {
         .detach();
     }
 
-    /// The rows listed: Zotero's search results when syncing, else the references matching
-    /// every word of the search.
-    fn rows(&self, cx: &App) -> Vec<Row> {
+    fn matching(&self, cx: &App) -> impl Iterator<Item = &Reference> {
+        let q = self.query.read(cx).text().trim().to_lowercase();
+        self.refs.iter().filter(move |r| {
+            if q.is_empty() {
+                return true;
+            }
+            let text = format!(
+                "{} {} {} {} {}",
+                r.key,
+                r.authors.join(" "),
+                r.year,
+                refs::plain(&r.title),
+                refs::plain(&r.container)
+            )
+            .to_lowercase();
+            q.split_whitespace().all(|w| text.contains(w))
+        })
+    }
+
+    fn row_count(&self, cx: &App) -> usize {
+        if self.syncs() {
+            self.results.len()
+        } else {
+            self.matching(cx).count()
+        }
+    }
+
+    fn rows(&self, cx: &App) -> Vec<Row<'_>> {
         if self.syncs() {
             return self
                 .results
                 .iter()
                 .map(|s| Row {
-                    key: s.key.clone(),
+                    key: &s.key,
                     who: s.authors.clone(),
-                    year: s.year.clone(),
+                    year: &s.year,
                     title: s.title.clone(),
                     container: s.container.clone(),
                     reference: None,
-                    source: Some(s.clone()),
                 })
                 .collect();
         }
-        let q = self.query.read(cx).text().to_lowercase();
-        let words: Vec<&str> = q.split_whitespace().collect();
-        self.refs
-            .iter()
-            .filter(|r| {
-                let text = format!(
-                    "{} {} {} {} {}",
-                    r.key,
-                    r.authors.join(" "),
-                    r.year,
-                    refs::plain(&r.title),
-                    refs::plain(&r.container)
-                )
-                .to_lowercase();
-                words.iter().all(|w| text.contains(w))
-            })
+        self.matching(cx)
             .map(|r| Row {
-                key: r.key.clone(),
+                key: &r.key,
                 who: refs::authors_short(&r.authors),
-                year: r.year.clone(),
+                year: &r.year,
                 title: refs::plain(&r.title),
                 container: refs::plain(&r.container),
-                reference: Some(r.clone()),
-                source: None,
+                reference: Some(r),
             })
             .collect()
     }
 
-    fn toggle(&mut self, row: Row, cx: &mut Context<Self>) {
-        match self.picked.iter().position(|k| *k == row.key) {
+    fn toggle_at_cursor(&mut self, cx: &mut Context<Self>) {
+        let key = if self.syncs() {
+            self.results.get(self.cursor).map(|s| s.key.clone())
+        } else {
+            self.matching(cx).nth(self.cursor).map(|r| r.key.clone())
+        };
+        if let Some(key) = key {
+            self.toggle(&key, cx);
+        }
+    }
+
+    fn toggle(&mut self, key: &str, cx: &mut Context<Self>) {
+        match self.picked.iter().position(|k| k == key) {
             Some(i) => {
                 self.picked.remove(i);
-                self.from_zotero.remove(&row.key);
+                self.from_zotero.remove(key);
             }
             None => {
-                if let Some(s) = row.source {
-                    self.from_zotero.insert(row.key.clone(), s);
+                if self.syncs() {
+                    let Some(s) = self.results.get(self.cursor).filter(|s| s.key == key) else {
+                        return;
+                    };
+                    self.from_zotero.insert(key.to_owned(), s.clone());
                 }
-                self.picked.push(row.key);
+                self.picked.push(key.to_owned());
             }
         }
         cx.notify();
     }
 
     fn submit(&mut self, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
         match &self.view {
             View::Bib(_) => {
                 self.view = View::List;
@@ -443,23 +477,18 @@ impl CitationDialog {
             _ if self.setting_up() => {
                 if self.ready() {
                     self.view = View::Choose;
-                    self.check(cx);
-                } else {
-                    self.check(cx);
                 }
+                self.check(cx);
                 return;
             }
             View::Choose => return self.confirm_sync(cx),
             _ => {}
         }
-        if self.busy {
-            return;
-        }
         if self.picked.is_empty() {
-            let Some(r) = self.rows(cx).into_iter().nth(self.cursor) else {
+            self.toggle_at_cursor(cx);
+            if self.picked.is_empty() {
                 return;
-            };
-            self.toggle(r, cx);
+            }
         }
         // A key kept keeps its locator; the field's is the last one's.
         let locator = self.locator.read(cx).text().to_string();
@@ -515,7 +544,7 @@ impl CitationDialog {
                     }
                     Err(e) => {
                         this.error = Some(e.to_string());
-                        this.check(cx);
+                        this.check_status(false, cx);
                     }
                 }
                 cx.notify();
@@ -1072,6 +1101,7 @@ impl CitationDialog {
             .ok();
         };
         let rows = self.rows(cx);
+        let can = !self.busy && (!self.picked.is_empty() || !rows.is_empty());
         let cursor = self.cursor.min(rows.len().saturating_sub(1));
         let cited = self.changing.as_ref().map(|c| {
             div()
@@ -1084,7 +1114,7 @@ impl CitationDialog {
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .child("Cites"),
                 )
-                .children(c.keys.iter().map(|k| {
+                .children(c.keys.iter().zip(&c.locators).map(|(k, locator)| {
                     match self.refs.iter().find(|r| &r.key == k) {
                         Some(r) => div()
                             .flex()
@@ -1102,7 +1132,7 @@ impl CitationDialog {
                                     .truncate()
                                     .child(non_empty(refs::plain(&r.title), "Untitled")),
                             )
-                            .child(source_links(r, &self.bib, on_error.clone())),
+                            .child(source_links(r, &self.bib, locator, on_error.clone())),
                         None => div()
                             .text_color(t.danger)
                             .child(format!("@{k} isn't in this document's references")),
@@ -1140,6 +1170,7 @@ impl CitationDialog {
         } else {
             div()
                 .id("cite-list")
+                .track_scroll(&self.scroll)
                 .flex()
                 .flex_col()
                 .max_h(px(300.))
@@ -1149,21 +1180,21 @@ impl CitationDialog {
                 .border_1()
                 .border_color(t.border)
                 .children(rows.into_iter().enumerate().map(|(i, r)| {
-                    let picked = self.picked.contains(&r.key);
-                    let who = non_empty(r.who.clone(), "No author");
+                    let picked = self.picked.iter().any(|k| k == r.key);
+                    let who = non_empty(r.who, "No author");
                     let who = if r.year.is_empty() {
                         who
                     } else {
                         format!("{who} · {}", r.year)
                     };
-                    let key = r.key.clone();
-                    let edit = r.reference.as_ref().map(|reference| {
-                        let k = r.key.clone();
+                    let key = r.key.to_owned();
+                    let edit = r.reference.map(|reference| {
+                        let k = r.key.to_owned();
                         div()
                             .flex()
                             .items_center()
                             .gap(px(2.))
-                            .child(source_links(reference, &self.bib, on_error.clone()))
+                            .child(source_links(reference, &self.bib, "", on_error.clone()))
                             .child(
                                 div()
                                     .id(SharedString::from(format!("cite-edit-{k}")))
@@ -1181,7 +1212,7 @@ impl CitationDialog {
                                     .child(icon("pencil").size(px(14.))),
                             )
                     });
-                    let (title, container) = (r.title.clone(), r.container.clone());
+                    let (title, container) = (r.title, r.container);
                     div()
                         .id(("cite-row", i))
                         .flex()
@@ -1200,9 +1231,7 @@ impl CitationDialog {
                         }))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.cursor = i;
-                            if let Some(r) = this.rows(cx).into_iter().nth(i) {
-                                this.toggle(r, cx);
-                            }
+                            this.toggle(&key, cx);
                         }))
                         .child(if picked {
                             icon("check").text_color(t.accent)
@@ -1239,7 +1268,7 @@ impl CitationDialog {
                                 .font_family(MONO_FONT)
                                 .text_size(px(11.))
                                 .text_color(t.muted)
-                                .child(format!("@{key}")),
+                                .child(format!("@{}", r.key)),
                         )
                         .children(edit)
                 }))
@@ -1327,7 +1356,6 @@ impl CitationDialog {
                 "Enter picks a source; pick several to cite them together. Citations read [@key] in the text, and the reference list goes at the end, or where a line holds [References]. The citation style (APA, Chicago…) is under Style on the ribbon.{}",
                 if self.syncs() { "" } else { " To add sources from Zotero instead, turn on Sync Zotero on the ribbon." }
             )));
-        let can = !self.busy && (!self.picked.is_empty() || !self.rows(cx).is_empty());
         let changing = self.changing.is_some();
         let footer = div()
             .flex()

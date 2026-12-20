@@ -164,19 +164,21 @@ impl Workspace {
     /// Gives the editor how citations read, the keys the references lack, and what hovering
     /// one shows; `refs_changed` also the references themselves (for `[@` completion).
     pub(super) fn show_citations(&mut self, refs_changed: bool, cx: &mut Context<Self>) {
-        let text = self.editor.read(cx).text().to_string();
-        let zotero = !property(&text, "zotero").is_empty();
+        let text = self.editor.read(cx).text();
+        let zotero = !property(text, "zotero").is_empty();
         if let Some((pane, _)) = &self.cites.pane {
+            let text = text.to_owned();
             pane.update(cx, |p, cx| {
                 p.set_text(&text, cx);
                 p.set_zotero(zotero, cx);
             });
         }
+        let text = self.editor.read(cx).text();
         let list = self.cites.refs.as_deref().unwrap_or_default();
         let by_key: HashMap<&str, &Reference> = list.iter().map(|r| (r.key.as_str(), r)).collect();
         let mut texts = HashMap::new();
         let mut missing = HashSet::new();
-        for c in refs::citations(&text) {
+        for c in refs::citations(text) {
             // Until the references are read, none is missing.
             if self.cites.refs.is_some() {
                 missing.extend(
@@ -223,7 +225,7 @@ impl Workspace {
         } else {
             self.editor.update(cx, |e, _| e.set_cites_zotero(zotero));
         }
-        if self.cites.shown != (texts.clone(), missing.clone()) {
+        if self.cites.shown.0 != texts || self.cites.shown.1 != missing {
             self.cites.shown = (texts.clone(), missing.clone());
             self.editor
                 .update(cx, |e, cx| e.set_citation_texts(texts, missing, cx));

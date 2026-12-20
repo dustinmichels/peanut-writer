@@ -474,7 +474,6 @@ pub struct Candidate {
 /// from RIS, only those Reference has.
 struct Incoming {
     r: Reference,
-    ty: String,
     entry: Option<bib::Entry>,
 }
 
@@ -483,14 +482,14 @@ pub(super) static YEAR_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d{4}
 
 /// The references in `text`: RIS when it has RIS tags (`TY  - JOUR`), else BibTeX.
 fn parse(text: &str) -> Result<Vec<Incoming>, String> {
-    let out: Vec<Incoming> = if RIS_TAG.is_match(text) {
+    let text = text.trim_start_matches('\u{feff}');
+    let out: Vec<Incoming> = if text.lines().any(|line| line.starts_with("TY  -")) {
         parse_ris(text)
     } else {
         bib::entries(text)
             .into_iter()
             .map(|e| Incoming {
                 r: reference(&e),
-                ty: bib::fields(&e).0,
                 entry: Some(e),
             })
             .collect()
@@ -565,7 +564,7 @@ pub fn import(b: &str, text: &str, pick: &[usize]) -> Result<String, String> {
         let (x, key) = (&inc[i], &cs[i].reference.key);
         let e = match &x.entry {
             Some(e) if &e.key == key => e.text.clone(),
-            Some(e) => bib::format(&x.ty, key, &bib::fields(e).1),
+            Some(e) => bib::format(&x.r.ty, key, &bib::fields(e).1),
             None => {
                 let mut r = x.r.clone();
                 r.key = key.clone();
@@ -608,8 +607,7 @@ fn parse_ris(text: &str) -> Vec<Incoming> {
         start.clear();
         end.clear();
         if !r.title.is_empty() || !r.authors.is_empty() {
-            let ty = r.ty.clone();
-            out.push(Incoming { r, ty, entry: None });
+            out.push(Incoming { r, entry: None });
         }
     };
     for line in text.lines() {
@@ -822,6 +820,13 @@ mod tests {
         assert_eq!(e[1].key, "smith2021legumes");
         assert!(e[1].text.contains("abstract = {Kept.}"), "{b}");
         assert!(preview(have, "nothing here").is_err());
+    }
+
+    #[test]
+    fn import_recognizes_the_first_ris_record_after_a_bom() {
+        let ris = "\u{feff}TY  - BOOK\r\nTI  - Café\r\nER  -\r\n";
+        let b = import("", ris, &[0]).unwrap();
+        assert_eq!(list(&b)[0].title, "Café");
     }
 
     #[test]

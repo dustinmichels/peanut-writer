@@ -146,11 +146,14 @@ fn title_case(s: &str) -> String {
 }
 
 /// Scans the document for its widgets, items, footnotes and math.
-pub(crate) fn scan(text: &str, lines: &[Line], folds: &[usize]) -> Doc {
-    let strs: Vec<&str> = lines.iter().map(|l| &text[l.start..l.end]).collect();
-    let kinds: Vec<Kind> = lines.iter().map(|l| l.kind).collect();
-    let starts: Vec<usize> = lines.iter().map(|l| l.start).collect();
-    let blocks = items::blocks(&strs, &kinds);
+pub(crate) fn scan(
+    text: &str,
+    strs: &[&str],
+    kinds: &[Kind],
+    lines: &[Line],
+    folds: &[usize],
+) -> Doc {
+    let blocks = items::blocks(strs, kinds);
     let mut block_of = vec![None; lines.len()];
     let mut folded = vec![false; lines.len()];
     let mut math = Vec::new();
@@ -159,8 +162,8 @@ pub(crate) fn scan(text: &str, lines: &[Line], folds: &[usize]) -> Doc {
             block_of[l] = Some(i);
         }
         match &b.block {
-            Block::Math => math.push((items::math_tex(&strs, b), true)),
-            Block::Quote | Block::Callout(_) if folds.contains(&starts[b.lines.start]) => {
+            Block::Math => math.push((items::math_tex(strs, b), true)),
+            Block::Quote | Block::Callout(_) if folds.contains(&lines[b.lines.start].start) => {
                 for f in &mut folded[b.lines.start + 1..b.lines.end] {
                     *f = true;
                 }
@@ -179,8 +182,13 @@ pub(crate) fn scan(text: &str, lines: &[Line], folds: &[usize]) -> Doc {
         }
     }
     Doc {
-        items: items::items(&strs, &blocks),
-        notes: items::footnotes(text, &starts, &kinds),
+        items: items::items(strs, &blocks),
+        notes: if text.contains("[^") {
+            let starts: Vec<usize> = lines.iter().map(|l| l.start).collect();
+            items::footnotes(strs, &starts, kinds)
+        } else {
+            Notes::default()
+        },
         blocks,
         block_of,
         math,
@@ -197,7 +205,7 @@ fn prose(k: Kind) -> bool {
 }
 
 /// Blocks drawn whole as a widget (revealed whole while the cursor's in them).
-fn widget(b: &Block) -> bool {
+pub(super) fn widget(b: &Block) -> bool {
     matches!(
         b,
         Block::Picture | Block::Grid { .. } | Block::Table { .. } | Block::Math | Block::Toc
@@ -278,7 +286,7 @@ impl Editor {
         self.view.extras = vec![0; self.lines.len()];
     }
 
-    fn block_at(&self, l: usize) -> Option<&BlockSpan> {
+    pub(super) fn block_at(&self, l: usize) -> Option<&BlockSpan> {
         self.doc.block_of.get(l)?.map(|b| &self.doc.blocks[b])
     }
 
@@ -416,8 +424,12 @@ impl Editor {
             }
         }
         if prose(line.kind) {
-            let pre = md::prefix_len(text, line.kind);
-            let segs = md::inline(text, pre..text.len()).0;
+            // Only references, notes, citations and math can produce substitutions.
+            let segs = if text.contains(['@', '[', '$']) {
+                md::inline(text, md::prefix_len(text, line.kind)..text.len()).0
+            } else {
+                Vec::new()
+            };
             for seg in &segs {
                 let r = seg.range.clone();
                 let src = &text[r.clone()];
@@ -446,10 +458,11 @@ impl Editor {
                         let label = &text[s + 2..e_ - 1];
                         let head = s == 0 && text[e_..].starts_with(':');
                         let n = self.doc.notes.numbers.get(label);
-                        let marked = self.doc.notes.marks.iter().any(|m| m.1 == label);
                         let (t, style) = match n {
                             Some(n) => (n.to_string(), SubStyle::Note),
-                            None if head && marked => (label.to_string(), SubStyle::Note),
+                            None if head && self.doc.notes.marks.iter().any(|m| m.1 == label) => {
+                                (label.to_string(), SubStyle::Note)
+                            }
                             None => ("?".to_string(), SubStyle::Broken),
                         };
                         e.subs.push(Sub {
@@ -957,7 +970,10 @@ impl Editor {
             }
             None => self.folds.push(at),
         }
-        self.doc.folded = scan(&self.text, &self.lines, &self.folds).folded;
+        if let Some(b) = self.block_at(first) {
+            let end = b.lines.end;
+            self.doc.folded[first + 1..end].fill(self.folds.contains(&at));
+        }
         if self.doc.folded[self.line_of(self.head)] || self.doc.folded[self.line_of(self.anchor)]
         {
             let p = self.lines[first].end;

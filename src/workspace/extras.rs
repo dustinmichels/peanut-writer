@@ -355,11 +355,11 @@ impl Workspace {
             Status::Idle => return None,
             Status::Checking => bar.child("Checking for updates…"),
             Status::UpToDate { current } => bar
-                .child(format!("Peanut Writer {current} is the newest version"))
+                .child(format!("PW {current} is the newest version"))
                 .child(link("update-ok", "OK", updater::dismiss)),
             Status::Available(rel) => {
                 let mut bar = bar
-                    .child(format!("Peanut Writer {} is available", rel.version))
+                    .child(format!("PW {} is available", rel.version))
                     .child(link(
                         "update-notes",
                         "Release Notes",
@@ -376,10 +376,10 @@ impl Workspace {
                 bar
             }
             Status::Downloading(rel) => {
-                bar.child(format!("Downloading Peanut Writer {}…", rel.version))
+                bar.child(format!("Downloading PW {}…", rel.version))
             }
             Status::Ready(rel) => bar
-                .child(format!("Peanut Writer {} is ready", rel.version))
+                .child(format!("PW {} is ready", rel.version))
                 .child(link(
                     "update-apply",
                     "Restart & Apply",

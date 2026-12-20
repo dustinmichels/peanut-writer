@@ -5,36 +5,46 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+// One mistyped setting must not invalidate the others.
+fn setting<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(T::deserialize(Value::deserialize(d)?).ok())
+}
 
 /// `None` means not set.
-#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+#[derive(Deserialize, Default, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "setting")]
     pub auto_format: Option<bool>,
     /// "title" or "sentence"; anything else leaves headings as written.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "setting")]
     pub heading_case: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "setting")]
     pub top_level_h2: Option<bool>,
     /// A new document's author (global only); unset means the account's full name.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "setting")]
     pub author: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "setting")]
     pub sync_on_save: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "setting")]
     pub sync_on_quit: Option<bool>,
     /// "light", "dark", or anything else (unset too) to follow the system (global only).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "setting")]
     pub appearance: Option<String>,
     /// How many heading levels the outline shows (remembered, global only).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "setting")]
     pub outline_depth: Option<u8>,
     /// Show Peanut beside the ribbon tabs; unset means yes.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "setting")]
     pub peanut: Option<bool>,
     /// "busy" for a trick every few seconds; anything else (unset too) is chill.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "setting")]
     pub peanut_activity: Option<String>,
 }
 
@@ -76,11 +86,8 @@ impl Settings {
             auto_format,
             heading_case,
             top_level_h2,
-            author,
             sync_on_save,
             sync_on_quit,
-            appearance,
-            outline_depth,
             peanut,
             peanut_activity
         );
@@ -98,10 +105,28 @@ pub fn global_file() -> Option<PathBuf> {
     app_dir().map(|d| d.join("settings.json"))
 }
 
+/// Use Peanut Writer's preferences until PW saves its own; never modify the other app's files.
+pub(crate) fn original_dir() -> Option<PathBuf> {
+    app_dir().map(|dir| dir.with_file_name("Peanut Writer"))
+}
+
+fn contents(p: &Path) -> std::io::Result<Vec<u8>> {
+    if let Some(bytes) = crate::atomicfile::read_optional(p)? {
+        return Ok(bytes);
+    }
+    if p.file_name().is_some_and(|n| n == "settings.json")
+        && global_file().as_deref() == Some(p)
+        && let Some(dir) = original_dir()
+    {
+        return Ok(crate::atomicfile::read_optional(&dir.join("settings.json"))?.unwrap_or_default());
+    }
+    Ok(Vec::new())
+}
+
 fn read(p: &Path) -> Settings {
-    std::fs::read(p)
+    contents(p)
         .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
+        .and_then(|b| serde_json::from_slice(b.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&b)).ok())
         .unwrap_or_default()
 }
 
@@ -113,20 +138,40 @@ pub fn document(md: &Path) -> Settings {
     read(&crate::document::sidecar(md, "settings.json"))
 }
 
-/// Writes `s` to `p`; a file with nothing set is removed.
-pub fn write(p: &Path, s: &Settings) -> std::io::Result<()> {
-    if *s == Settings::default() {
-        return match std::fs::remove_file(p) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-            _ => Ok(()),
-        };
+/// Re-read immediately before changing one key: preserve hand edits, including unknown keys.
+pub fn write(p: &Path, key: &str, value: Option<impl Serialize>) -> std::io::Result<Settings> {
+    let bytes = contents(p)?;
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+    let mut keys = if bytes.iter().all(u8::is_ascii_whitespace) {
+        Default::default()
+    } else {
+        match serde_json::from_slice(bytes).map_err(|e| std::io::Error::other(format!("{}: {e}", p.display())))? {
+            Value::Object(keys) => keys,
+            _ => Default::default(),
+        }
+    };
+    if let Some(value) = value {
+        keys.insert(key.into(), serde_json::to_value(value).map_err(std::io::Error::other)?);
+    } else {
+        keys.remove(key);
+    }
+    // An empty global file still overrides preferences imported from Peanut Writer.
+    if keys.is_empty() && global_file().as_deref() != Some(p) {
+        if let Err(e) = std::fs::remove_file(p)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(e);
+        }
+        return Ok(Settings::default());
     }
     if let Some(dir) = p.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let mut b = serde_json::to_vec_pretty(s).map_err(std::io::Error::other)?;
+    let mut b = serde_json::to_vec_pretty(&keys).map_err(std::io::Error::other)?;
     b.push(b'\n');
-    crate::atomicfile::write(p, &b)
+    let settings = serde_json::from_value(Value::Object(keys)).map_err(std::io::Error::other)?;
+    crate::atomicfile::write(p, &b)?;
+    Ok(settings)
 }
 
 /// The settings in effect for the document at `md` (untitled: the global ones).
@@ -141,6 +186,24 @@ pub fn effective(md: Option<&Path>) -> Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changing_one_setting_preserves_hand_edits() {
+        let p = crate::atomicfile::test_dir().join("Draft.settings.json");
+        std::fs::write(&p, "\u{feff}{\"autoFormat\":\"wrong\", \"topLevelH2\":true, \"other\":42}").unwrap();
+        assert_eq!(read(&p).top_level_h2, Some(true));
+        write(&p, "syncOnSave", Some(true)).unwrap();
+        write(&p, "topLevelH2", None::<bool>).unwrap();
+        let v: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+        assert_eq!(v["autoFormat"], "wrong");
+        assert_eq!(v["other"], 42);
+        assert_eq!(v["syncOnSave"], true);
+        assert!(v.get("topLevelH2").is_none());
+
+        std::fs::write(&p, "{broken").unwrap();
+        assert!(write(&p, "syncOnSave", Some(false)).is_err());
+        assert_eq!(std::fs::read_to_string(p).unwrap(), "{broken");
+    }
 
     #[test]
     fn document_settings_override_global_ones() {

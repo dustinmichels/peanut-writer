@@ -929,18 +929,15 @@ impl Editor {
     ) {
         let mut l = self.line_of(self.head);
         let mut pos = self.head;
-        let block = |k: Kind| match k {
-            Kind::Meta => 1,
-            Kind::Fence | Kind::Code => 2,
-            Kind::MathFence | Kind::Math => 3,
-            Kind::Table => 4,
-            _ => 0,
-        };
-        let f = block(self.lines[l].kind);
-        if f != 0 {
-            while l + 1 < self.lines.len() && block(self.lines[l + 1].kind) == f {
+        if self.lines[l].kind == Kind::Meta {
+            while l + 1 < self.lines.len() && self.lines[l + 1].kind == Kind::Meta {
                 l += 1;
             }
+            pos = self.lines[l].end;
+        } else if let Some(b) = self.block_at(l)
+            && matches!(b.block, items::Block::Code | items::Block::Math | items::Block::Table { .. })
+        {
+            l = b.lines.end - 1;
             pos = self.lines[l].end;
         }
         let line = &self.lines[l];
@@ -949,8 +946,8 @@ impl Editor {
         } else {
             (pos, pos)
         };
-        let before = &self.text[from.saturating_sub(2)..from];
-        let after = &self.text[to..(to + 2).min(self.text.len())];
+        let before = &self.text[..from];
+        let after = &self.text[to..];
         let lead = if from == 0 || before.ends_with("\n\n") {
             ""
         } else if before.ends_with('\n') {
@@ -977,77 +974,75 @@ impl Editor {
     /// ⌘←/⌘→: to the start of the block (paragraph, heading, quote, list item, code block…)
     /// before the cursor, or the end of the one after it; `extend` grows the selection.
     pub fn jump_block(&mut self, forward: bool, extend: bool, cx: &mut Context<Self>) {
-        let head = self.head;
-        let mut to = if forward {
-            self.text.len()
-        } else {
-            self.settled(self.body_line())
-        };
-        let mut first = None;
-        for l in self.body_line()..self.lines.len() {
-            let kind = self.lines[l].kind;
-            let g = group(kind);
-            let starts = g != 0
-                && (l == 0
-                    || group(self.lines[l - 1].kind) != g
-                    || matches!(
-                        kind,
-                        Kind::Heading(_) | Kind::Bullet | Kind::Ordered | Kind::Rule | Kind::Image
-                    ));
-            // The block before this line ends: lines first..l.
-            if let Some(f) = first
-                && (starts || g == 0)
-            {
-                first = None;
-                let mut last = l - 1;
-                if !self.show_markdown && last > f && self.lines[last].kind == Kind::Fence {
-                    last -= 1;
-                }
-                let end = self.lines[last].end;
-                if forward && end > head {
-                    to = end;
-                    break;
-                }
-            }
-            if starts {
-                first = Some(l);
-                let s = self.settled(l);
-                if !forward {
-                    if s >= head {
-                        break;
+        let mut l = self.line_of(self.head);
+        let to = loop {
+            if !matches!(self.lines[l].kind, Kind::Blank | Kind::Meta) {
+                if let Some(b) = self.block_at(l) {
+                    l = if forward { b.lines.end - 1 } else { b.lines.start };
+                } else if forward {
+                    if matches!(self.lines[l].kind, Kind::Para | Kind::Bullet | Kind::Ordered) {
+                        while l + 1 < self.lines.len()
+                            && self.lines[l + 1].kind == Kind::Para
+                            && self.doc.block_of[l + 1].is_none()
+                        {
+                            l += 1;
+                        }
                     }
-                    to = s;
+                } else {
+                    while l > 0 && self.lines[l].kind == Kind::Para
+                        && matches!(self.lines[l - 1].kind, Kind::Para | Kind::Bullet | Kind::Ordered)
+                        && self.doc.block_of[l - 1].is_none()
+                    {
+                        l -= 1;
+                    }
+                }
+                if forward {
+                    let end = if !self.show_markdown && self.lines[l].kind == Kind::Fence
+                        && l > 0 && self.lines[l - 1].kind == Kind::Code
+                    {
+                        self.lines[l - 1].end
+                    } else {
+                        self.lines[l].end
+                    };
+                    if end > self.head {
+                        break end;
+                    }
+                } else {
+                    let start = self.settled(l);
+                    if start < self.head {
+                        break start;
+                    }
                 }
             }
-        }
+            if forward {
+                l += 1;
+                if l == self.lines.len() {
+                    break self.text.len();
+                }
+            } else if l == 0 {
+                break self.settled(self.body_line());
+            } else {
+                l -= 1;
+            }
+        };
         self.move_to(to, extend, cx);
     }
 
     /// ⌘↑/⌘↓: to the start of the heading before or after the cursor, or the document's
     /// start or end; `extend` grows the selection.
     pub fn jump_heading(&mut self, forward: bool, extend: bool, cx: &mut Context<Self>) {
-        let head = self.head;
-        let mut to = if forward {
-            self.text.len()
+        let line = self.line_of(self.head);
+        let heading = |l: usize| matches!(self.lines[l].kind, Kind::Heading(_));
+        let to = if forward {
+            (line..self.lines.len())
+                .find(|&l| heading(l) && self.settled(l) > self.head)
+                .map_or(self.text.len(), |l| self.settled(l))
         } else {
-            self.settled(self.body_line())
+            (0..=line)
+                .rev()
+                .find(|&l| heading(l) && self.settled(l) < self.head)
+                .map_or_else(|| self.settled(self.body_line()), |l| self.settled(l))
         };
-        for l in self.body_line()..self.lines.len() {
-            if !matches!(self.lines[l].kind, Kind::Heading(_)) {
-                continue;
-            }
-            let s = self.settled(l);
-            if forward && s > head {
-                to = s;
-                break;
-            }
-            if !forward {
-                if s >= head {
-                    break;
-                }
-                to = s;
-            }
-        }
         self.move_to(to, extend, cx);
     }
 
@@ -1068,15 +1063,10 @@ impl Editor {
         if style == BlockStyle::CodeBlock {
             if matches!(self.lines[l0].kind, Kind::Code | Kind::Fence) {
                 // Unwrap: drop the fences around the cursor.
-                let open = (0..=l0).rev().find(|&l| {
-                    self.lines[l].kind == Kind::Fence
-                        && (l < l0
-                            || self.lines.get(l + 1).is_some_and(|n| n.kind == Kind::Code)
-                            || l0 == l)
-                });
-                let Some(open) = open else { return };
-                let close =
-                    (open + 1..self.lines.len()).find(|&l| self.lines[l].kind == Kind::Fence);
+                let Some(b) = self.block_at(l0) else { return };
+                let open = b.lines.start;
+                let last = b.lines.end - 1;
+                let close = (last > open && self.lines[last].kind == Kind::Fence).then_some(last);
                 for f in [Some(open), close].into_iter().flatten() {
                     let line = &self.lines[f];
                     let end = (line.end + 1).min(self.text.len());
@@ -1150,46 +1140,44 @@ impl Editor {
     /// table of contents, in a paragraph of its own.
     pub fn insert_text(&mut self, text: &str, cx: &mut Context<Self>) {
         let text = text.replace("\r\n", "\n");
-        let kind = if text.chars().count() == 1 {
-            EditKind::Typing
-        } else {
-            EditKind::Other
-        };
         let sel = self.sel();
-        if let Some((text, p)) = self.beside_widget(sel.clone(), &text) {
-            return self.edit(vec![(sel, text)], Some((p, p)), EditKind::Other, cx);
+        if let Some((r, text, p)) = self.beside_widget(&sel, &text) {
+            return self.edit(vec![(r, text)], Some((p, p)), EditKind::Other, cx);
         }
-        self.edit(vec![(sel, text)], None, kind, cx);
+        let p = sel.start + text.len();
+        self.edit(vec![(sel, text)], Some((p, p)), EditKind::Other, cx);
     }
 
-    /// Text put at the start or end of a line drawn as a block (figure, table, equation, page
-    /// break, table of contents), made its own paragraph: the insert, and the cursor after.
-    fn beside_widget(&self, r: Range<usize>, text: &str) -> Option<(String, usize)> {
+    /// Keep a blank line between newly inserted prose and each neighboring widget.
+    fn beside_widget(&self, r: &Range<usize>, text: &str) -> Option<(Range<usize>, String, usize)> {
         if !r.is_empty() || text.is_empty() || self.show_markdown {
             return None;
         }
         let l = self.line_of(r.start);
         let line = &self.lines[l];
-        let t = self.line_text(l);
-        let kind = |i: usize| self.lines.get(i).map(|x| x.kind);
-        let (first, last) = match line.kind {
-            Kind::Image => (true, true),
-            Kind::Para => {
-                let block = self.is_page_break(l) || t.trim() == "[TOC]";
-                (block, block)
-            }
-            // The closing `$$` line.
-            Kind::MathFence => (false, kind(l.wrapping_sub(1)) == Some(Kind::Math)),
-            Kind::Table if !text.contains('|') => (
-                kind(l.wrapping_sub(1)) != Some(Kind::Table),
-                kind(l + 1) != Some(Kind::Table),
-            ),
-            _ => (false, false),
+        let widget = |i| {
+            self.block_at(i)
+                .filter(|b| widgets::widget(&b.block) || b.block == items::Block::PageBreak)
         };
-        if last && r.start == line.end && !t.is_empty() {
-            Some((format!("\n\n{text}"), r.start + 2 + text.len()))
-        } else if first && r.start == line.start && !t.is_empty() {
-            Some((format!("{text}\n\n"), r.start + text.len()))
+        if line.kind == Kind::Blank && self.doc.block_of[l].is_none() {
+            let above = l > 0 && widget(l - 1).is_some();
+            let below = widget(l + 1).is_some();
+            if !above && !below {
+                return None;
+            }
+            let lead = if above { "\n" } else { "" };
+            let trail = if below { "\n" } else { "" };
+            let p = line.start + lead.len() + text.len();
+            return Some((line.start..line.end, format!("{lead}{text}{trail}"), p));
+        }
+        let b = widget(l)?;
+        if line.kind == Kind::Table && text.contains('|') {
+            return None;
+        }
+        if l + 1 == b.lines.end && r.start == line.end {
+            Some((r.clone(), format!("\n\n{text}"), r.start + 2 + text.len()))
+        } else if l == b.lines.start && r.start == line.start {
+            Some((r.clone(), format!("{text}\n\n"), r.start + text.len()))
         } else {
             None
         }
@@ -1417,7 +1405,7 @@ impl Editor {
         let (mut start, mut u16) = (0, 0);
         let lines = strs
             .iter()
-            .zip(kinds)
+            .zip(kinds.iter().copied())
             .enumerate()
             .map(|(i, (s, kind))| {
                 let line = Line {
@@ -1439,7 +1427,7 @@ impl Editor {
             .collect();
         self.lines = lines;
         self.section = self.focus_at.map(|at| self.section_of(self.line_of(at)));
-        self.doc = widgets::scan(&self.text, &self.lines, &self.folds);
+        self.doc = widgets::scan(&self.text, &strs, &kinds, &self.lines, &self.folds);
         // Folds stay only on quotes' first lines.
         let doc = &self.doc;
         let lines = &self.lines;
@@ -1468,22 +1456,29 @@ impl Editor {
         let first = self.line_of(changes[0].0.start);
         let last = self.line_of(changes[changes.len() - 1].0.end);
         let old_count = self.lines.len();
-        let mut out = String::with_capacity(self.text.len() + 16);
-        let (mut prev, mut delta) = (0usize, 0isize);
         let mut applied = Vec::with_capacity(changes.len());
+        let mut delta = 0isize;
         for (r, s) in changes {
-            out.push_str(&self.text[prev..r.start]);
             applied.push(Change {
                 start: (r.start as isize + delta) as usize,
                 old: self.text[r.clone()].to_string(),
                 new: s.clone(),
             });
-            out.push_str(s);
-            prev = r.end;
             delta += s.len() as isize - r.len() as isize;
         }
-        out.push_str(&self.text[prev..]);
-        self.text = out;
+        if let [(r, s)] = changes {
+            self.text.replace_range(r.clone(), s);
+        } else {
+            let mut out = String::with_capacity(self.text.len().saturating_add_signed(delta));
+            let mut prev = 0;
+            for (r, s) in changes {
+                out.push_str(&self.text[prev..r.start]);
+                out.push_str(s);
+                prev = r.end;
+            }
+            out.push_str(&self.text[prev..]);
+            self.text = out;
+        }
         if let Some(at) = self.focus_at {
             self.focus_at = Some(Self::map_offset(at, changes));
         }
@@ -1559,7 +1554,7 @@ impl Editor {
         kind: EditKind,
         cx: &mut Context<Self>,
     ) {
-        let gone: Vec<String> = self
+        let mut gone: HashSet<String> = self
             .doc
             .notes
             .marks
@@ -1576,20 +1571,28 @@ impl Editor {
         }
         self.transact(cx, |e, cx| {
             e.edit_raw(changes, sel, kind, cx);
-            let notes: Vec<Range<usize>> = gone
-                .iter()
-                .filter(|l| !e.doc.notes.marks.iter().any(|m| &m.1 == *l))
-                .filter_map(|l| e.doc.notes.note(l).map(|n| n.range.clone()))
-                .map(|r| {
-                    // The last note takes the line breaks before it.
-                    let lead = if r.end == e.text.len() {
-                        e.text[..r.start].bytes().rev().take_while(|&c| c == b'\n').count()
-                    } else {
-                        0
-                    };
-                    r.start - lead..r.end
-                })
-                .collect();
+            for (_, label) in &e.doc.notes.marks {
+                gone.remove(label);
+            }
+            // A selection can remove repeated marks and several adjacent definitions.
+            let mut notes: Vec<Range<usize>> = Vec::new();
+            for note in &e.doc.notes.notes {
+                if !gone.contains(&note.label) {
+                    continue;
+                }
+                if let Some(last) = notes.last_mut()
+                    && e.text[last.end..note.range.start].trim_matches('\n').is_empty()
+                {
+                    last.end = note.range.end;
+                } else {
+                    notes.push(note.range.clone());
+                }
+            }
+            if let Some(last) = notes.last_mut()
+                && last.end == e.text.len()
+            {
+                last.start = e.text[..last.start].trim_end_matches('\n').len();
+            }
             if !notes.is_empty() {
                 let changes = notes.into_iter().map(|r| (r, String::new())).collect();
                 e.edit_raw(changes, None, EditKind::Other, cx);
@@ -2290,19 +2293,6 @@ fn referenced_labels(block: &str, rest: &[&str]) -> Vec<String> {
     out
 }
 
-/// Which kind of block a line belongs to, for ⌘←/⌘→ (0: none).
-fn group(k: Kind) -> u8 {
-    match k {
-        Kind::Blank | Kind::Meta => 0,
-        Kind::Quote => 1,
-        Kind::Fence | Kind::Code => 2,
-        Kind::MathFence | Kind::Math => 3,
-        Kind::Table => 4,
-        Kind::Para | Kind::Bullet | Kind::Ordered => 5,
-        Kind::Heading(_) | Kind::Rule | Kind::Image => 6,
-    }
-}
-
 /// The line at content height y: the first ending below it (so zero-height lines are passed over).
 fn line_at(tops: &[f32], y: f32) -> usize {
     tops[1..].partition_point(|&t| t <= y).min(tops.len() - 2)
@@ -2432,25 +2422,14 @@ impl Editor {
         if self.anchor != self.head {
             return false;
         }
-        let family = |k: Kind| match k {
-            Kind::Quote => 1,
-            Kind::Fence | Kind::Code => 2,
-            _ => 0,
+        let Some(b) = self.block_at(self.line_of(self.head)) else {
+            return false;
         };
-        let l = self.line_of(self.head);
-        let f = family(self.lines[l].kind);
-        if f == 0 {
+        if !matches!(b.block, items::Block::Quote | items::Block::Callout(_) | items::Block::Code) {
             return false;
         }
-        let (mut a, mut b) = (l, l);
-        while a > 0 && family(self.lines[a - 1].kind) == f {
-            a -= 1;
-        }
-        while b + 1 < self.lines.len() && family(self.lines[b + 1].kind) == f {
-            b += 1;
-        }
-        let start = self.lines[a].start;
-        let end = self.lines[b].end;
+        let start = self.lines[b.lines.start].start;
+        let end = self.lines[b.lines.end - 1].end;
         let end = end + self.text[end..].bytes().take_while(|&c| c == b'\n').count();
         let broken = referenced_labels(
             &self.text[start..end],
@@ -2472,7 +2451,39 @@ impl Editor {
         true
     }
 
+    fn language_field(&self) -> Option<usize> {
+        if self.show_markdown || self.anchor != self.head {
+            return None;
+        }
+        let l = self.line_of(self.head);
+        if self.lines[l].kind != Kind::Fence || self.block_at(l)?.lines.start != l {
+            return None;
+        }
+        let (_, _, info) = md::fence_of(self.line_text(l))?;
+        (self.head >= self.lines[l].end - info.len()).then_some(l)
+    }
+
+    fn leave_language(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(l) = self.language_field() else { return false };
+        let Some(next) = self.lines.get(l + 1) else { return false };
+        self.select(next.start, next.start, cx);
+        true
+    }
+
     fn backspace(&mut self, cx: &mut Context<Self>) {
+        if let Some(l) = self.language_field()
+            && let Some((_, _, info)) = md::fence_of(self.line_text(l))
+            && self.head == self.lines[l].end - info.len()
+        {
+            let end = self.block_at(l).unwrap().lines.end - 1;
+            if info.is_empty() && end > l && self.lines[end].kind == Kind::Fence
+                && self.text[self.head..self.lines[end].start].trim().is_empty()
+            {
+                let at = self.lines[l].start;
+                self.edit(vec![(at..self.lines[end].end, String::new())], Some((at, at)), EditKind::Other, cx);
+            }
+            return;
+        }
         // Right after a list, quote or heading mark, the mark goes whole.
         if self.anchor == self.head {
             let l = self.line_of(self.head);
@@ -2835,29 +2846,42 @@ impl gpui::EntityInputHandler for Editor {
         } else {
             EditKind::Other
         };
-        // The third backtick at a line's start makes a whole code block.
+        // Complete a new fence, but never a closing fence or raw Markdown.
         let l = self.line_of(r.start);
         let line = &self.lines[l];
-        if text == "`"
+        if !self.show_markdown
             && r.is_empty()
             && r.start == line.end
-            && self.line_text(l) == "``"
+            && matches!((text, self.line_text(l)), ("`", "``") | ("~", "~~"))
             && !matches!(line.kind, Kind::Code | Kind::Meta | Kind::Math)
         {
-            let at = line.start + 4;
+            let at = line.start + 3;
+            let trail = if line.end == self.text.len() { "\n" } else { "" };
+            let fence = text.repeat(3);
             return self.edit(
-                vec![(line.start..line.end, "```\n\n```".into())],
+                vec![(r, format!("{text}\n\n{fence}{trail}"))],
                 Some((at, at)),
                 EditKind::Other,
                 cx,
             );
         }
-        if self.marked.is_none()
-            && let Some((text, p)) = self.beside_widget(r.clone(), text)
-        {
-            return self.edit(vec![(r, text)], Some((p, p)), EditKind::Other, cx);
+        if text.contains('`') && self.language_field().is_some() && self.line_text(l).trim_start().starts_with('`') {
+            let clean = text.replace('`', "");
+            if !clean.is_empty() {
+                let at = r.start + clean.len();
+                self.edit(vec![(r, clean)], Some((at, at)), kind, cx);
+            }
+            return;
         }
-        self.edit(vec![(r, text.to_string())], Some((p, p)), kind, cx);
+        let p = if self.marked.is_none()
+            && let Some((range, insert, at)) = self.beside_widget(&r, text)
+        {
+            self.edit(vec![(range, insert)], Some((at, at)), EditKind::Other, cx);
+            at
+        } else {
+            self.edit(vec![(r, text.to_string())], Some((p, p)), kind, cx);
+            p
+        };
         if matches!(text, "/" | "@") {
             self.open_completion(text, p - 1, cx);
         }
@@ -2957,7 +2981,7 @@ impl Render for Editor {
             .on_action(cx.listener(|e, _: &Cancel, _, cx| {
                 if e.popup.take().is_some() {
                     cx.notify();
-                } else {
+                } else if !e.leave_language(cx) {
                     cx.propagate();
                 }
             }))
@@ -3041,12 +3065,12 @@ impl Render for Editor {
                 e.delete_to(|_| p, true, cx)
             }))
             .on_action(cx.listener(|e, _: &Newline, _, cx| {
-                if !e.popup_accept(cx) {
+                if !e.popup_accept(cx) && !e.leave_language(cx) {
                     e.newline(cx)
                 }
             }))
             .on_action(cx.listener(|e, _: &Indent, _, cx| {
-                if !e.popup_accept(cx) {
+                if !e.popup_accept(cx) && !e.leave_language(cx) {
                     e.indent(cx)
                 }
             }))
@@ -3298,6 +3322,18 @@ mod tests {
     }
 
     #[gpui::test]
+    fn jump_over_adjacent_blocks_and_final_fence(cx: &mut gpui::TestAppContext) {
+        let doc = "one\n[TOC]\ntwo\n\n```\nlast\n```";
+        let (editor, cx) = open(cx, doc);
+        cx.simulate_keystrokes("cmd-right cmd-right");
+        assert_eq!(state(&editor, cx).2, doc.find("\ntwo").unwrap());
+        cx.simulate_keystrokes("cmd-right cmd-shift-right");
+        editor.read_with(cx, |e, _| assert_eq!(&e.text[e.sel()], "\n\n```\nlast"));
+        cx.simulate_keystrokes("cmd-left");
+        assert_eq!(state(&editor, cx).2, doc.find("last").unwrap());
+    }
+
+    #[gpui::test]
     fn clear_formatting_unquotes(cx: &mut gpui::TestAppContext) {
         let (editor, cx) = open(cx, "a\n\n> **b**\n> c\n\nd");
         // Marks first, then the quote.
@@ -3393,6 +3429,17 @@ mod tests {
     }
 
     #[gpui::test]
+    fn deleting_repeated_and_adjacent_notes_is_one_edit(cx: &mut gpui::TestAppContext) {
+        let doc = "a[^1][^2][^1]\n\n[^1]: x\n[^2]: y";
+        let (editor, cx) = open(cx, doc);
+        editor.update(cx, |e, cx| e.select_range(1..doc.find('\n').unwrap(), cx));
+        cx.simulate_keystrokes("backspace");
+        assert_eq!(state(&editor, cx).0, "a");
+        cx.simulate_keystrokes("cmd-z");
+        assert_eq!(state(&editor, cx).0, doc);
+    }
+
+    #[gpui::test]
     fn slash_menu(cx: &mut gpui::TestAppContext) {
         let (editor, cx) = open(cx, "Text ");
         let log = events(&editor, cx);
@@ -3439,7 +3486,25 @@ mod tests {
         let (editor, cx) = open(cx, "a\n``");
         editor.update(cx, |e, cx| e.select_range(4..4, cx));
         cx.simulate_input("`");
-        assert_eq!(state(&editor, cx), ("a\n```\n\n```".into(), 6, 6));
+        cx.simulate_input("rust");
+        cx.simulate_keystrokes("enter");
+        cx.simulate_input("fn main() {}");
+        assert_eq!(state(&editor, cx).0, "a\n```rust\nfn main() {}\n```\n");
+        editor.update(cx, |e, cx| {
+            e.set_text("~~\ntail", cx);
+            e.select_range(2..2, cx);
+        });
+        cx.simulate_input("~");
+        cx.simulate_keystrokes("backspace");
+        assert_eq!(state(&editor, cx).0, "\ntail");
+        editor.update(cx, |e, cx| {
+            e.set_show_markdown(true, cx);
+            e.set_text("``", cx);
+            e.select_range(2..2, cx);
+        });
+        cx.simulate_input("`");
+        assert_eq!(state(&editor, cx).0, "```");
+        editor.update(cx, |e, cx| e.set_show_markdown(false, cx));
         editor.update(cx, |e, cx| {
             e.set_text("\\pagebreak\n![](x.png)", cx);
             e.select_range(10..10, cx)
@@ -3449,6 +3514,33 @@ mod tests {
         editor.update(cx, |e, cx| e.select_range(14..14, cx));
         editor.update(cx, |e, cx| e.insert_text("pasted", cx));
         assert_eq!(state(&editor, cx).0, "\\pagebreak\n\nx\npasted\n\n![](x.png)");
+    }
+
+    #[gpui::test]
+    fn typing_between_widgets_and_replacing_a_selection(cx: &mut gpui::TestAppContext) {
+        let (editor, cx) = open(cx, "[TOC]{depth=2}\n  \n$$x$$");
+        editor.update(cx, |e, cx| e.select_range(16..16, cx));
+        cx.simulate_input("a");
+        assert_eq!(state(&editor, cx).0, "[TOC]{depth=2}\n\na\n\n$$x$$");
+        editor.update(cx, |e, cx| {
+            let p = e.text.find("\na\n").unwrap() + 1;
+            e.select_range(p..p + 1, cx);
+            e.insert_text("é\r\nx", cx);
+        });
+        cx.simulate_input("!");
+        assert_eq!(state(&editor, cx).0, "[TOC]{depth=2}\n\né\nx!\n\n$$x$$");
+    }
+
+    #[gpui::test]
+    fn adjacent_code_blocks_are_edited_independently(cx: &mut gpui::TestAppContext) {
+        let doc = "```\na\n```\n```\nb\n```";
+        let (editor, cx) = open(cx, doc);
+        editor.update(cx, |e, cx| e.select_range(6..6, cx));
+        cx.simulate_keystrokes("cmd-backspace");
+        assert_eq!(state(&editor, cx).0, "```\nb\n```");
+        cx.simulate_keystrokes("cmd-z");
+        editor.update(cx, |e, cx| e.set_block_style(BlockStyle::CodeBlock, cx));
+        assert_eq!(state(&editor, cx).0, "a\n```\nb\n```");
     }
 
     #[gpui::test]
@@ -3522,5 +3614,11 @@ mod tests {
         editor.update(cx, |e, cx| e.select_range(2..2, cx));
         cx.simulate_keystrokes("delete");
         assert_eq!(state(&editor, cx), ("a\n\n\nb".into(), 2, 2));
+        editor.update(cx, |e, cx| {
+            e.set_text("東西", cx);
+            e.select_range(3..3, cx);
+        });
+        cx.simulate_keystrokes("cmd-enter");
+        assert_eq!(state(&editor, cx).0, "東\n\n\\pagebreak\n\n西");
     }
 }
