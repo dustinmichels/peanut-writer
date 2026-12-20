@@ -1,13 +1,7 @@
 # Features to add
 
-> **Built but not wired into the window yet** (compiles, scoped tests pass, never seen on screen):
-> `src/dialogs/` (figure, picture, table, equation, cross-reference, link, paste table, footnote, all notes,
-> delete block), `src/citations/` (citation dialog, reference form, import, style, references pane),
-> `src/templates/` (templates dialog, customize pane, manage templates, properties, Template Studio, gallery
-> thumbnails), `src/cleanup.rs` (Cleanup dialog), `src/mascot*` (Peanut, controller, kraft texture, logo),
-> `src/updater.rs`, and `packaging/` (`mise run bundle|dmg|release`, not yet run). The editor's widget events
-> (`EditFigure`, `EditTable`, `EditEquation`, `EditCrossRef`, `EditFootnote`, `EditCitation`, `LinkClicked`) are
-> emitted but the window ignores them until those dialogs are wired.
+> Everything below is wired into the window. Left: the signed, notarized release (needs `CODESIGN_IDENTITY` and a
+> notary profile for `mise run release -- --publish`), then copying `packaging/peanut-writer.rb` into the tap.
 
 Features of the original [Peanut Writer](../peanut-writer) (Go + Wails + Vue) that `pw` doesn't have yet, from its
 docs (`docs/guide`, `docs/reference`), `CHANGELOG.md` and `frontend/src`. Already in `pw`: Markdown → Typst preview
