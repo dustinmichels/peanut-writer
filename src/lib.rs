@@ -201,12 +201,15 @@ pub fn welcome() -> (String, Option<PathBuf>) {
 /// What a window opens with: (text, path, base folder, name).
 pub type Doc = (String, Option<PathBuf>, Option<PathBuf>, String);
 
+/// What runs once a new window is open.
+pub type Then = Box<dyn FnOnce(&mut App)>;
+
 /// Opens a window with `doc`, or a blank untitled document (with the Start dialog if `start`);
 /// `then` runs once it's open.
 pub fn new_window(
     doc: Option<Doc>,
     start: bool,
-    then: Option<Box<dyn FnOnce(&mut App)>>,
+    then: Option<Then>,
     cx: &mut App,
 ) {
     let (text, path, base, name) =

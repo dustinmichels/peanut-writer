@@ -15,6 +15,7 @@ use crate::ui::{icon, tooltip};
 
 pub type OnPick = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 pub type OnNumber = Rc<dyn Fn(f64, &mut Window, &mut App)>;
+pub type OnToggle = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 /// A dialog or pane button; `primary` is the accent one.
 pub fn btn(id: impl Into<SharedString>, label: &str, primary: bool) -> Stateful<Div> {
@@ -95,7 +96,7 @@ pub fn color(hex: &str) -> Hsla {
 }
 
 /// A checkbox.
-pub fn checkbox(id: &str, on: bool, on_toggle: Rc<dyn Fn(bool, &mut Window, &mut App)>) -> impl IntoElement {
+pub fn checkbox(id: &str, on: bool, on_toggle: OnToggle) -> impl IntoElement {
     let t = theme();
     div()
         .id(SharedString::from(id.to_string()))

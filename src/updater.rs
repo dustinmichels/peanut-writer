@@ -256,10 +256,10 @@ fn why_not_replaceable() -> Option<String> {
 fn remove_abandoned(bundle: &Path) {
     let Some(parent) = bundle.parent() else { return };
     for e in std::fs::read_dir(parent).into_iter().flatten().flatten() {
-        if e.file_name().to_string_lossy().starts_with(STAGING_PREFIX) {
-            if let Err(err) = std::fs::remove_dir_all(e.path()) {
-                eprintln!("pw: removing an abandoned update: {err}");
-            }
+        if e.file_name().to_string_lossy().starts_with(STAGING_PREFIX)
+            && let Err(err) = std::fs::remove_dir_all(e.path())
+        {
+            eprintln!("pw: removing an abandoned update: {err}");
         }
     }
 }

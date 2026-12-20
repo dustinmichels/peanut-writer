@@ -17,7 +17,7 @@ use crate::{
 
 pub enum ReferenceFormEvent {
     /// Written to `Name.bib`, as saved (its key made up if it was new without one).
-    Saved(Reference),
+    Saved(Box<Reference>),
     /// The reference of this key was deleted from `Name.bib`.
     Deleted(String),
     Close,
@@ -337,7 +337,7 @@ impl ReferenceForm {
             .and_then(|b| refs::save(&b, &self.old, r))
             .and_then(|(b, saved)| write(&self.bib, &b).map(|_| saved));
         match result {
-            Ok(saved) => cx.emit(ReferenceFormEvent::Saved(saved)),
+            Ok(saved) => cx.emit(ReferenceFormEvent::Saved(Box::new(saved))),
             Err(e) => {
                 self.error = Some(e);
                 cx.notify();

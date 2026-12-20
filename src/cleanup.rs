@@ -524,7 +524,7 @@ mod tests {
             names,
             ["images/backup.png", "images/orphan.png", "images/orphan.svg", "images/saved-only.png"]
         );
-        assert!(trash_pictures(&md, &[md.clone()]).is_err(), "took a file outside the images folder");
+        assert!(trash_pictures(&md, std::slice::from_ref(&md)).is_err(), "took a file outside the images folder");
         assert!(trash_pictures(&md, &[dir.join("images/../Doc.md")]).is_err());
         std::fs::remove_dir_all(&dir).ok();
     }

@@ -635,7 +635,7 @@ impl Workspace {
                 let meta = std::fs::metadata(&path).ok();
                 let folder = document::shown_path(&path)
                     .parent()
-                    .map_or(String::new(), |d| home_relative(d));
+                    .map_or(String::new(), home_relative);
                 RecentRow {
                     name: document::name(&path),
                     folder,
@@ -1079,7 +1079,8 @@ impl Workspace {
             .collect();
         backups.reverse();
         let dir = self.path.as_deref().and_then(document::save_dir);
-        let dialog = cx.new(|cx| StatsDialog::new(text, backups, dir, window, cx));
+        let name = self.name.clone();
+        let dialog = cx.new(|cx| StatsDialog::new(text, backups, dir, window, cx).name(name));
         let sub = cx.subscribe(&dialog, |this, _, e: &StatsEvent, cx| match e {
             StatsEvent::Close => {
                 this.stats = None;
