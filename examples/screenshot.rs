@@ -18,6 +18,7 @@ fn main() -> anyhow::Result<()> {
                 "NextTab" => Box::new(workspace::NextTab),
                 "CommandPalette" => Box::new(workspace::CommandPalette),
                 "Find" => Box::new(workspace::Find),
+                "ToggleFocus" => Box::new(workspace::ToggleFocus),
                 other => anyhow::bail!("unknown action {other}"),
             })
         })

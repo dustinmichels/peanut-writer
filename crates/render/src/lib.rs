@@ -65,6 +65,8 @@ pub struct Request {
     pub base_dir: Option<PathBuf>,
     /// Overrides front matter's `template:` (else "classic").
     pub template: Option<String>,
+    /// The document's BibLaTeX file, `Name.bib` beside `Name.md`; it may not exist.
+    pub bibliography: Option<PathBuf>,
 }
 
 pub struct Output {
@@ -185,6 +187,14 @@ impl Engine {
             .into_iter()
             .map(|(level, title, line)| OutlineEntry { level, title, line })
             .collect();
+        // Read at every compile, so edits made elsewhere (Zotero, a text editor) show at the next keystroke.
+        let bib = req
+            .bibliography
+            .as_deref()
+            .and_then(|p| std::fs::read(p).ok());
+        if doc::use_bibliography(&mut d, bib.as_deref()) {
+            self.world.set_file("refs.bib", bib.unwrap());
+        }
         let wanted = req
             .template
             .clone()
@@ -698,8 +708,36 @@ mod tests {
         Request {
             markdown: std::fs::read_to_string(dir.join("welcome.md")).unwrap(),
             base_dir: Some(dir),
-            template: None,
+            ..Default::default()
         }
+    }
+
+    #[test]
+    fn cites_sources_in_the_bib() {
+        let dir = std::env::temp_dir().join(format!("pw-bib-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bib = dir.join("Doc.bib");
+        std::fs::write(
+            &bib,
+            "@book{smith, author = {Smith, Ann}, title = {On Peanuts}, year = {2020}}\n",
+        )
+        .unwrap();
+        let mut engine = Engine::new();
+        let req = Request {
+            markdown: "As shown [@smith, p. 4].\n".into(),
+            bibliography: Some(bib),
+            ..Default::default()
+        };
+        let out = engine.compile(&req).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::remove_dir_all(&dir).ok();
+        let unexpected: Vec<_> = out
+            .warnings
+            .iter()
+            .filter(|w| !w.contains("font"))
+            .collect();
+        assert!(unexpected.is_empty(), "{unexpected:?}");
+        let text = format!("{:?}", out.pages[0].page.frame);
+        assert!(text.contains("Peanuts"), "the reference list is typeset");
     }
 
     #[test]

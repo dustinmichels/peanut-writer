@@ -54,8 +54,10 @@ actions!(
         Delete,
         DeleteWordLeft,
         DeleteWordRight,
-        DeleteLineStart,
+        DeleteBlock,
         DeleteLineEnd,
+        SelectLine,
+        DeleteLine,
         Newline,
         Indent,
         Outdent,
@@ -134,7 +136,9 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("delete", Delete, c),
         KeyBinding::new("alt-backspace", DeleteWordLeft, c),
         KeyBinding::new("alt-delete", DeleteWordRight, c),
-        KeyBinding::new("cmd-backspace", DeleteLineStart, c),
+        KeyBinding::new("cmd-backspace", DeleteBlock, c),
+        KeyBinding::new("cmd-l", SelectLine, c),
+        KeyBinding::new("cmd-shift-k", DeleteLine, c),
         KeyBinding::new("cmd-delete", DeleteLineEnd, c),
         KeyBinding::new("ctrl-k", DeleteLineEnd, c),
         KeyBinding::new("enter", Newline, c),
@@ -212,6 +216,9 @@ pub struct Editor {
     show_markdown: bool,
     base_dir: Option<PathBuf>,
     pictures: HashMap<String, Picture>,
+    /// Focus on a section: where its heading line starts (mapped through edits), and its lines.
+    focus_at: Option<usize>,
+    section: Option<Range<usize>>,
     view: View,
     selecting: bool,
     /// Where the scrollbar thumb was grabbed, from its top.
@@ -270,6 +277,8 @@ impl Editor {
             show_markdown: false,
             base_dir: None,
             pictures: HashMap::new(),
+            focus_at: None,
+            section: None,
             view: View::default(),
             selecting: false,
             thumb_grab: None,
@@ -291,6 +300,7 @@ impl Editor {
     /// Replaces the document: undo history reset, cursor at the start, scrolled to the top.
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
         self.text = text.replace("\r\n", "\n");
+        self.focus_at = None;
         self.rebuild();
         self.history = History::default();
         // As the original: the cursor starts in the body, so the front matter shows as its card.
@@ -629,6 +639,79 @@ impl Editor {
         self.edit(vec![(self.sel(), text)], None, kind, cx);
     }
 
+    /// Selects the whole lines the selection touches; again, the next line too.
+    pub fn select_line(&mut self, cx: &mut Context<Self>) {
+        let sel = self.sel();
+        let a = self.lines[self.line_of(sel.start)].start;
+        let b = (self.lines[self.line_of(sel.end)].end + 1).min(self.text.len());
+        self.select(a, b, cx);
+    }
+
+    /// Deletes the lines the selection touches.
+    pub fn delete_line(&mut self, cx: &mut Context<Self>) {
+        let sel = self.sel();
+        let l0 = self.line_of(sel.start);
+        let mut l1 = self.line_of(sel.end);
+        if l1 > l0 && sel.end == self.lines[l1].start {
+            l1 -= 1;
+        }
+        let (mut a, mut b) = (self.lines[l0].start, self.lines[l1].end);
+        let mut p = a;
+        if b < self.text.len() {
+            b += 1;
+        } else if a > 0 {
+            // The last line: take the break before it, and land on the line above.
+            a -= 1;
+            p = self.lines[l0 - 1].start;
+        }
+        self.edit(vec![(a..b, String::new())], Some((p, p)), EditKind::Other, cx);
+    }
+
+    /// Shows only the section of the top-level heading at or above `line` (0-based; the
+    /// first heading if none is above), or (None) the whole document again.
+    pub fn focus_section(&mut self, line: Option<usize>, cx: &mut Context<Self>) {
+        let heading = line.and_then(|line| {
+            let headings: Vec<(usize, u8)> = (0..self.lines.len())
+                .filter_map(|i| match self.lines[i].kind {
+                    Kind::Heading(n) => Some((i, n)),
+                    _ => None,
+                })
+                .collect();
+            let top = headings.iter().map(|h| h.1).min()?;
+            let above = &headings[..headings.partition_point(|h| h.0 <= line)];
+            above
+                .iter()
+                .rev()
+                .find(|h| h.1 == top)
+                .or(above.last())
+                .or(headings.first())
+                .map(|h| h.0)
+        });
+        if line.is_some() && heading.is_none() {
+            return;
+        }
+        self.focus_at = heading.map(|h| self.lines[h].start);
+        self.section = heading.map(|h| self.section_of(h));
+        self.view.keys = vec![0; self.lines.len()];
+        self.view.heights = (0..self.lines.len()).map(|i| self.estimate(i)).collect();
+        match heading {
+            Some(h) => {
+                let p = self.lines[h].start;
+                self.select(p, p, cx);
+                self.autoscroll = false;
+                self.view.line = h;
+                self.view.off = -TOP_PAD;
+                cx.emit(EditorEvent::Scrolled);
+            }
+            None => self.autoscroll = true,
+        }
+        cx.notify();
+    }
+
+    pub fn section_focused(&self) -> bool {
+        self.section.is_some()
+    }
+
     /// View → Markdown: all marks shown, in mono.
     pub fn set_show_markdown(&mut self, show: bool, cx: &mut Context<Self>) {
         if show != self.show_markdown {
@@ -653,6 +736,35 @@ impl Editor {
 
     fn line_text(&self, l: usize) -> &str {
         &self.text[self.lines[l].start..self.lines[l].end]
+    }
+
+    /// A heading's section: it and what follows, up to the next heading of its level or
+    /// above (any heading, if the line is no longer one).
+    fn section_of(&self, l: usize) -> Range<usize> {
+        let level = match self.lines[l].kind {
+            Kind::Heading(n) => n,
+            _ => 6,
+        };
+        let end = (l + 1..self.lines.len())
+            .find(|&i| matches!(self.lines[i].kind, Kind::Heading(n) if n <= level))
+            .unwrap_or(self.lines.len());
+        l..end
+    }
+
+    /// Out of sight: outside the focused section.
+    fn hidden(&self, l: usize) -> bool {
+        self.section.as_ref().is_some_and(|s| !s.contains(&l))
+    }
+
+    /// The focused section's source range, start of its first line to end of its last.
+    fn section_bytes(&self) -> Option<Range<usize>> {
+        let s = self.section.as_ref()?;
+        Some(self.lines[s.start].start..self.lines[s.end - 1].end)
+    }
+
+    /// An offset kept inside the focused section.
+    fn clamp(&self, p: usize) -> usize {
+        self.section_bytes().map_or(p, |r| p.clamp(r.start, r.end))
     }
 
     fn rebuild(&mut self) {
@@ -685,9 +797,13 @@ impl Editor {
             })
             .collect();
         self.lines = lines;
+        self.section = self.focus_at.map(|at| self.section_of(self.line_of(at)));
     }
 
     fn estimate(&self, l: usize) -> f32 {
+        if self.hidden(l) {
+            return 0.;
+        }
         let line = &self.lines[l];
         let width = if self.view.width > 0. {
             self.view.width
@@ -718,6 +834,9 @@ impl Editor {
         }
         out.push_str(&self.text[prev..]);
         self.text = out;
+        if let Some(at) = self.focus_at {
+            self.focus_at = Some(Self::map_offset(at, changes));
+        }
         self.rebuild();
 
         // Keep the measured heights of the lines the edit didn't touch.
@@ -764,6 +883,15 @@ impl Editor {
             return;
         }
         changes.sort_by_key(|c| c.0.start);
+        // Focused on a section, typing and deleting can't reach past it.
+        if kind != EditKind::Other
+            && let Some(r) = self.section_bytes()
+            && changes
+                .iter()
+                .any(|(c, _)| c.start < r.start || c.end > r.end)
+        {
+            return;
+        }
         let before = (self.anchor, self.head);
         let (a, h) = sel.unwrap_or_else(|| {
             (
@@ -778,8 +906,8 @@ impl Editor {
 
     fn after_edit(&mut self, anchor: usize, head: usize, cx: &mut Context<Self>) {
         self.marked = None;
-        self.anchor = anchor.min(self.text.len());
-        self.head = head.min(self.text.len());
+        self.anchor = self.clamp(anchor.min(self.text.len()));
+        self.head = self.clamp(head.min(self.text.len()));
         self.goal_x = None;
         self.autoscroll = true;
         self.reset_blink(cx);
@@ -789,6 +917,7 @@ impl Editor {
     }
 
     fn select(&mut self, anchor: usize, head: usize, cx: &mut Context<Self>) {
+        let (anchor, head) = (self.clamp(anchor), self.clamp(head));
         self.goal_x = None;
         self.autoscroll = true;
         if (anchor, head) != (self.anchor, self.head) {
@@ -954,6 +1083,7 @@ impl Editor {
     fn key(&self, l: usize, head_line: usize, anchor_line: usize) -> u64 {
         let line = &self.lines[l];
         let revealed = self.revealed(l, head_line, anchor_line);
+        let hidden = self.hidden(l);
         let picture = match line.kind {
             Kind::Image if !revealed => self
                 .picture_url(l)
@@ -967,6 +1097,7 @@ impl Editor {
             self.show_markdown,
             self.view.width.to_bits(),
             picture,
+            hidden,
         ))
     }
 
@@ -976,6 +1107,11 @@ impl Editor {
         let key = self.key(l, hl, al);
         let shaped = match self.view.cache.get(&key) {
             Some(s) => s.clone(),
+            None if self.hidden(l) => {
+                let s = Rc::new(layout::hidden());
+                self.view.cache.insert(key, s.clone());
+                s
+            }
             None => {
                 let line = &self.lines[l];
                 let input = layout::Input {
@@ -1125,7 +1261,7 @@ impl Editor {
             if dy != 0. {
                 self.scroll_by((dy * 0.3).clamp(-40., 40.), cx);
                 let head = self.offset_at(self.mouse, window);
-                self.head = head;
+                self.head = self.clamp(head);
                 window.request_animation_frame();
             }
         }
@@ -1443,6 +1579,41 @@ impl Editor {
         );
     }
 
+    /// ⌘⌫ in a code block or quote deletes it whole, with the blank lines after it;
+    /// false elsewhere.
+    fn delete_block(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.anchor != self.head {
+            return false;
+        }
+        let family = |k: Kind| match k {
+            Kind::Quote => 1,
+            Kind::Fence | Kind::Code => 2,
+            _ => 0,
+        };
+        let l = self.line_of(self.head);
+        let f = family(self.lines[l].kind);
+        if f == 0 {
+            return false;
+        }
+        let (mut a, mut b) = (l, l);
+        while a > 0 && family(self.lines[a - 1].kind) == f {
+            a -= 1;
+        }
+        while b + 1 < self.lines.len() && family(self.lines[b + 1].kind) == f {
+            b += 1;
+        }
+        let start = self.lines[a].start;
+        let end = self.lines[b].end;
+        let end = end + self.text[end..].bytes().take_while(|&c| c == b'\n').count();
+        self.edit(
+            vec![(start..end, String::new())],
+            Some((start, start)),
+            EditKind::Other,
+            cx,
+        );
+        true
+    }
+
     fn backspace(&mut self, cx: &mut Context<Self>) {
         // Right after a list, quote or heading mark, the mark goes whole.
         if self.anchor == self.head {
@@ -1540,6 +1711,7 @@ impl Editor {
         }
         if self.selecting && ev.dragging() {
             let p = self.offset_at(ev.position, window);
+            let p = self.clamp(p);
             if p != self.head {
                 self.head = p;
                 self.goal_x = None;
@@ -1768,10 +1940,14 @@ impl Render for Editor {
             .on_action(cx.listener(|e, _: &DeleteWordRight, _, cx| {
                 e.delete_to(|e| e.word_right(e.head), true, cx)
             }))
-            .on_action(cx.listener(|e, _: &DeleteLineStart, w, cx| {
-                let p = e.row_edge(false, w);
-                e.delete_to(|_| p, false, cx)
+            .on_action(cx.listener(|e, _: &DeleteBlock, w, cx| {
+                if !e.delete_block(cx) {
+                    let p = e.row_edge(false, w);
+                    e.delete_to(|_| p, false, cx)
+                }
             }))
+            .on_action(cx.listener(|e, _: &SelectLine, _, cx| e.select_line(cx)))
+            .on_action(cx.listener(|e, _: &DeleteLine, _, cx| e.delete_line(cx)))
             .on_action(cx.listener(|e, _: &DeleteLineEnd, w, cx| {
                 let p = e.row_edge(true, w);
                 e.delete_to(|_| p, true, cx)
@@ -1864,5 +2040,72 @@ mod tests {
         editor.read_with(cx, |e, _| {
             assert_eq!(e.block_style(), BlockStyle::Heading(2))
         });
+    }
+
+    #[gpui::test]
+    fn line_commands(cx: &mut gpui::TestAppContext) {
+        cx.update(init);
+        let (editor, cx) = cx.add_window_view(|window, cx| {
+            Editor::new("a\n\n> q\n>\n> r\n\n```\nx\n```\nb\nc", window, cx)
+        });
+        cx.update(|window, cx| window.focus(&editor.focus_handle(cx), cx));
+        let text =
+            |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |e, _| e.text().to_string());
+        let sel = |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |e, _| e.sel());
+        // ⌘L takes the line, then the next one too.
+        editor.update(cx, |e, cx| e.select_range(1..1, cx));
+        cx.simulate_keystrokes("cmd-l");
+        assert_eq!(sel(cx), 0..2);
+        cx.simulate_keystrokes("cmd-l");
+        assert_eq!(sel(cx), 0..3);
+        // ⌘⌫ in a quote deletes it whole, and the blank line after it.
+        editor.update(cx, |e, cx| e.select_range(8..8, cx));
+        cx.simulate_keystrokes("cmd-backspace");
+        assert_eq!(text(cx), "a\n\n```\nx\n```\nb\nc");
+        // In a code block, the fences go too.
+        editor.update(cx, |e, cx| e.select_range(7..7, cx));
+        cx.simulate_keystrokes("cmd-backspace");
+        assert_eq!(text(cx), "a\n\nb\nc");
+        // Elsewhere it deletes to the line start.
+        editor.update(cx, |e, cx| e.select_range(4..4, cx));
+        cx.simulate_keystrokes("cmd-backspace");
+        assert_eq!(text(cx), "a\n\n\nc");
+        // ⇧⌘K deletes the line; on the last line, the break before it.
+        editor.update(cx, |e, cx| e.select_range(0..0, cx));
+        cx.simulate_keystrokes("cmd-shift-k");
+        assert_eq!(text(cx), "\n\nc");
+        editor.update(cx, |e, cx| e.select_range(3..3, cx));
+        cx.simulate_keystrokes("cmd-shift-k");
+        assert_eq!(text(cx), "\n");
+    }
+
+    #[gpui::test]
+    fn focus_on_section(cx: &mut gpui::TestAppContext) {
+        cx.update(init);
+        let doc = "Intro\n# One\none\n## Sub\nsub\n# Two\ntwo";
+        let (editor, cx) = cx.add_window_view(|window, cx| Editor::new(doc, window, cx));
+        cx.update(|window, cx| window.focus(&editor.focus_handle(cx), cx));
+        let text =
+            |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |e, _| e.text().to_string());
+        // From inside "Sub", the top-level section around it: "# One" to "# Two".
+        editor.update(cx, |e, cx| e.focus_section(Some(4), cx));
+        editor.read_with(cx, |e, _| {
+            assert_eq!(e.section, Some(1..5));
+            assert_eq!(e.sel(), 6..6);
+        });
+        // Select All takes the section; the cursor can't leave it.
+        cx.simulate_keystrokes("cmd-a");
+        editor.read_with(cx, |e, _| assert_eq!(e.sel(), 6..26));
+        cx.simulate_keystrokes("cmd-up backspace");
+        assert_eq!(text(cx), doc);
+        cx.simulate_keystrokes("cmd-down delete");
+        assert_eq!(text(cx), doc);
+        // Typing inside moves what follows; the section stays on its heading.
+        cx.simulate_input("!");
+        assert_eq!(text(cx), "Intro\n# One\none\n## Sub\nsub!\n# Two\ntwo");
+        editor.update(cx, |e, cx| e.focus_section(Some(0), cx));
+        editor.read_with(cx, |e, _| assert_eq!(e.section, Some(1..5)));
+        editor.update(cx, |e, cx| e.focus_section(None, cx));
+        editor.read_with(cx, |e, _| assert!(!e.section_focused()));
     }
 }

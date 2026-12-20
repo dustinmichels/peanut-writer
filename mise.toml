@@ -6,8 +6,16 @@ description = "Run the app (debug build)"
 run = "cargo run"
 
 [tasks.build]
-description = "Optimized build into target/release/peanut-writer"
+description = "Optimized build into target/release/pw"
 run = "cargo build --release"
+
+[tasks.install]
+description = "Build optimized and install the `pw` command into ~/.cargo/bin"
+run = "cargo install --path . --locked --force"
+
+[tasks.uninstall]
+description = "Remove the installed `pw` command"
+run = "cargo uninstall peanut-writer"
 
 [tasks.test]
 description = "Unit tests (document model and Typst rendering)"

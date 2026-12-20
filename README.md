@@ -8,13 +8,14 @@ its incremental caches kept warm between keystrokes.
 ```sh
 mise install        # rust
 mise run dev        # cargo run
-mise run build      # target/release/peanut-writer
+mise run build      # target/release/pw
+mise run install    # puts `pw` in ~/.cargo/bin (on PATH); `mise run uninstall` removes it
 mise run test       # cargo test --workspace
 mise run check      # clippy, warnings as errors
 cargo run --example screenshot --features screenshot -- out.png [ToggleOutline|NextTab|CommandPalette|Find|ToggleMarkdown…]
 ```
 
-`peanut-writer file.md` opens a document; with no arguments the welcome guide opens.
+`pw file.md` opens a document; with no arguments the welcome guide opens.
 
 ## Layout
 
@@ -40,10 +41,10 @@ cargo run --example screenshot --features screenshot -- out.png [ToggleOutline|N
 These parts of the original aren't in this version:
 
 - **Export:** Word (.docx) and web page (.html) export. Sync Files writes only the PDF to `peanOUT/`.
-- **Citations:** the citation manager, Zotero, BibTeX/RIS import and DOI lookup. A `Name.bib` isn't read either, so
-  citations show as missing sources.
-- **Documents and templates:** backups, named versions, Open Recent, the Start dialog, `.peanut` packages, and
-  auto-format on save (oxfmt).
+- **Citations:** the citation manager, Zotero, BibTeX/RIS import and DOI lookup. Citations do resolve against a
+  `Name.bib` beside the document (edit it with another app).
+- **Documents and templates:** backups, named versions, Browse Recent Documents, the Start dialog, `.peanut`
+  packages, and auto-format on save (oxfmt). File → Open Recent works.
 - **Templates:** Template Studio, the Customize pane, user templates and the template gallery's page previews. The
   Design tab lists the built-ins by name.
 - **Settings:** the Settings dialog, dark mode and the auto-updater.
@@ -53,8 +54,7 @@ These parts of the original aren't in this version:
   quotes. Cross-reference pills show `@fig:x` rather than "Figure 1". Also missing:
   - cross-reference and citation autocompletion
   - spell check
-  - focus mode
-  - the line commands (⌘L, ⇧⌘K, ⌘⌫ to delete a block)
+  - the confirmation before ⌘⌫ deletes a code block or quote (undo brings it back)
 - **Mascot and decoration:** the walking three.js Peanut, the kraft-paper grain texture and the idle animation of the
   title bar logo.
 - **Scroll sync:** it's always on and can't be unlinked.

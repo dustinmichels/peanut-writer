@@ -3,7 +3,6 @@
 
 use std::{
     collections::HashMap,
-    path::PathBuf,
     sync::{Arc, Mutex},
 };
 
@@ -92,19 +91,8 @@ impl Preview {
         self.engine.clone()
     }
 
-    /// Typesets `markdown`. While a compile runs, only the newest request waits.
-    pub fn update(
-        &mut self,
-        markdown: String,
-        base_dir: Option<PathBuf>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let req = Request {
-            markdown,
-            base_dir,
-            template: None,
-        };
+    /// Typesets a document. While a compile runs, only the newest request waits.
+    pub fn update(&mut self, req: Request, window: &mut Window, cx: &mut Context<Self>) {
         self.rendering = true;
         if self.in_flight {
             self.pending = Some(req);

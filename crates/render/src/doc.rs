@@ -1135,29 +1135,47 @@ pub fn parse(source: &str, base_dir: Option<&Path>) -> Document {
     raise_headings(&mut blocks);
     p.number(&mut blocks);
     p.resolve(&mut blocks);
-    let mut d = Document {
+    Document {
         meta,
         blocks,
         warnings: p.warnings,
-    };
-    use_bibliography(&mut d);
-    d
+    }
 }
 
-/// Resolves citations. Peanut's BibLaTeX support isn't ported: every
-/// citation is of a source the document's references lack, so it shows as
-/// written and the reference list is empty.
-fn use_bibliography(d: &mut Document) {
+/// The citation styles front matter can name (`citation-style`), as Typst
+/// names them; the first is the default.
+pub const STYLES: &[&str] = &[
+    "apa",
+    "chicago-author-date",
+    "harvard-cite-them-right",
+    "ieee",
+    "mla",
+    "nature",
+    "vancouver",
+];
+
+/// Resolves the citations against `bib`, the document's BibLaTeX file
+/// (`Name.bib`; None if there's none): those of a key it lacks are marked
+/// missing, with a warning. True when any citation is of a source it has:
+/// then the reference list is shown, in the front matter's style, at the
+/// first `[References]`, or at the end under a References heading.
+pub fn use_bibliography(d: &mut Document, bib: Option<&[u8]>) -> bool {
+    let keys = bib.map(bib_keys).unwrap_or_default();
     let mut lists = 0;
-    let mut keys = Vec::new();
+    let mut known = false;
+    let mut missing = Vec::new();
     walk(
         &mut d.blocks,
         &mut |b| lists += (b.ty == BIBLIOGRAPHY) as usize,
         &mut |x| {
             for c in &mut x.cites {
+                if keys.contains(&c.key) {
+                    known = true;
+                    continue;
+                }
                 c.missing = true;
-                if !keys.contains(&c.key) {
-                    keys.push(c.key.clone());
+                if !missing.contains(&c.key) {
+                    missing.push(c.key.clone());
                 }
             }
         },
@@ -1166,11 +1184,108 @@ fn use_bibliography(d: &mut Document) {
         d.warnings
             .push("[References] is there twice: the list is shown at the first".into());
     }
-    for k in keys {
+    for k in missing {
         d.warnings.push(format!(
             "citation of a source not in the document's references: @{k}"
         ));
     }
+    if !known {
+        return false;
+    }
+    let wanted = d.meta.citation_style.trim().to_lowercase();
+    let style = if wanted.is_empty() {
+        STYLES[0]
+    } else if let Some(s) = STYLES.iter().find(|s| **s == wanted) {
+        s
+    } else {
+        d.warnings.push(format!(
+            "unknown citation style \"{}\": using {} (one of {})",
+            d.meta.citation_style,
+            STYLES[0],
+            STYLES.join(", ")
+        ));
+        STYLES[0]
+    };
+    if lists > 0 {
+        let mut first = true;
+        walk(
+            &mut d.blocks,
+            &mut |b| {
+                if b.ty == BIBLIOGRAPHY && std::mem::take(&mut first) {
+                    b.text = style.to_string();
+                }
+            },
+            &mut |_| {},
+        );
+    } else {
+        d.blocks.push(Block {
+            ty: HEADING,
+            level: 1,
+            inlines: vec![Inline::text("References")],
+            ..Default::default()
+        });
+        d.blocks.push(Block {
+            ty: BIBLIOGRAPHY,
+            text: style.to_string(),
+            ..Default::default()
+        });
+    }
+    true
+}
+
+/// The keys of a BibLaTeX file's entries (`@comment`, `@string` and
+/// `@preamble` aren't entries; text between entries is skipped).
+fn bib_keys(src: &[u8]) -> HashSet<String> {
+    let mut keys = HashSet::new();
+    let mut i = 0;
+    while let Some(at) = src[i..].iter().position(|&c| c == b'@') {
+        let start = i + at;
+        let Some(open) = src[start..]
+            .iter()
+            .position(|&c| c == b'{' || c == b'(')
+            .map(|o| start + o)
+        else {
+            break;
+        };
+        let ty = String::from_utf8_lossy(&src[start + 1..open])
+            .trim()
+            .to_ascii_lowercase();
+        let end = bib_closing(src, open);
+        i = end;
+        if ty.is_empty() || ty.contains([' ', '\t', '\n', '@']) {
+            i = start + 1;
+            continue;
+        }
+        if matches!(ty.as_str(), "comment" | "string" | "preamble") {
+            continue;
+        }
+        let body = &src[open + 1..(end - 1).max(open + 1)];
+        let key = body.split(|&c| c == b',').next().unwrap_or_default();
+        let key = String::from_utf8_lossy(key).trim().to_string();
+        if !key.is_empty() {
+            keys.insert(key);
+        }
+    }
+    keys
+}
+
+/// The offset just past the bracket matching the one at `src[open]`, or the
+/// end when it isn't closed.
+fn bib_closing(src: &[u8], open: usize) -> usize {
+    let want = if src[open] == b'(' { b')' } else { b'}' };
+    let mut depth = 0;
+    let mut j = open + 1;
+    while j < src.len() {
+        match src[j] {
+            b'\\' => j += 1,
+            b'{' => depth += 1,
+            b'}' if depth > 0 => depth -= 1,
+            c if c == want && depth == 0 => return j + 1,
+            _ => {}
+        }
+        j += 1;
+    }
+    src.len()
 }
 
 fn raise_headings(bs: &mut [Block]) {
@@ -2308,6 +2423,53 @@ mod tests {
         );
         assert_eq!(xs[7].cites[0].locator, "p. 4");
         assert_eq!(xs[9].url, "http://www.example.com");
+    }
+
+    #[test]
+    fn citations_resolve_against_the_bib() {
+        let bib = b"@comment{x}\n@book{smith,\n title = {A {B} c},\n}\n@string(j = \"J\")\n@article ( jones, title = {T} )";
+        assert_eq!(
+            bib_keys(bib),
+            HashSet::from(["smith".to_string(), "jones".to_string()])
+        );
+
+        // Known: the list goes at the end, in the default style; the unknown
+        // citation is marked and warned about.
+        let mut d = parse("See [@smith] and [@nobody].", None);
+        assert!(use_bibliography(&mut d, Some(bib)));
+        let cites: Vec<bool> = d.blocks[0]
+            .inlines
+            .iter()
+            .flat_map(|x| x.cites.iter().map(|c| c.missing))
+            .collect();
+        assert_eq!(cites, [false, true]);
+        let last = &d.blocks[d.blocks.len() - 2..];
+        assert_eq!((last[0].ty, last[1].ty), (HEADING, BIBLIOGRAPHY));
+        assert_eq!(last[1].text, "apa");
+        assert_eq!(
+            d.warnings,
+            ["citation of a source not in the document's references: @nobody"]
+        );
+
+        // `[References]` takes the list, in the front matter's style.
+        let mut d = parse(
+            "---\ncitation-style: IEEE\n---\n\n[@smith]\n\n[References]\n\nEnd.",
+            None,
+        );
+        assert!(use_bibliography(&mut d, Some(bib)));
+        let lists: Vec<&str> = d
+            .blocks
+            .iter()
+            .filter(|b| b.ty == BIBLIOGRAPHY)
+            .map(|b| b.text.as_str())
+            .collect();
+        assert_eq!(lists, ["ieee"]);
+
+        // No bib: nothing resolves and no list is added.
+        let mut d = parse("See [@smith].", None);
+        let blocks = d.blocks.len();
+        assert!(!use_bibliography(&mut d, None));
+        assert_eq!(d.blocks.len(), blocks);
     }
 
     #[test]

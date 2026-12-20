@@ -66,6 +66,7 @@ actions!(
         Indent,
         Outdent,
         CloseWindow,
+        ToggleFocus,
     ]
 );
 
@@ -100,6 +101,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("cmd-g", FindNext, c),
         KeyBinding::new("cmd-shift-g", FindPrevious, c),
         KeyBinding::new("alt-cmd-f", InsertFootnote, c),
+        KeyBinding::new("cmd-shift-f", ToggleFocus, c),
     ]);
 }
 
@@ -136,6 +138,12 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
     ("Sync Files", "⇧⌘Y", |w, win, cx| w.sync_files(win, cx)),
     ("Show in Finder", "", |w, _, cx| w.reveal(cx)),
     ("Find", "⌘F", |w, win, cx| w.open_find(win, cx)),
+    ("Select Line", "⌘L", |w, _, cx| {
+        w.edit(cx, |e, cx| e.select_line(cx))
+    }),
+    ("Delete Line", "⇧⌘K", |w, _, cx| {
+        w.edit(cx, |e, cx| e.delete_line(cx))
+    }),
     ("Bold", "⌘B", |w, _, cx| w.inline("**", cx)),
     ("Italic", "⌘I", |w, _, cx| w.inline("*", cx)),
     ("Strikethrough", "⇧⌘X", |w, _, cx| w.inline("~~", cx)),
@@ -182,6 +190,7 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
     ("Insert Divider", "", |w, _, cx| w.insert_block("---", cx)),
     ("Show Outline", "⇧⌘B", |w, _, cx| w.toggle_outline(cx)),
     ("Show Markdown", "⌘/", |w, _, cx| w.toggle_markdown(cx)),
+    ("Focus on Section", "⇧⌘F", |w, _, cx| w.toggle_focus(cx)),
     ("Zoom In", "⌘=", |w, _, cx| {
         w.preview.update(cx, |p, cx| p.zoom_by(1.1, cx))
     }),
@@ -282,11 +291,19 @@ impl Workspace {
         self.path.as_deref()
     }
 
+    /// What the preview and exports typeset: the text, its folder and its `Name.bib`.
+    fn request(&self, cx: &App) -> render::Request {
+        render::Request {
+            markdown: self.editor.read(cx).text().to_string(),
+            base_dir: self.base_dir.clone(),
+            template: None,
+            bibliography: self.path.as_ref().map(|p| p.with_extension("bib")),
+        }
+    }
+
     fn typeset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let text = self.editor.read(cx).text().to_string();
-        let base = self.base_dir.clone();
-        self.preview
-            .update(cx, |p, cx| p.update(text, base, window, cx));
+        let req = self.request(cx);
+        self.preview.update(cx, |p, cx| p.update(req, window, cx));
     }
 
     fn on_editor_event(
@@ -422,6 +439,19 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Focus on Section: the editor shows only the section the cursor is in, or everything again.
+    fn toggle_focus(&mut self, cx: &mut Context<Self>) {
+        let on = !self.editor.read(cx).section_focused();
+        self.edit(cx, |e, cx| {
+            let line = on.then(|| e.cursor_line());
+            e.focus_section(line, cx)
+        });
+        if on && !self.editor.read(cx).section_focused() {
+            self.flash("Focus on Section needs a heading".into(), cx);
+        }
+        cx.notify();
+    }
+
     fn toggle_markdown(&mut self, cx: &mut Context<Self>) {
         self.show_markdown = !self.show_markdown;
         let show = self.show_markdown;
@@ -459,6 +489,7 @@ impl Workspace {
                 self.name = stem(path);
                 self.dirty = false;
                 window.set_window_title(&self.name);
+                crate::recent::remember(path, cx);
                 if moved {
                     let base = self.base_dir.clone();
                     self.edit(cx, |e, _| e.set_base_dir(base));
@@ -492,11 +523,7 @@ impl Workspace {
 
     fn write_pdf(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let engine = self.preview.read(cx).engine();
-        let req = render::Request {
-            markdown: self.editor.read(cx).text().to_string(),
-            base_dir: self.base_dir.clone(),
-            template: None,
-        };
+        let req = self.request(cx);
         self.flash("Exporting PDF…".into(), cx);
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -1417,6 +1444,15 @@ impl Workspace {
                     self.show_outline,
                     |w, _, cx| w.toggle_outline(cx),
                     cx,
+                ))
+                .child(self.big(
+                    "focus",
+                    "focus",
+                    "Focus",
+                    "Focus on Section: show only the section you're in (⇧⌘F)",
+                    self.editor.read(cx).section_focused(),
+                    |w, _, cx| w.toggle_focus(cx),
+                    cx,
                 )),
         ))
     }
@@ -1494,6 +1530,9 @@ impl Workspace {
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 let offset = line_start(this.editor.read(cx).text(), line);
                                 this.editor.update(cx, |e, cx| {
+                                    if e.section_focused() {
+                                        e.focus_section(Some(line), cx);
+                                    }
                                     e.select_range(offset..offset, cx);
                                     e.scroll_to_line(line as f32, cx);
                                 });
@@ -1825,6 +1864,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &CommandPalette, w, cx| this.open_palette(w, cx)))
             .on_action(cx.listener(|this, _: &ToggleOutline, _, cx| this.toggle_outline(cx)))
             .on_action(cx.listener(|this, _: &ToggleMarkdown, _, cx| this.toggle_markdown(cx)))
+            .on_action(cx.listener(|this, _: &ToggleFocus, _, cx| this.toggle_focus(cx)))
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| {
                 this.preview.update(cx, |p, cx| p.zoom_by(1.1, cx))
             }))

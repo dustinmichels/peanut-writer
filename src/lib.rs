@@ -2,6 +2,7 @@
 
 mod assets;
 mod preview;
+mod recent;
 mod text_field;
 mod ui;
 pub mod workspace;
@@ -9,12 +10,20 @@ pub mod workspace;
 use std::path::{Path, PathBuf};
 
 use gpui::{
-    App, AppContext, Bounds, KeyBinding, Menu, MenuItem, PathPromptOptions, SystemMenuType,
-    TaskExt, TitlebarOptions, WindowBounds, WindowOptions, actions, point, px, size,
+    Action, App, AppContext, Bounds, KeyBinding, Menu, MenuItem, PathPromptOptions,
+    SystemMenuType, TaskExt, TitlebarOptions, WindowBounds, WindowOptions, actions, point, px,
+    size,
 };
 use workspace::Workspace;
 
-actions!(app, [Quit, NewDocument, Open]);
+actions!(app, [Quit, NewDocument, Open, ClearRecent]);
+
+/// File → Open Recent's documents.
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = app, no_json)]
+pub struct OpenRecent {
+    pub path: PathBuf,
+}
 
 const WELCOME: &str = include_str!("../assets/starter/welcome.md");
 const WELCOME_IMAGES: &[(&str, &[u8])] = &[
@@ -59,6 +68,8 @@ pub fn run() {
             cx.on_action(|_: &Quit, cx| quit(cx));
             cx.on_action(|_: &NewDocument, cx| new_window(None, cx));
             cx.on_action(|_: &Open, cx| open_prompt(cx));
+            cx.on_action(|a: &OpenRecent, cx| open_path(&a.path, cx));
+            cx.on_action(|_: &ClearRecent, cx| recent::clear(cx));
             set_menus(cx);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
@@ -160,8 +171,9 @@ fn open_path(path: &Path, cx: &mut App) {
                 .map_or("Untitled".into(), |s| s.to_string_lossy().into_owned());
             let base = path.parent().map(Path::to_path_buf);
             new_window(Some((text, Some(path.to_path_buf()), base, name)), cx);
+            recent::remember(path, cx);
         }
-        Err(e) => eprintln!("peanut-writer: can't open {}: {e}", path.display()),
+        Err(e) => eprintln!("pw: can't open {}: {e}", path.display()),
     }
 }
 
@@ -183,6 +195,15 @@ fn quit(cx: &mut App) {
 
 fn set_menus(cx: &mut App) {
     use workspace::*;
+    let recent = recent::shown();
+    let mut open_recent: Vec<MenuItem> = recent
+        .iter()
+        .map(|(label, path)| MenuItem::action(label.clone(), OpenRecent { path: path.clone() }))
+        .collect();
+    if !open_recent.is_empty() {
+        open_recent.push(MenuItem::separator());
+    }
+    open_recent.push(MenuItem::action("Clear Menu", ClearRecent).disabled(recent.is_empty()));
     cx.set_menus([
         Menu::new("Peanut Writer").items([
             MenuItem::os_submenu("Services", SystemMenuType::Services),
@@ -192,6 +213,7 @@ fn set_menus(cx: &mut App) {
         Menu::new("File").items([
             MenuItem::action("New", NewDocument),
             MenuItem::action("Open…", Open),
+            MenuItem::submenu(Menu::new("Open Recent").items(open_recent)),
             MenuItem::separator(),
             MenuItem::action("Save", Save),
             MenuItem::action("Save As…", SaveAs),
@@ -208,6 +230,9 @@ fn set_menus(cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action("Find", Find),
             MenuItem::action("Command Palette", CommandPalette),
+            MenuItem::separator(),
+            MenuItem::action("Select Line", editor::SelectLine),
+            MenuItem::action("Delete Line", editor::DeleteLine),
         ]),
         Menu::new("Format").items([
             MenuItem::action("Bold", Bold),
@@ -237,6 +262,7 @@ fn set_menus(cx: &mut App) {
         Menu::new("View").items([
             MenuItem::action("Outline", ToggleOutline),
             MenuItem::action("Markdown", ToggleMarkdown),
+            MenuItem::action("Focus on Section", ToggleFocus),
             MenuItem::separator(),
             MenuItem::action("Zoom In", ZoomIn),
             MenuItem::action("Zoom Out", ZoomOut),

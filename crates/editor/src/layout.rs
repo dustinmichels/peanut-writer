@@ -235,6 +235,24 @@ fn run(len: usize, st: &Style, flags: u16) -> TextRun {
     r
 }
 
+/// A line out of sight (outside the focused section): no height, nothing drawn.
+pub fn hidden() -> Shaped {
+    Shaped {
+        text: None,
+        map: Vec::new(),
+        rows: vec![0],
+        font_size: 0.,
+        lh: 0.,
+        pad_top: 0.,
+        inset: 0.,
+        height: 0.,
+        band: None,
+        rule: None,
+        right: false,
+        widget: Widget::None,
+    }
+}
+
 /// A rough height for a line not shaped yet.
 pub fn estimate(text: &str, kind: Kind, show_markdown: bool, width: f32) -> f32 {
     let st = style(kind, show_markdown);
