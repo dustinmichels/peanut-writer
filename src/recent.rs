@@ -7,14 +7,14 @@ use gpui::App;
 
 /// How many documents the list keeps, and how many the menu shows.
 const KEPT: usize = 30;
-const SHOWN: usize = 8;
+pub const SHOWN: usize = 8;
 
 fn file() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join("Library/Application Support/Peanut Writer GPUI/recent"))
+    crate::settings::app_dir().map(|d| d.join("recent"))
 }
 
-fn load() -> Vec<PathBuf> {
+/// Every remembered document, newest first.
+pub fn load() -> Vec<PathBuf> {
     file()
         .and_then(|f| std::fs::read_to_string(f).ok())
         .map_or_else(Vec::new, |s| s.lines().map(PathBuf::from).collect())
@@ -49,6 +49,13 @@ pub fn remember(path: &Path, cx: &mut App) {
 
 pub fn clear(cx: &mut App) {
     store(&[], cx);
+}
+
+/// Drops `path` from the list (Browse Recent Documents' ×, or a document that's gone).
+pub fn forget(path: &Path, cx: &mut App) {
+    let mut list = load();
+    list.retain(|p| p != path);
+    store(&list, cx);
 }
 
 /// The menu's documents that are still there: (label, path). A name shown twice gets its folder.

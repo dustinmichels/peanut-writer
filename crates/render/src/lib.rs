@@ -5,6 +5,17 @@
 //! reuses everything the edit didn't touch (Typst's comemo caches).
 
 pub mod doc;
+mod cite;
+pub use cite::Citations;
+mod sample;
+pub mod docx;
+pub mod html;
+pub mod style;
+pub mod mdfmt;
+pub mod items;
+pub mod notes;
+pub mod tables;
+pub mod templates;
 mod world;
 
 use std::collections::{HashMap, HashSet};
@@ -22,42 +33,6 @@ pub use typst_layout;
 
 use world::PeanutWorld;
 
-/// Built-in templates in the gallery's order: id, template.typ, template.json.
-macro_rules! builtin {
-    ($($id:literal),* $(,)?) => {
-        &[$(($id,
-            include_str!(concat!("../templates/", $id, "/template.typ")),
-            include_str!(concat!("../templates/", $id, "/template.json")),
-        )),*]
-    };
-}
-
-static TEMPLATES: &[(&str, &str, &str)] = builtin!(
-    "classic",
-    "wordy",
-    "basic",
-    "minimal",
-    "report",
-    "academic",
-    "memo",
-    "studio-resume",
-    "technical",
-    "manuscript",
-    "journal",
-    "book",
-    "editorial",
-    "elegant",
-    "peanut",
-    "peanut-lite",
-    "broadsheet",
-    "concert-program",
-    "field-guide",
-    "pelagic",
-    "perigee",
-    "wayfinder",
-    "bicycle",
-);
-
 #[derive(Clone, Default)]
 pub struct Request {
     pub markdown: String,
@@ -67,6 +42,8 @@ pub struct Request {
     pub template: Option<String>,
     /// The document's BibLaTeX file, `Name.bib` beside `Name.md`; it may not exist.
     pub bibliography: Option<PathBuf>,
+    /// The document's own template (`Name.template.json`), used when it names `custom`.
+    pub custom: Option<templates::Custom>,
 }
 
 pub struct Output {
@@ -75,6 +52,9 @@ pub struct Output {
     /// The template used.
     pub template: String,
     pub warnings: Vec<String>,
+    /// Why the document's .bib can't be read, when it can't: the document is
+    /// compiled without it, its citations unresolved.
+    pub bib_error: Option<String>,
 }
 
 #[derive(Clone)]
@@ -85,7 +65,37 @@ pub struct Page {
     pub height_pt: f32,
     /// (1-based source line, y in pt from the page top), sorted by y.
     pub marks: Vec<(u32, f32)>,
+    /// The page's links (the table of contents', cross-references', URLs).
+    /// Not in `key`: they don't change its pixels.
+    pub links: Vec<PageLink>,
     pub page: typst_layout::Page,
+}
+
+/// A link's area on its page, in pt from the page's top left.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PageLink {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub target: LinkTarget,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum LinkTarget {
+    Url(String),
+    /// A place in the document: 0-based page, y in pt from its top.
+    Position { page: usize, y_pt: f32 },
+}
+
+impl Page {
+    /// The link at (x, y) pt on the page, if any.
+    pub fn link_at(&self, x: f32, y: f32) -> Option<&LinkTarget> {
+        self.links
+            .iter()
+            .find(|l| x >= l.x && x <= l.x + l.w && y >= l.y && y <= l.y + l.h)
+            .map(|l| &l.target)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -96,28 +106,16 @@ pub struct OutlineEntry {
     pub line: u32,
 }
 
-#[derive(Clone, Debug)]
-pub struct TemplateInfo {
-    pub id: String,
-    pub name: String,
-    pub description: String,
+pub type TemplateInfo = templates::Template;
+
+/// The built-in templates in the gallery's order, then the user's by name.
+pub fn templates() -> Vec<TemplateInfo> {
+    templates::list()
 }
 
-/// The built-in templates, in the gallery's order.
-pub fn templates() -> Vec<TemplateInfo> {
-    TEMPLATES
-        .iter()
-        .map(|(id, _, json)| {
-            let v: Value =
-                serde_json::from_str(json.trim_start_matches('\u{feff}')).unwrap_or_default();
-            let s = |k: &str| v[k].as_str().unwrap_or_default().to_string();
-            TemplateInfo {
-                id: id.to_string(),
-                name: s("name"),
-                description: s("description"),
-            }
-        })
-        .collect()
+/// A template's Word style (the web page's too); Classic's for an unknown id.
+pub fn docx_style(template: &str) -> style::DocxStyle {
+    templates::get(template).docx
 }
 
 /// Draws a page as BGRA8 (premultiplied, row-major) on white.
@@ -133,6 +131,24 @@ pub fn rasterize(page: &Page, pixels_per_pt: f32) -> (u32, u32, Vec<u8>) {
         px.swap(0, 2);
     }
     (w, h, data)
+}
+
+/// Compiles a standalone Typst source (no imports of the templates' files needed) and draws its
+/// first page as PNG, `pixels_per_pt` pixels a point. For one-off pictures, like a word cloud.
+pub fn typst_png(src: &str, pixels_per_pt: f64) -> Result<Vec<u8>, String> {
+    let mut world = PeanutWorld::new();
+    world.set_preview(false);
+    let doc = world.compile_src(src).map_err(|ds| {
+        ds.iter().map(|d| d.message.to_string()).collect::<Vec<_>>().join("\n")
+    })?;
+    let page = doc.pages().first().ok_or("nothing to draw")?;
+    let opts = typst_render::RenderOptions {
+        pixel_per_pt: pixels_per_pt.into(),
+        render_bleed: false,
+    };
+    typst_render::render(page, &opts)
+        .encode_png()
+        .map_err(|e| e.to_string())
 }
 
 pub struct Engine {
@@ -153,6 +169,7 @@ struct Compiled {
     outline: Vec<OutlineEntry>,
     template: String,
     warnings: Vec<String>,
+    bib_error: Option<String>,
 }
 
 impl Engine {
@@ -165,13 +182,108 @@ impl Engine {
 
     pub fn compile(&mut self, req: &Request) -> Result<Output, String> {
         let c = self.run(req, true)?;
-        let pages = c.doc.pages().iter().map(page).collect();
+        let intro = c.doc.introspector();
+        let pages = c.doc.pages().iter().map(|p| page(p, intro)).collect();
         Ok(Output {
             pages,
             outline: c.outline,
             template: c.template,
             warnings: c.warnings,
+            bib_error: c.bib_error,
         })
+    }
+
+    /// Writes the document as a Word file, styled by its template's `docx`
+    /// styles, its math and pictures Word can't show drawn as PNG.
+    pub fn export_docx(&mut self, req: &Request, path: &Path) -> Result<(), String> {
+        let mut d = doc::parse(&req.markdown, req.base_dir.as_deref());
+        self.use_bib(req, &mut d);
+        self.citations(&d)?.apply(&mut d);
+        let wanted = req
+            .template
+            .as_deref()
+            .filter(|t| !t.is_empty())
+            .unwrap_or(&d.meta.template);
+        let st = templates::resolve(wanted, req.custom.as_ref()).docx;
+        let data = docx::write(&d, req.base_dir.as_deref(), &st, self);
+        std::fs::write(path, data).map_err(|e| format!("writing {}: {e}", path.display()))
+    }
+
+    /// Draws each formula (LaTeX, display) with `size_pt` text, a page each
+    /// in one Typst run (Go's equationsTyp): math in a line gets as much room
+    /// below its baseline as above, so its baseline is the page's middle.
+    /// None for math mitex can't read.
+    pub fn draw_math(
+        &mut self,
+        ms: &[(String, bool)],
+        size_pt: f64,
+    ) -> Vec<Option<typst_layout::Page>> {
+        let mut out = vec![None; ms.len()];
+        if ms.is_empty() {
+            return out;
+        }
+        self.world.set_preview(false);
+        let mut checked = false;
+        loop {
+            let idx: Vec<usize> = (0..ms.len())
+                .filter(|&i| !self.bad_math.contains_key(&ms[i].0))
+                .collect();
+            if idx.is_empty() {
+                return out;
+            }
+            let eqs: String = idx
+                .iter()
+                .map(|&i| format!("({}, {}), ", typst_string(&ms[i].0), ms[i].1))
+                .collect();
+            let src = format!(
+                r#"#import "mitex/lib.typ": mimath
+#set page(width: auto, height: auto, margin: 0pt, fill: none)
+#set text(size: {size_pt:.2}pt, top-edge: "bounds", bottom-edge: "bounds")
+#let draw(tex, display) = {{
+  let eq = box(mimath(tex, block: display))
+  if display {{ box(inset: 1pt, eq) }} else {{
+    context {{
+      let above = measure({{ set text(bottom-edge: "baseline"); eq }}).height
+      let below = measure(eq).height - above
+      let h = calc.max(above, below) + 1pt
+      box(inset: (top: h - above, bottom: h - below, x: 1pt), eq)
+    }}
+  }}
+}}
+#let eqs = ({eqs})
+#for (i, (tex, display)) in eqs.enumerate() {{
+  if i > 0 {{ pagebreak() }}
+  draw(tex, display)
+}}
+"#
+            );
+            match self.world.compile_src(&src) {
+                Ok(doc) => {
+                    for (&i, page) in idx.iter().zip(doc.pages()) {
+                        out[i] = Some(page.clone());
+                    }
+                    return out;
+                }
+                Err(_) if !checked => {
+                    checked = true;
+                    let texs = idx.iter().map(|&i| ms[i].0.clone()).collect();
+                    if !self.find_bad_tex(texs) {
+                        return out;
+                    }
+                }
+                Err(_) => return out,
+            }
+        }
+    }
+
+    /// The page as PNG, `pixels_per_pt` pixels a point, transparent where
+    /// nothing is drawn.
+    fn png(page: &typst_layout::Page, pixels_per_pt: f64) -> Option<Vec<u8>> {
+        let opts = typst_render::RenderOptions {
+            pixel_per_pt: pixels_per_pt.into(),
+            render_bleed: false,
+        };
+        typst_render::render(page, &opts).encode_png().ok()
     }
 
     pub fn export_pdf(&mut self, req: &Request, path: &Path) -> Result<(), String> {
@@ -181,46 +293,78 @@ impl Engine {
         std::fs::write(path, pdf).map_err(|e| format!("writing {}: {e}", path.display()))
     }
 
+    /// Writes the document as one self-contained web page, titled by the
+    /// file's name when the front matter has no title.
+    pub fn export_html(&mut self, req: &Request, path: &Path) -> Result<(), String> {
+        let mut d = doc::parse(&req.markdown, req.base_dir.as_deref());
+        self.use_bib(req, &mut d);
+        self.citations(&d)?.apply(&mut d);
+        let wanted = req
+            .template
+            .as_deref()
+            .filter(|t| !t.is_empty())
+            .unwrap_or(&d.meta.template);
+        let st = templates::resolve(wanted, req.custom.as_ref()).docx;
+        let title = path.file_stem().unwrap_or_default().to_string_lossy();
+        let page = html::write(&d, &st, &title, |ms, size| {
+            let opts = typst_svg::SvgOptions::default();
+            self.draw_math(ms, size)
+                .iter()
+                .map(|p| p.as_ref().map(|p| typst_svg::svg(p, &opts)))
+                .collect()
+        });
+        std::fs::write(path, page).map_err(|e| format!("writing {}: {e}", path.display()))
+    }
+
+    /// Reads the document's .bib (at every compile, so edits made elsewhere,
+    /// in Zotero or a text editor, show at the next keystroke) and resolves
+    /// the citations against it. A .bib Typst can't read is left out, its
+    /// citations unresolved, and why is returned.
+    fn use_bib(&mut self, req: &Request, d: &mut doc::Document) -> Option<String> {
+        let mut bib = req
+            .bibliography
+            .as_deref()
+            .and_then(|p| std::fs::read(p).ok());
+        let mut error = None;
+        if let Some(b) = &bib {
+            self.world.set_file("refs.bib", b.clone());
+            if let Err(errors) = self.world.check("#bibliography(\"refs.bib\")\n") {
+                let why: Vec<String> = errors.iter().map(|e| e.message.to_string()).collect();
+                error = Some(why.join("\n"));
+                bib = None;
+            }
+        }
+        doc::use_bibliography(d, bib.as_deref());
+        error
+    }
+
     fn run(&mut self, req: &Request, preview: bool) -> Result<Compiled, String> {
         let mut d = doc::parse(&req.markdown, req.base_dir.as_deref());
         let outline = doc::outline(&d.blocks)
             .into_iter()
             .map(|(level, title, line)| OutlineEntry { level, title, line })
             .collect();
-        // Read at every compile, so edits made elsewhere (Zotero, a text editor) show at the next keystroke.
-        let bib = req
-            .bibliography
-            .as_deref()
-            .and_then(|p| std::fs::read(p).ok());
-        if doc::use_bibliography(&mut d, bib.as_deref()) {
-            self.world.set_file("refs.bib", bib.unwrap());
-        }
+        let bib_error = self.use_bib(req, &mut d);
         let wanted = req
             .template
             .clone()
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| d.meta.template.clone());
-        let (id, typ, meta) = match TEMPLATES.iter().find(|t| t.0 == wanted) {
-            Some(t) => *t,
-            None => {
-                let t = TEMPLATES[0];
-                if !wanted.is_empty() {
-                    let name = templates()[0].name.clone();
-                    d.warnings.push(format!(
-                        "there's no template \"{wanted}\", so {name} is used"
-                    ));
-                }
-                t
-            }
+        let tpl = templates::resolve(&wanted, req.custom.as_ref());
+        d.warnings.extend(templates::problem(&wanted));
+        let id = tpl.id.clone();
+        let typ = tpl.source()?;
+        // Template Studio's preview inspects a theme's elements. A template that draws itself
+        // but not columns gets the theme's columns from style.typ's custom-look, around the body.
+        let mut style = serde_json::to_value(tpl.typst_style()).unwrap_or_default();
+        style["inspector"] = json!(tpl.theme.is_some());
+        style["columns"] = json!(tpl.studio.as_ref().is_some_and(|s| !s.contains_key("columns")));
+        let theme = if tpl.theme.is_some() || tpl.studio.is_some() {
+            serde_json::to_value(templates::theme_of(&tpl)).unwrap_or_default()
+        } else {
+            Value::Null
         };
-        let meta: Value =
-            serde_json::from_str(meta.trim_start_matches('\u{feff}')).unwrap_or_default();
-        let studio = meta.get("studio").filter(|s| s.is_object());
-        // A template that draws itself but not columns gets the theme's
-        // columns from style.typ's custom-look, around the body.
-        let style = json!({ "inspector": false, "columns": studio.is_some_and(|s| s.get("columns").is_none()) });
-        let theme = studio.map_or(Value::Null, |s| merge(&default_theme(), s));
-        self.world.set_source("template.typ", typ);
+        self.world.set_source("template.typ", &typ);
         self.world
             .set_file("style.json", style.to_string().into_bytes());
         self.world
@@ -289,13 +433,19 @@ impl Engine {
             outline,
             template: id.to_string(),
             warnings,
+            bib_error,
         })
     }
 
     /// Finds the math mitex can't read among the document's not known to be
     /// unreadable; true if any was found.
     fn find_bad_math(&mut self, d: &doc::Document) -> bool {
-        let mut texs = doc::readable_math(&d.blocks);
+        self.find_bad_tex(doc::readable_math(&d.blocks))
+    }
+
+    /// Finds the math mitex can't read among `texs` not known to be
+    /// unreadable; true if any was found.
+    fn find_bad_tex(&mut self, mut texs: Vec<String>) -> bool {
         texs.retain(|t| !self.bad_math.contains_key(t));
         let lines: Vec<String> = texs
             .iter()
@@ -341,7 +491,36 @@ impl Engine {
         }
         bad
     }
+}
 
+/// Word's pictures, drawn by Typst at 192 dpi.
+impl docx::Draw for Engine {
+    fn rasterize(&mut self, path: &str, width_pt: f64) -> Option<Vec<u8>> {
+        let ext = Path::new(path)
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        let name = format!("/img/raster.{ext}");
+        self.world
+            .set_images(vec![(name.clone(), path.to_string())]);
+        self.world.set_preview(false);
+        let src = format!(
+            "#set page(width: auto, height: auto, margin: 0pt, fill: none)\n#image({}, width: {width_pt:.2}pt)\n",
+            typst_string(&name)
+        );
+        let doc = self.world.compile_src(&src).ok()?;
+        Engine::png(doc.pages().first()?, 192.0 / 72.0)
+    }
+
+    fn equations(&mut self, ms: &[(String, bool)], size_pt: f64) -> Vec<Option<Vec<u8>>> {
+        self.draw_math(ms, size_pt)
+            .iter()
+            .map(|p| p.as_ref().and_then(|p| Engine::png(p, 192.0 / 72.0)))
+            .collect()
+    }
+}
+
+impl Engine {
     fn diagnostics(&self, ds: &[SourceDiagnostic]) -> String {
         ds.iter()
             .map(|d| self.diagnostic(d))
@@ -365,11 +544,18 @@ impl Engine {
 /// A page with its preview marks (invisible links to `peanut:<line>`) found
 /// and a key that leaves them out: they move with lines added above the page,
 /// though it looks the same.
-fn page(p: &typst_layout::Page) -> Page {
+fn page(p: &typst_layout::Page, intro: &typst_layout::PagedIntrospector) -> Page {
     let mut marks = Vec::new();
+    let mut links = Vec::new();
     let mut h = DefaultHasher::new();
     p.fill.hash(&mut h);
-    walk_frame(&p.frame, Transform::identity(), &mut h, &mut marks);
+    let mut found = Found {
+        h: &mut h,
+        marks: &mut marks,
+        links: &mut links,
+        intro,
+    };
+    walk_frame(&p.frame, Transform::identity(), &mut found);
     marks.sort_by(|a, b| a.1.total_cmp(&b.1));
     let size = p.frame.size();
     Page {
@@ -377,31 +563,78 @@ fn page(p: &typst_layout::Page) -> Page {
         width_pt: size.x.to_pt() as f32,
         height_pt: size.y.to_pt() as f32,
         marks,
+        links,
         page: p.clone(),
     }
 }
 
-fn walk_frame(frame: &Frame, ts: Transform, h: &mut DefaultHasher, marks: &mut Vec<(u32, f32)>) {
-    frame.size().hash(h);
+/// What walking a page's frame collects.
+struct Found<'a> {
+    h: &'a mut DefaultHasher,
+    marks: &'a mut Vec<(u32, f32)>,
+    links: &'a mut Vec<PageLink>,
+    intro: &'a typst_layout::PagedIntrospector,
+}
+
+fn walk_frame(frame: &Frame, ts: Transform, f: &mut Found) {
+    frame.size().hash(f.h);
     for (pos, item) in frame.items() {
         match item {
             FrameItem::Link(Destination::Url(url), _) if url.starts_with("peanut") => {
                 if let Some(line) = url.strip_prefix("peanut:").and_then(|l| l.parse().ok()) {
-                    marks.push((line, pos.transform(ts).y.to_pt() as f32));
+                    f.marks.push((line, pos.transform(ts).y.to_pt() as f32));
+                }
+            }
+            FrameItem::Link(dest, size) => {
+                pos.hash(f.h);
+                item.hash(f.h);
+                let to = |p: typst::introspection::PagedPosition| LinkTarget::Position {
+                    page: p.page.get() - 1,
+                    y_pt: p.point.y.to_pt() as f32,
+                };
+                let target = match dest {
+                    Destination::Url(u) => Some(LinkTarget::Url(u.to_string())),
+                    Destination::Position(p) => Some(to(*p)),
+                    Destination::Location(loc) => f.intro.position(*loc).map(to),
+                };
+                if let Some(target) = target {
+                    // The corners' bounding box, for a link in a rotated or scaled group.
+                    let corners = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)].map(|(a, b)| {
+                        let c = typst::layout::Point::new(
+                            pos.x + size.x * a,
+                            pos.y + size.y * b,
+                        )
+                        .transform(ts);
+                        (c.x.to_pt() as f32, c.y.to_pt() as f32)
+                    });
+                    let min = |g: fn(&(f32, f32)) -> f32| {
+                        corners.iter().map(g).fold(f32::INFINITY, f32::min)
+                    };
+                    let max = |g: fn(&(f32, f32)) -> f32| {
+                        corners.iter().map(g).fold(f32::NEG_INFINITY, f32::max)
+                    };
+                    let (x, y) = (min(|c| c.0), min(|c| c.1));
+                    f.links.push(PageLink {
+                        x,
+                        y,
+                        w: max(|c| c.0) - x,
+                        h: max(|c| c.1) - y,
+                        target,
+                    });
                 }
             }
             FrameItem::Group(g) => {
-                pos.hash(h);
-                g.transform.hash(h);
-                g.clip.hash(h);
+                pos.hash(f.h);
+                g.transform.hash(f.h);
+                g.clip.hash(f.h);
                 let ts = ts
                     .pre_concat(Transform::translate(pos.x, pos.y))
                     .pre_concat(g.transform);
-                walk_frame(&g.frame, ts, h, marks);
+                walk_frame(&g.frame, ts, f);
             }
             _ => {
-                pos.hash(h);
-                item.hash(h);
+                pos.hash(f.h);
+                item.hash(f.h);
             }
         }
     }
@@ -635,69 +868,6 @@ fn run_of(bs: &[doc::Block]) -> Vec<doc::Inline> {
     out
 }
 
-// --- Template Studio themes ---------------------------------------------------------
-
-/// Template Studio's plain look: what a theme's settings are before a
-/// template's `studio` values are merged over them.
-fn default_theme() -> Value {
-    let h = |size: f64, above: u32, below: u32| {
-        json!({"size": size, "weight": "bold", "italic": false, "color": "1F2933", "case": "none", "align": "left",
-               "spaceAbove": above, "spaceBelow": below, "rule": "none"})
-    };
-    json!({
-        "paper": "letter", "marginTop": 1, "marginBottom": 1, "marginLeft": 1, "marginRight": 1, "columns": 1, "columnGap": 0.3,
-        "headerAlign": "right", "headerSize": 9, "headerColor": "6B7280", "headerItalic": true, "headerRule": false,
-        "pageNumbers": "1", "pageNumberAlign": "center",
-        "bodyFont": "Georgia", "headingFont": "Helvetica Neue", "monoFont": "Menlo", "fontSize": 11,
-        "textColor": "1F2933", "accentColor": "2F6F8F", "lineSpacing": 1.3, "paragraphSpacing": 8, "firstLineIndent": 0,
-        "justify": false, "hyphenate": true,
-        "titleSize": 26, "titleColor": "1F2933", "titleBold": true, "titleCase": "none", "titleAlign": "left", "titleRule": false,
-        "subtitleSize": 14, "subtitleColor": "6B7280", "subtitleItalic": true,
-        "bylineSize": 10, "bylineColor": "6B7280", "bylineCase": "none", "titleSpaceBelow": 24,
-        "headings": [h(18.0, 22, 8), h(14.0, 18, 6), h(11.5, 14, 4)],
-        "headingNumbers": "none", "headingIcon": "none", "chapterBreak": false,
-        "bullets": ["•", "◦", "▪"], "bulletColor": "", "listIndent": 0.5,
-        "linkColor": "2F6F8F", "linkUnderline": false,
-        "quoteStyle": "bar", "quoteColor": "4B5563", "quoteItalic": true,
-        "codeFill": "F3F4F6", "codeSize": 0.86, "codeRadius": 3,
-        "tableStyle": "ruled", "tableRuleColor": "1F2933", "tableHeaderFill": "", "tableHeaderColor": "", "tableHeaderBold": true,
-        "tableStripeFill": "", "tableSize": 0.95,
-        "captionSize": 9.5, "captionColor": "4B5563", "captionItalic": true, "captionLabel": "bold", "captionAlign": "center",
-        "tableCaptionTop": true, "footnoteSize": 8.5,
-    })
-}
-
-/// `over`'s values over `base`'s, objects and arrays merged entry by entry
-/// (an array entry base lacks starts as base's last).
-fn merge(base: &Value, over: &Value) -> Value {
-    match over {
-        Value::Object(o) => {
-            let mut m = base.as_object().cloned().unwrap_or_default();
-            for (k, v) in o {
-                let merged = merge(m.get(k).unwrap_or(&Value::Null), v);
-                m.insert(k.clone(), merged);
-            }
-            Value::Object(m)
-        }
-        Value::Array(o) => {
-            let b = base.as_array();
-            Value::Array(
-                o.iter()
-                    .enumerate()
-                    .map(|(i, v)| {
-                        merge(
-                            b.and_then(|b| b.get(i).or(b.last()))
-                                .unwrap_or(&Value::Null),
-                            v,
-                        )
-                    })
-                    .collect(),
-            )
-        }
-        _ => over.clone(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -738,6 +908,84 @@ mod tests {
         assert!(unexpected.is_empty(), "{unexpected:?}");
         let text = format!("{:?}", out.pages[0].page.frame);
         assert!(text.contains("Peanuts"), "the reference list is typeset");
+    }
+
+    #[test]
+    fn toc_links_point_at_the_headings_pages() {
+        let req = Request {
+            markdown: "[TOC]\n\n\\pagebreak\n\n# First\n\nText.\n\n\\pagebreak\n\n# Second\n\nMore.\n"
+                .into(),
+            ..Default::default()
+        };
+        let out = Engine::new()
+            .compile(&req)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let pages: Vec<usize> = out.pages[0]
+            .links
+            .iter()
+            .filter_map(|l| match l.target {
+                LinkTarget::Position { page, .. } => Some(page),
+                _ => None,
+            })
+            .collect();
+        assert!(pages.contains(&1) && pages.contains(&2), "{pages:?}");
+        let l = &out.pages[0].links[0];
+        assert!(l.w > 0.0 && l.h > 0.0);
+        assert!(out.pages[0].link_at(l.x + l.w / 2.0, l.y + l.h / 2.0).is_some());
+    }
+
+    #[test]
+    fn html_export_of_welcome() {
+        let path = std::env::temp_dir().join(format!("pw-html-{}.html", std::process::id()));
+        Engine::new()
+            .export_html(&welcome(), &path)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let page = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_file(&path).ok();
+        assert!(
+            page.contains("<img class=\"math\" src=\"data:image/svg+xml;base64,"),
+            "math is drawn"
+        );
+        assert!(
+            page.contains("<img src=\"data:image/svg+xml;base64,"),
+            "pictures are embedded"
+        );
+    }
+
+    #[test]
+    fn a_broken_bib_leaves_citations_unresolved() {
+        let dir = std::env::temp_dir().join(format!("pw-badbib-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bib = dir.join("Doc.bib");
+        std::fs::write(
+            &bib,
+            "@book{smith, author = {Smith, Ann, title = {On Peanuts}\n",
+        )
+        .unwrap();
+        let mut engine = Engine::new();
+        let req = Request {
+            markdown: "As shown [@smith, p. 4].\n".into(),
+            bibliography: Some(bib.clone()),
+            ..Default::default()
+        };
+        let out = engine.compile(&req).unwrap_or_else(|e| panic!("{e}"));
+        assert!(out.bib_error.is_some(), "the .bib's error is reported");
+        assert!(
+            out.warnings.iter().any(|w| w.contains("@smith")),
+            "{:?}",
+            out.warnings
+        );
+        assert!(!out.pages.is_empty());
+
+        // Fixed, it's read at the next compile.
+        std::fs::write(
+            &bib,
+            "@book{smith, author = {Smith, Ann}, title = {On Peanuts}, year = {2020}}\n",
+        )
+        .unwrap();
+        let out = engine.compile(&req).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(out.bib_error, None);
     }
 
     #[test]
@@ -829,6 +1077,6 @@ mod tests {
                 .unwrap_or_else(|e| panic!("{}: {e}", t.id));
             assert_eq!(out.template, t.id);
         }
-        assert_eq!(templates().len(), 23);
+        assert_eq!(templates().iter().filter(|t| t.builtin).count(), 23);
     }
 }

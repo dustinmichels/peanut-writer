@@ -41,8 +41,64 @@ pub struct Input<'a> {
     /// The front matter's title, author and date, on its first line.
     pub meta: Option<(String, String, String)>,
     pub picture: Option<Picture>,
+    /// What the line is drawn as while its marks are hidden, when it's part of a block.
+    pub block: BlockInput,
+    /// Inline pieces drawn as something else while the marks are hidden.
+    pub subs: Vec<Sub>,
+    /// Misspelled words (line-relative), underlined however the line shows.
+    pub spell: Vec<Range<usize>>,
+    /// A callout's tint, for its band and rule.
+    pub tint: Option<Hsla>,
 }
 
+/// A block line's look while its marks are hidden.
+#[derive(Clone)]
+pub enum BlockInput {
+    None,
+    /// A block's line drawn by its first line: no height.
+    Collapsed,
+    /// A picture alone on its line, at 0 (left), 0.5 (center) or 1 (right).
+    Picture { align: f32 },
+    /// A figure's pictures (with their width fraction), in columns, and the caption.
+    Grid {
+        pictures: Vec<Picture>,
+        columns: usize,
+        caption: String,
+    },
+    /// A table's rows (the first the header), column alignments (see `items::table_rows`),
+    /// and the caption.
+    Table {
+        rows: Vec<Vec<String>>,
+        aligns: Vec<i8>,
+        caption: String,
+    },
+    /// A display equation, typeset.
+    Math { picture: Picture },
+    /// The table of contents bar.
+    Toc { title: String, depth: u8 },
+}
+
+/// An inline piece (line-relative source range) shown as other text.
+#[derive(Clone)]
+pub struct Sub {
+    pub range: Range<usize>,
+    pub text: String,
+    pub style: SubStyle,
+}
+
+#[derive(Clone)]
+pub enum SubStyle {
+    /// A cross-reference or citation.
+    Pill,
+    /// One that's broken (red).
+    Broken,
+    /// A footnote mark's number.
+    Note,
+    /// Inline math, typeset: drawn over the room its text leaves.
+    Math(Picture),
+}
+
+#[allow(clippy::large_enum_variant)] // one per line, shaped rarely
 pub enum Widget {
     None,
     Bullet {
@@ -50,6 +106,30 @@ pub enum Widget {
         glyph: ShapedLine,
     },
     Rule,
+    /// `\pagebreak`, drawn as a tag between two lines.
+    PageBreak {
+        tag: ShapedLine,
+    },
+    /// Pictures in a grid: each with its (x, y, w, h) from the line's top-left; and the
+    /// caption, centered at caption_y.
+    Grid {
+        pictures: Vec<(Picture, f32, f32, f32, f32)>,
+        caption: ShapedLine,
+        caption_y: f32,
+    },
+    /// A table: each column's x (and the right edge), the row height, its cells (row, column,
+    /// x offset in the column, text), and the caption below.
+    Table {
+        cols: Vec<f32>,
+        row_h: f32,
+        rows: usize,
+        cells: Vec<(usize, usize, f32, ShapedLine)>,
+        caption: ShapedLine,
+    },
+    /// A display equation, centered.
+    Math { picture: Picture, w: f32, h: f32 },
+    /// The table of contents bar: its heading and depth.
+    Toc { title: ShapedLine, depth: ShapedLine },
     Card {
         title: WrappedLine,
         title_lh: f32,
@@ -61,6 +141,8 @@ pub enum Widget {
         width: f32,
         height: f32,
         caption: ShapedLine,
+        /// Where the picture sits: 0 left, 0.5 center, 1 right.
+        align: f32,
     },
 }
 
@@ -84,6 +166,8 @@ pub struct Shaped {
     /// Right-aligns the text (a code fence's language).
     pub right: bool,
     pub widget: Widget,
+    /// Inline pictures (typeset math): where they start in the shown text, and their size.
+    pub images: Vec<(usize, Picture, f32, f32)>,
 }
 
 struct Style {
@@ -212,6 +296,16 @@ fn run(len: usize, st: &Style, flags: u16) -> TextRun {
     if flags & md::HIGHLIGHT != 0 {
         r.background_color = Some(t.highlight);
     }
+    if flags & md::CITE != 0 {
+        r.color = t.accent_ink;
+    }
+    if flags & md::SPELL != 0 {
+        r.underline = Some(UnderlineStyle {
+            color: Some(t.danger),
+            thickness: px(1.),
+            wavy: true,
+        });
+    }
     if flags & md::STRIKE != 0 {
         r.strikethrough = Some(StrikethroughStyle {
             thickness: px(1.),
@@ -250,6 +344,7 @@ pub fn hidden() -> Shaped {
         rule: None,
         right: false,
         widget: Widget::None,
+        images: Vec::new(),
     }
 }
 
@@ -278,7 +373,7 @@ fn shape_one(
         .unwrap_or_default()
 }
 
-fn shape_line(
+pub(crate) fn shape_line(
     ts: &WindowTextSystem,
     text: String,
     size: f32,
@@ -311,14 +406,153 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
         pad_top: st.pad_top,
         inset: st.inset,
         height: 0.,
-        band: st.band,
-        rule: st.rule,
+        band: inp.tint.map(|c| c.opacity(0.12)).or(st.band),
+        rule: inp.tint.map(|c| (c, 3.)).or(st.rule),
         right: false,
         widget: Widget::None,
+        images: Vec::new(),
     };
 
     // Lines drawn whole as something else while their Markdown is hidden.
     if hidden {
+        let avail = inp.width - 24.;
+        let caption_line =
+            |text: &str| shape_line(ts, text.to_string(), 13., UI_FONT, t.muted);
+        match &inp.block {
+            BlockInput::Collapsed => return self::hidden(),
+            BlockInput::Grid {
+                pictures,
+                columns,
+                caption,
+            } => {
+                let cols = (*columns).clamp(1, pictures.len().max(1));
+                let gap = 8.;
+                let cell = (avail - gap * (cols - 1) as f32) / cols as f32;
+                let (mut placed, mut y) = (Vec::new(), 18.);
+                for row in pictures.chunks(cols) {
+                    let mut row_h: f32 = 0.;
+                    for (i, p) in row.iter().enumerate() {
+                        let h = match p {
+                            Picture::Ready(img) => {
+                                let sz = img.size(0);
+                                (cell * sz.height.0.max(1) as f32 / sz.width.0.max(1) as f32)
+                                    .min(320.)
+                            }
+                            Picture::Loading => 100.,
+                            Picture::Failed => 40.,
+                        };
+                        let x = 12. + i as f32 * (cell + gap);
+                        placed.push((p.clone(), x, y, cell, h));
+                        row_h = row_h.max(h);
+                    }
+                    y += row_h + gap;
+                }
+                out.height = y + 8. + 18. + 22.;
+                out.widget = Widget::Grid {
+                    pictures: placed,
+                    caption: caption_line(caption),
+                    caption_y: y + 4.,
+                };
+                return out;
+            }
+            BlockInput::Table {
+                rows,
+                aligns,
+                caption,
+            } => {
+                let size = s * 0.88;
+                let n = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
+                let mut cells = Vec::new();
+                let mut natural = vec![24.0f32; n];
+                for (r, row) in rows.iter().enumerate() {
+                    for (c, text) in row.iter().enumerate() {
+                        let mut f = font(WRITING_FONT);
+                        if r == 0 {
+                            f.weight = FontWeight::SEMIBOLD;
+                        }
+                        let run = TextRun {
+                            len: text.len(),
+                            font: f,
+                            color: t.ink,
+                            background_color: None,
+                            underline: None,
+                            strikethrough: None,
+                        };
+                        let line = ts.shape_line(text.clone().into(), px(size), &[run], None);
+                        natural[c] = natural[c].max(line.width().as_f32() + 20.);
+                        cells.push((r, c, line));
+                    }
+                }
+                let total: f32 = natural.iter().sum();
+                let scale = if total > inp.width { inp.width / total } else { 1. };
+                let mut cols = vec![0.];
+                for w in &natural {
+                    cols.push(cols.last().unwrap() + w * scale);
+                }
+                let cells = cells
+                    .into_iter()
+                    .map(|(r, c, line)| {
+                        let room = cols[c + 1] - cols[c] - 20.;
+                        let free = (room - line.width().as_f32()).max(0.);
+                        let dx = match aligns.get(c) {
+                            Some(1) => free,
+                            Some(2) => free / 2.,
+                            _ => 0.,
+                        };
+                        (r, c, 10. + dx, line)
+                    })
+                    .collect();
+                let row_h = size * 1.9;
+                out.height = 10. + row_h * rows.len() as f32 + 8. + 18. + 14.;
+                out.widget = Widget::Table {
+                    cols,
+                    row_h,
+                    rows: rows.len(),
+                    cells,
+                    caption: caption_line(caption),
+                };
+                return out;
+            }
+            BlockInput::Math { picture } => {
+                let (w, h) = match picture {
+                    Picture::Ready(img) => {
+                        // Typeset at twice the size drawn, for sharpness.
+                        let sz = img.size(0);
+                        let (w, h) = (sz.width.0 as f32 / 2., sz.height.0 as f32 / 2.);
+                        let k = (avail / w.max(1.)).min(1.);
+                        (w * k, h * k)
+                    }
+                    _ => (avail, st.lh),
+                };
+                out.height = h + 24.;
+                out.widget = Widget::Math {
+                    picture: picture.clone(),
+                    w,
+                    h,
+                };
+                return out;
+            }
+            BlockInput::Toc { title, depth } => {
+                let title = if title.is_empty() { "(no heading)" } else { title };
+                out.height = 44.;
+                out.widget = Widget::Toc {
+                    title: shape_line(ts, format!("☰  {title}"), 14., UI_FONT, t.roast),
+                    depth: shape_line(
+                        ts,
+                        if *depth == 1 {
+                            "Level 1 only ▾".into()
+                        } else {
+                            format!("Levels 1–{depth} ▾")
+                        },
+                        12.,
+                        UI_FONT,
+                        t.muted,
+                    ),
+                };
+                return out;
+            }
+            BlockInput::None | BlockInput::Picture { .. } => {}
+        }
         match inp.kind {
             Kind::Meta => {
                 out.band = None;
@@ -390,6 +624,10 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                         width: w,
                         height: h,
                         caption,
+                        align: match inp.block {
+                            BlockInput::Picture { align } => align,
+                            _ => 0.5,
+                        },
                     };
                     return out;
                 }
@@ -397,6 +635,13 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
             Kind::Rule => {
                 out.height = st.lh;
                 out.widget = Widget::Rule;
+                return out;
+            }
+            Kind::Para if md::is_page_break(text) => {
+                out.height = st.lh * 1.5;
+                out.widget = Widget::PageBreak {
+                    tag: shape_line(ts, "Page break".into(), 12., UI_FONT, t.muted),
+                };
                 return out;
             }
             Kind::Fence => {
@@ -468,9 +713,101 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
         }),
     }
 
+    // Misspelled words cut the runs they fall in.
+    if !inp.spell.is_empty() {
+        let mut cut = Vec::with_capacity(segs.len());
+        for seg in segs {
+            let mut at = seg.range.start;
+            for r in &inp.spell {
+                let (a, b) = (r.start.max(at), r.end.min(seg.range.end));
+                if a >= b {
+                    continue;
+                }
+                if a > at {
+                    cut.push(md::Seg {
+                        range: at..a,
+                        flags: seg.flags,
+                    });
+                }
+                cut.push(md::Seg {
+                    range: a..b,
+                    flags: seg.flags | md::SPELL,
+                });
+                at = b;
+            }
+            if at < seg.range.end {
+                cut.push(md::Seg {
+                    range: at..seg.range.end,
+                    flags: seg.flags,
+                });
+            }
+        }
+        segs = cut;
+    }
+
+    // Subs start and end on run boundaries.
+    if hidden {
+        for at in inp.subs.iter().flat_map(|x| [x.range.start, x.range.end]) {
+            if let Some(i) = segs
+                .iter()
+                .position(|g| g.range.start < at && at < g.range.end)
+            {
+                let g = segs[i].clone();
+                segs[i].range.end = at;
+                segs.insert(
+                    i + 1,
+                    md::Seg {
+                        range: at..g.range.end,
+                        flags: g.flags,
+                    },
+                );
+            }
+        }
+    }
+
     let mut shown = String::with_capacity(text.len());
     let mut runs = Vec::with_capacity(segs.len());
+    let mut skip_to = 0;
     for seg in segs {
+        if seg.range.end <= skip_to {
+            continue;
+        }
+        if hidden && let Some(sub) = inp.subs.iter().find(|x| x.range.start == seg.range.start) {
+            // The piece shows as the sub's text, as one place for the cursor.
+            out.map.push((sub.range.start, shown.len(), 0));
+            let mut r = run(sub.text.len(), &st, 0);
+            match &sub.style {
+                SubStyle::Pill | SubStyle::Broken => {
+                    let broken = matches!(sub.style, SubStyle::Broken);
+                    r.font = font(UI_FONT);
+                    r.color = if broken { t.danger } else { t.accent_ink };
+                    r.background_color = Some(if broken {
+                        t.danger.opacity(0.12)
+                    } else {
+                        t.hover
+                    });
+                }
+                SubStyle::Note => {
+                    r.color = t.accent_ink;
+                    r.font.weight = FontWeight::SEMIBOLD;
+                }
+                SubStyle::Math(p) => {
+                    if let Picture::Ready(img) = p {
+                        let sz = img.size(0);
+                        let (mut w, mut h) = (sz.width.0 as f32 / 2., sz.height.0 as f32 / 2.);
+                        if h > st.lh * 1.3 {
+                            w *= st.lh * 1.3 / h;
+                            h = st.lh * 1.3;
+                        }
+                        out.images.push((shown.len(), p.clone(), w, h));
+                    }
+                }
+            }
+            shown.push_str(&sub.text);
+            runs.push(r);
+            skip_to = sub.range.end;
+            continue;
+        }
         if hidden && seg.flags & md::MARK != 0 {
             continue;
         }
@@ -522,16 +859,21 @@ impl Shaped {
 
     /// The source offset at a shown one; between two pieces, the later (past hidden opening marks).
     pub fn to_source(&self, shown: usize) -> usize {
+        // The last piece starting at or before it (a sub's piece, of no length, its start).
         let mut best = 0;
         for &(s, d, l) in &self.map {
-            if shown >= d && shown <= d + l {
-                best = s + shown - d;
-                if shown < d + l {
-                    break;
-                }
+            if d > shown {
+                break;
             }
+            best = s + (shown - d).min(l);
         }
         best
+    }
+
+    /// Where a shown index sits: (x, top), relative to the line's text origin.
+    pub fn pos_of_shown(&self, shown: usize) -> (f32, f32) {
+        let row = self.row_of(shown);
+        (self.x_of(shown, row), self.pad_top + row as f32 * self.lh)
     }
 
     fn row_of(&self, shown: usize) -> usize {
@@ -598,7 +940,13 @@ impl Shaped {
         if self.text.is_none()
             || matches!(
                 self.widget,
-                Widget::Card { .. } | Widget::Picture { .. } | Widget::Rule
+                Widget::Card { .. }
+                    | Widget::Picture { .. }
+                    | Widget::Rule
+                    | Widget::Grid { .. }
+                    | Widget::Table { .. }
+                    | Widget::Math { .. }
+                    | Widget::Toc { .. }
             )
         {
             return vec![(0., 0., width, self.height)];

@@ -12,6 +12,11 @@ impl AssetSource for Assets {
                 Some(Cow::Borrowed(include_bytes!("../assets/icons/at-sign.svg")))
             }
             "icons/bold.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/bold.svg"))),
+            "icons/eye.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/eye.svg"))),
+            "icons/eye-off.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/eye-off.svg"))),
+            "icons/pencil.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/pencil.svg"))),
+            "icons/share.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/share.svg"))),
+            "icons/trash-2.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/trash-2.svg"))),
             "icons/book-open.svg" => Some(Cow::Borrowed(include_bytes!(
                 "../assets/icons/book-open.svg"
             ))),
@@ -59,6 +64,10 @@ impl AssetSource for Assets {
                 "../assets/icons/highlighter.svg"
             ))),
             "icons/image.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/image.svg"))),
+            "icons/image-off.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/image-off.svg"
+            ))),
+            "icons/book-x.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/book-x.svg"))),
             "icons/indent-decrease.svg" => Some(Cow::Borrowed(include_bytes!(
                 "../assets/icons/indent-decrease.svg"
             ))),
@@ -113,6 +122,29 @@ impl AssetSource for Assets {
             ))),
             "icons/undo-2.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/undo-2.svg"))),
             "icons/x.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/x.svg"))),
+            "icons/unlink.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/unlink.svg"))),
+            "icons/crop.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/crop.svg"))),
+            "icons/image-plus.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/image-plus.svg"))),
+            "icons/image-up.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/image-up.svg"))),
+            "icons/locate-fixed.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/locate-fixed.svg"))),
+            "icons/align-left.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/align-left.svg"))),
+            "icons/align-center.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/align-center.svg"))),
+            "icons/align-right.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/align-right.svg"))),
+            "icons/chevron-left.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/chevron-left.svg"))),
+            "icons/chevron-right.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/chevron-right.svg"))),
+            "icons/columns-3.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/columns-3.svg"))),
+            "icons/rows-3.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/rows-3.svg"))),
+            "icons/arrow-up-to-line.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/arrow-up-to-line.svg"))),
+            "icons/arrow-down-to-line.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/arrow-down-to-line.svg"))),
+            "icons/arrow-left-to-line.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/arrow-left-to-line.svg"))),
+            "icons/arrow-right-to-line.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/arrow-right-to-line.svg"))),
+            "icons/quote.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/quote.svg"))),
+            "icons/file-up.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/file-up.svg"))),
+            "icons/braces.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/braces.svg"))),
+            "icons/external-link.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/external-link.svg"
+            ))),
+            "icons/import.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/import.svg"))),
             _ => None,
         })
     }

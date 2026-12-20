@@ -8,6 +8,11 @@ gpui.workspace = true
 theme = { path = "../theme" }
 unicode-segmentation.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+
 [dev-dependencies]
 gpui_platform = { workspace = true, features = ["test-support"] }
 gpui = { workspace = true, features = ["test-support"] }

@@ -1,0 +1,1480 @@
+//! Rich widgets: figures, tables, equations, callouts, the table of contents, references,
+//! footnotes and citations drawn in place; their buttons, drags, popups and tooltips; and
+//! spelling.
+
+use super::*;
+use crate::items::{self, Block, BlockSpan, Item, ItemKind, Notes};
+use crate::layout::{BlockInput, Picture, Sub, SubStyle};
+use gpui::{Bounds, Hsla, Image, PaintQuad, ShapedLine, hsla};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+/// Typesets TeX (display or inline) as a picture; the app supplies it.
+/// Text over the page: where, its line height, and the text.
+type OverlayText = (Point<Pixels>, f32, ShapedLine);
+
+pub type MathRenderer = Box<dyn Fn(&str, bool) -> Option<Arc<Image>>>;
+
+/// What the document holds beyond its lines, rebuilt with them.
+#[derive(Default)]
+pub(crate) struct Doc {
+    pub blocks: Vec<BlockSpan>,
+    /// Each line's block, an index into blocks.
+    pub block_of: Vec<Option<usize>>,
+    pub items: Vec<Item>,
+    pub notes: Notes,
+    /// Every equation's TeX, and whether it's display math.
+    pub math: Vec<(String, bool)>,
+    /// Lines folded away (all but the first of a folded quote).
+    pub folded: Vec<bool>,
+}
+
+/// What a line draws besides its text.
+pub(crate) struct Extras {
+    pub block: BlockInput,
+    pub subs: Vec<Sub>,
+    pub spell: Vec<Range<usize>>,
+    pub tint: Option<Hsla>,
+}
+
+/// A popup menu: the `/` menu, `@` and `[@` completions, or a choice for a widget.
+#[derive(Clone)]
+pub(crate) struct Popup {
+    pub kind: PopupKind,
+    /// Where its trigger character is (completions), or 0.
+    pub at: usize,
+    pub selected: usize,
+    /// Where a choice opens (window coordinates).
+    pub anchor: Option<Point<Pixels>>,
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) enum PopupKind {
+    Slash,
+    Ref,
+    Cite,
+    Choice(Choice, Vec<(String, String)>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Choice {
+    CalloutKind(usize),
+    TocDepth(usize),
+    TocTitle(usize),
+    Spell(Range<usize>),
+}
+
+pub(crate) struct MenuItem {
+    pub id: String,
+    pub label: String,
+    pub detail: String,
+}
+
+/// A widget button, and what clicking (or dragging) it does.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Hot {
+    Grip(Range<usize>),
+    Align(usize, &'static str),
+    Resize(usize),
+    Unquote(usize),
+    DeleteBlock(Range<usize>),
+    Fold(usize),
+    TocDepth(usize),
+    TocTitle(usize),
+}
+
+impl Hot {
+    fn tip(&self) -> &'static str {
+        match self {
+            Hot::Grip(_) => "Move: drag to put it elsewhere in the document",
+            Hot::Align(_, "left") => "Align left",
+            Hot::Align(_, "right") => "Align right",
+            Hot::Align(..) => "Center",
+            Hot::Resize(_) => "Resize: drag to change its width",
+            Hot::Unquote(_) => "Make normal text (⌘\\)",
+            Hot::DeleteBlock(_) => "Delete (⌘⌫)",
+            Hot::Fold(_) => "Fold to the first line, or unfold",
+            Hot::TocDepth(_) => "Contents depth: heading levels listed",
+            Hot::TocTitle(_) => "Heading: rename or remove it",
+        }
+    }
+}
+
+/// A drag in progress: a block being moved (and where it'd go), or a picture resized.
+#[derive(Clone, Debug)]
+pub(crate) enum Drag {
+    Move {
+        lines: Range<usize>,
+        target: Option<usize>,
+    },
+    Resize {
+        line: usize,
+        /// The picture's left edge, or (centered) its middle, in window x.
+        origin: f32,
+        centered: bool,
+        avail: f32,
+        pct: f32,
+    },
+}
+
+const CALLOUTS: [&str; 5] = ["note", "tip", "important", "warning", "caution"];
+
+fn tint(kind: &str) -> Hsla {
+    match kind {
+        "note" => hsla(210. / 360., 0.6, 0.5, 1.),
+        "tip" => hsla(140. / 360., 0.45, 0.4, 1.),
+        "important" => hsla(270. / 360., 0.5, 0.55, 1.),
+        "warning" => hsla(35. / 360., 0.8, 0.5, 1.),
+        "caution" => hsla(0., 0.65, 0.5, 1.),
+        _ => theme::theme().accent,
+    }
+}
+
+fn title_case(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
+
+/// Scans the document for its widgets, items, footnotes and math.
+pub(crate) fn scan(text: &str, lines: &[Line], folds: &[usize]) -> Doc {
+    let strs: Vec<&str> = lines.iter().map(|l| &text[l.start..l.end]).collect();
+    let kinds: Vec<Kind> = lines.iter().map(|l| l.kind).collect();
+    let starts: Vec<usize> = lines.iter().map(|l| l.start).collect();
+    let blocks = items::blocks(&strs, &kinds);
+    let mut block_of = vec![None; lines.len()];
+    let mut folded = vec![false; lines.len()];
+    let mut math = Vec::new();
+    for (i, b) in blocks.iter().enumerate() {
+        for l in b.lines.clone() {
+            block_of[l] = Some(i);
+        }
+        match &b.block {
+            Block::Math => math.push((items::math_tex(&strs, b), true)),
+            Block::Quote | Block::Callout(_) if folds.contains(&starts[b.lines.start]) => {
+                for f in &mut folded[b.lines.start + 1..b.lines.end] {
+                    *f = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    for (l, s) in strs.iter().enumerate() {
+        if !s.contains('$') || !prose(kinds[l]) {
+            continue;
+        }
+        for seg in md::inline(s, 0..s.len()).0 {
+            if seg.flags & md::MATH != 0 {
+                math.push((s[seg.range].trim_matches('$').to_string(), false));
+            }
+        }
+    }
+    Doc {
+        items: items::items(&strs, &blocks),
+        notes: items::footnotes(text, &starts, &kinds),
+        blocks,
+        block_of,
+        math,
+        folded,
+    }
+}
+
+/// Lines of running text: where inline pieces and spelling count.
+fn prose(k: Kind) -> bool {
+    matches!(
+        k,
+        Kind::Para | Kind::Heading(_) | Kind::Quote | Kind::Bullet | Kind::Ordered
+    )
+}
+
+/// Blocks drawn whole as a widget (revealed whole while the cursor's in them).
+fn widget(b: &Block) -> bool {
+    matches!(
+        b,
+        Block::Picture | Block::Grid { .. } | Block::Table { .. } | Block::Math | Block::Toc
+    )
+}
+
+impl Editor {
+    /// Typesets equations: the app's renderer, given TeX and whether it's display math.
+    pub fn set_math_renderer(&mut self, f: MathRenderer, cx: &mut Context<Self>) {
+        self.math_renderer = Some(f);
+        self.math_src.clear();
+        self.math.clear();
+        self.invalidate();
+        cx.notify();
+    }
+
+    /// How citations read (by their source, `[@a, p. 4]`), and the keys with no reference.
+    pub fn set_citation_texts(
+        &mut self,
+        texts: HashMap<String, String>,
+        missing: HashSet<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.cite_texts = texts;
+        self.cite_missing = missing;
+        self.invalidate();
+        cx.notify();
+    }
+
+    /// Each bibliography key's reference, as hovering a citation shows it.
+    pub fn set_reference_summaries(&mut self, summaries: HashMap<String, String>) {
+        self.ref_summaries = summaries;
+    }
+
+    /// The bibliography, for `[@` completion: (key, author, year, title).
+    pub fn set_bib_entries(&mut self, entries: Vec<(String, String, String, String)>) {
+        self.bib = entries;
+    }
+
+    /// Checks spelling (on by default, macOS only).
+    pub fn set_spell_check(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.spell_on = on;
+        self.invalidate();
+        cx.notify();
+    }
+
+    /// Wraps the selected text (within a line) in `$…$`.
+    pub fn make_inline_math(&mut self, cx: &mut Context<Self>) {
+        let sel = self.sel();
+        if sel.is_empty() || self.line_of(sel.start) != self.line_of(sel.end) {
+            return;
+        }
+        let s = &self.text[sel.clone()];
+        let (a, b) = (
+            sel.start + s.len() - s.trim_start().len(),
+            sel.end - (s.len() - s.trim_end().len()),
+        );
+        if a >= b {
+            return;
+        }
+        self.edit(
+            vec![(a..a, "$".into()), (b..b, "$".into())],
+            Some((a, b + 2)),
+            EditKind::Other,
+            cx,
+        );
+    }
+
+    /// Line layouts to redo: what lines draw besides their text has changed.
+    pub(crate) fn invalidate(&mut self) {
+        self.view.extras = vec![0; self.lines.len()];
+    }
+
+    fn block_at(&self, l: usize) -> Option<&BlockSpan> {
+        self.doc.block_of.get(l)?.map(|b| &self.doc.blocks[b])
+    }
+
+    /// The byte range of lines.
+    fn bytes_of(&self, lines: &Range<usize>) -> Range<usize> {
+        self.lines[lines.start].start..self.lines[lines.end - 1].end
+    }
+
+    /// Whether line l shows its Markdown: the cursor's in it (or its widget's block).
+    pub(crate) fn revealed(&self, l: usize, head_line: usize, anchor_line: usize) -> bool {
+        self.show_markdown
+            || l == head_line
+            || l == anchor_line
+            || (self.lines[l].kind == Kind::Meta && self.lines[head_line].kind == Kind::Meta)
+            || self.block_at(l).is_some_and(|b| {
+                widget(&b.block) && (b.lines.contains(&head_line) || b.lines.contains(&anchor_line))
+            })
+    }
+
+    /// What line l draws besides its text.
+    pub(crate) fn extras(&self, l: usize) -> Extras {
+        let line = &self.lines[l];
+        let text = self.line_text(l);
+        let mut e = Extras {
+            block: BlockInput::None,
+            subs: Vec::new(),
+            spell: Vec::new(),
+            tint: None,
+        };
+        if let Some(b) = self.block_at(l) {
+            let first = l == b.lines.start;
+            let number = |kind: ItemKind| {
+                self.doc
+                    .items
+                    .iter()
+                    .find(|i| i.kind == kind && i.lines == b.lines)
+            };
+            let caption = |kind: ItemKind| {
+                number(kind).map_or(String::new(), |i| {
+                    if i.caption.is_empty() {
+                        format!("{} {}", kind.name(), i.number)
+                    } else {
+                        format!("{} {}: {}", kind.name(), i.number, i.caption)
+                    }
+                })
+            };
+            let last = self.line_text(b.lines.end - 1);
+            e.block = match &b.block {
+                Block::Picture => BlockInput::Picture {
+                    align: match items::attr(text, "align") {
+                        Some("left") => 0.,
+                        Some("right") => 1.,
+                        _ => 0.5,
+                    },
+                },
+                _ if widget(&b.block) && !first => BlockInput::Collapsed,
+                Block::Grid { caption: has } => {
+                    let images = b.lines.start..b.lines.end - usize::from(*has);
+                    let pictures: Vec<Picture> = images
+                        .map(|i| {
+                            self.picture_url(i)
+                                .and_then(|u| self.pictures.get(u))
+                                .cloned()
+                                .unwrap_or(Picture::Loading)
+                        })
+                        .collect();
+                    let columns = items::attr(last, "columns")
+                        .and_then(|c| c.parse().ok())
+                        .unwrap_or(pictures.len().min(3));
+                    BlockInput::Grid {
+                        pictures,
+                        columns,
+                        caption: caption(ItemKind::Figure),
+                    }
+                }
+                Block::Table { caption: has } => {
+                    let rows_end = b.lines.end
+                        - if *has {
+                            1 + usize::from(self.lines[b.lines.end - 2].kind == Kind::Blank)
+                        } else {
+                            0
+                        };
+                    let strs: Vec<&str> = (b.lines.start..rows_end)
+                        .map(|i| self.line_text(i))
+                        .collect();
+                    let (rows, aligns) = items::table_rows(&strs);
+                    BlockInput::Table {
+                        rows,
+                        aligns,
+                        caption: caption(ItemKind::Table),
+                    }
+                }
+                Block::Math => {
+                    let strs: Vec<&str> = b.lines.clone().map(|i| self.line_text(i)).collect();
+                    let shifted = BlockSpan {
+                        lines: 0..strs.len(),
+                        block: Block::Math,
+                    };
+                    match self.math.get(&(items::math_tex(&strs, &shifted), true)) {
+                        Some(Picture::Failed) | None => BlockInput::None,
+                        Some(p) => BlockInput::Math { picture: p.clone() },
+                    }
+                }
+                Block::Toc => {
+                    let (depth, title) = items::toc(text).unwrap_or((3, String::new()));
+                    BlockInput::Toc { title, depth }
+                }
+                Block::Callout(kind) => {
+                    e.tint = Some(tint(kind));
+                    BlockInput::None
+                }
+                _ => BlockInput::None,
+            };
+            // A callout's `[!KIND]` as a pill to pick the kind.
+            if let Block::Callout(kind) = &b.block
+                && first
+            {
+                let q = md::quote_prefix(text);
+                let rest = &text[q..];
+                let at = q + rest.len() - rest.trim_start().len();
+                if let Some(close) = text[at..].find(']') {
+                    let mut end = at + close + 1;
+                    if text[end..].starts_with(['+', '-']) {
+                        end += 1;
+                    }
+                    e.subs.push(Sub {
+                        range: at..end,
+                        text: format!("{} ▾", title_case(kind)),
+                        style: SubStyle::Pill,
+                    });
+                }
+            }
+        }
+        if prose(line.kind) {
+            let pre = md::prefix_len(text, line.kind);
+            let segs = md::inline(text, pre..text.len()).0;
+            for seg in &segs {
+                let r = seg.range.clone();
+                let src = &text[r.clone()];
+                if seg.flags & md::REF != 0 {
+                    let label = &src[1..];
+                    if label.starts_with("sec:") || label.starts_with("lst:") {
+                        continue;
+                    }
+                    let (text, style) = match self.doc.items.iter().find(|i| i.label == label) {
+                        Some(i) => (format!("{} {}", i.kind.name(), i.number), SubStyle::Pill),
+                        None => (src.to_string(), SubStyle::Broken),
+                    };
+                    e.subs.push(Sub {
+                        range: r,
+                        text,
+                        style,
+                    });
+                } else if seg.flags & md::FOOTNOTE != 0 {
+                    // Marks side by side share a run.
+                    let mut at = r.start;
+                    while let Some(p) = text[at..r.end].find("[^") {
+                        let s = at + p;
+                        let Some(e_) = text[s..r.end].find(']').map(|x| s + x + 1) else {
+                            break;
+                        };
+                        let label = &text[s + 2..e_ - 1];
+                        let head = s == 0 && text[e_..].starts_with(':');
+                        let n = self.doc.notes.numbers.get(label);
+                        let marked = self.doc.notes.marks.iter().any(|m| m.1 == label);
+                        let (t, style) = match n {
+                            Some(n) => (n.to_string(), SubStyle::Note),
+                            None if head && marked => (label.to_string(), SubStyle::Note),
+                            None => ("?".to_string(), SubStyle::Broken),
+                        };
+                        e.subs.push(Sub {
+                            range: s..e_,
+                            text: t,
+                            style,
+                        });
+                        at = e_;
+                    }
+                } else if seg.flags & md::CITE != 0 {
+                    let broken = items::cite_keys(src)
+                        .iter()
+                        .any(|k| self.cite_missing.contains(*k));
+                    let shown = self.cite_texts.get(src).cloned();
+                    if shown.is_none() && !broken {
+                        continue;
+                    }
+                    e.subs.push(Sub {
+                        range: r,
+                        text: shown.unwrap_or_else(|| src.to_string()),
+                        style: if broken {
+                            SubStyle::Broken
+                        } else {
+                            SubStyle::Pill
+                        },
+                    });
+                } else if seg.flags & md::MATH != 0
+                    && let Some(p @ Picture::Ready(img)) =
+                        self.math.get(&(src.trim_matches('$').to_string(), false))
+                {
+                    // Room for the picture: em spaces as wide as it.
+                    let (s, _) = layout::base(self.show_markdown);
+                    let sz = img.size(0);
+                    let w = sz.width.0 as f32 / 2.;
+                    let n = (w / s).ceil().max(1.) as usize;
+                    e.subs.push(Sub {
+                        range: r,
+                        text: "\u{2003}".repeat(n),
+                        style: SubStyle::Math(p.clone()),
+                    });
+                }
+            }
+            if self.spell_on
+                && let Some(words) = self.spell.get(&hash(text))
+            {
+                e.spell = words.clone();
+            }
+        }
+        e
+    }
+
+    /// The part of line l's layout key that its extras make.
+    pub(crate) fn extras_key(&mut self, l: usize) -> u64 {
+        if let Some(&k) = self.view.extras.get(l)
+            && k != 0
+        {
+            return k;
+        }
+        let e = self.extras(l);
+        let mut h = DefaultHasher::new();
+        let pic = |p: &Picture, h: &mut DefaultHasher| p.key().hash(h);
+        match &e.block {
+            BlockInput::None => 0.hash(&mut h),
+            BlockInput::Collapsed => 1.hash(&mut h),
+            BlockInput::Picture { align } => align.to_bits().hash(&mut h),
+            BlockInput::Grid {
+                pictures,
+                columns,
+                caption,
+            } => {
+                (2, columns, caption).hash(&mut h);
+                pictures.iter().for_each(|p| pic(p, &mut h));
+            }
+            BlockInput::Table {
+                rows,
+                aligns,
+                caption,
+            } => (3, rows, aligns, caption).hash(&mut h),
+            BlockInput::Math { picture } => {
+                4.hash(&mut h);
+                pic(picture, &mut h)
+            }
+            BlockInput::Toc { title, depth } => (5, title, depth).hash(&mut h),
+        }
+        for s in &e.subs {
+            (s.range.start, s.range.end, &s.text).hash(&mut h);
+            match &s.style {
+                SubStyle::Pill => 0.hash(&mut h),
+                SubStyle::Broken => 1.hash(&mut h),
+                SubStyle::Note => 2.hash(&mut h),
+                SubStyle::Math(p) => pic(p, &mut h),
+            }
+        }
+        for r in &e.spell {
+            (r.start, r.end).hash(&mut h);
+        }
+        e.tint.map(|t| t.h.to_bits()).hash(&mut h);
+        let k = h.finish() | 1;
+        if let Some(slot) = self.view.extras.get_mut(l) {
+            *slot = k;
+        }
+        k
+    }
+
+    /// Typesets the document's equations not seen yet, and loads their pictures.
+    pub(crate) fn load_math(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(render) = &self.math_renderer else {
+            return;
+        };
+        let mut changed = false;
+        for key in &self.doc.math {
+            if matches!(self.math.get(key), Some(Picture::Ready(_) | Picture::Failed)) {
+                continue;
+            }
+            let src = self
+                .math_src
+                .entry(key.clone())
+                .or_insert_with(|| render(&key.0, key.1))
+                .clone();
+            let p = match src {
+                None => Picture::Failed,
+                Some(img) => match img.use_render_image(window, cx) {
+                    Some(r) => Picture::Ready(r),
+                    None => Picture::Loading,
+                },
+            };
+            let old = self.math.insert(key.clone(), p.clone());
+            changed |= old.is_none_or(|o| o.key() != p.key());
+        }
+        if changed {
+            self.invalidate();
+        }
+    }
+
+    /// Checks the spelling of some visible lines not checked yet; true if more are left.
+    pub(crate) fn check_spelling(&mut self, lines: Range<usize>) -> bool {
+        if !self.spell_on {
+            return false;
+        }
+        let mut budget = 12;
+        for l in lines {
+            if !prose(self.lines[l].kind) {
+                continue;
+            }
+            let text = self.line_text(l);
+            let key = hash(text);
+            if self.spell.contains_key(&key) {
+                continue;
+            }
+            if budget == 0 {
+                return true;
+            }
+            budget -= 1;
+            let pre = md::prefix_len(text, self.lines[l].kind);
+            let skip = md::CODE
+                | md::MATH
+                | md::URL
+                | md::REF
+                | md::FOOTNOTE
+                | md::CITE
+                | md::MARK;
+            let prose_ranges: Vec<Range<usize>> = md::inline(text, pre..text.len())
+                .0
+                .into_iter()
+                .filter(|s| s.flags & skip == 0)
+                .map(|s| s.range)
+                .collect();
+            let words = spell::misspelled(text, &prose_ranges);
+            self.spell.insert(key, words);
+            if let Some(slot) = self.view.extras.get_mut(l) {
+                *slot = 0;
+            }
+        }
+        false
+    }
+
+    // Popups.
+
+    /// The open popup's items.
+    pub(crate) fn popup_items(&self) -> Option<Vec<MenuItem>> {
+        let p = self.popup.as_ref()?;
+        let item = |id: &str, label: &str, detail: String| MenuItem {
+            id: id.to_string(),
+            label: label.to_string(),
+            detail,
+        };
+        let query = || self.text.get(p.at + 1..self.head);
+        let items: Vec<MenuItem> = match &p.kind {
+            PopupKind::Slash => insert::slash_matches(query()?)
+                .into_iter()
+                .map(|(id, label)| item(id, label, String::new()))
+                .collect(),
+            PopupKind::Ref => {
+                let q = query()?.to_lowercase();
+                self.doc
+                    .items
+                    .iter()
+                    .filter(|i| !i.label.is_empty() && i.label.to_lowercase().contains(&q))
+                    .map(|i| {
+                        let detail = format!("{} {} · {}", i.kind.name(), i.number, i.caption);
+                        item(&i.label, &format!("@{}", i.label), detail)
+                    })
+                    .collect()
+            }
+            PopupKind::Cite => {
+                let q = query()?.to_lowercase();
+                self.bib
+                    .iter()
+                    .filter(|(k, a, y, t)| {
+                        [k, a, y, t].iter().any(|s| s.to_lowercase().contains(&q))
+                    })
+                    .map(|(k, a, y, t)| item(k, k, format!("{a} {y} — {t}")))
+                    .collect()
+            }
+            PopupKind::Choice(_, items) => items
+                .iter()
+                .map(|(id, label)| item(id, label, String::new()))
+                .collect(),
+        };
+        (!items.is_empty()).then_some(items)
+    }
+
+    /// Whether an offset is in code, math or front matter.
+    fn in_code(&self, at: usize) -> bool {
+        let l = self.line_of(at);
+        let line = &self.lines[l];
+        if matches!(
+            line.kind,
+            Kind::Meta | Kind::Code | Kind::Fence | Kind::Math | Kind::MathFence
+        ) {
+            return true;
+        }
+        let text = self.line_text(l);
+        let col = at - line.start;
+        let pre = md::prefix_len(text, line.kind).min(col);
+        let (_, spans) = md::inline(text, pre..text.len());
+        spans
+            .iter()
+            .any(|sp| sp.flags & md::CODE != 0 && sp.outer.start < col && col < sp.outer.end)
+    }
+
+    /// Opens a completion after typing `c` (now at `at`), where one applies.
+    pub(crate) fn open_completion(&mut self, c: &str, at: usize, cx: &mut Context<Self>) {
+        if self.in_code(at) {
+            return;
+        }
+        let before = &self.text[self.lines[self.line_of(at)].start..at];
+        let prev = before.chars().next_back();
+        let kind = match c {
+            "/" if prev.is_none_or(char::is_whitespace) => PopupKind::Slash,
+            "@" if before.ends_with('[') || before.ends_with("[-") || before.ends_with("; ") => {
+                PopupKind::Cite
+            }
+            "@" if !prev.is_some_and(|c| c.is_alphanumeric() || c == '_') => PopupKind::Ref,
+            _ => return,
+        };
+        self.popup = Some(Popup {
+            kind,
+            at,
+            selected: 0,
+            anchor: None,
+        });
+        if self.popup_items().is_none() {
+            self.popup = None;
+        }
+        cx.notify();
+    }
+
+    /// Opens a choice for a widget at a window point.
+    fn open_choice(
+        &mut self,
+        choice: Choice,
+        items: Vec<(String, String)>,
+        at: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        self.popup = Some(Popup {
+            kind: PopupKind::Choice(choice, items),
+            at: 0,
+            selected: 0,
+            anchor: Some(at),
+        });
+        cx.notify();
+    }
+
+    /// Closes a completion when the cursor has left its word (and a choice on any change);
+    /// `typed` starts over at the top.
+    pub(crate) fn check_popup(&mut self, typed: bool) {
+        let Some(p) = self.popup.as_mut() else {
+            return;
+        };
+        if typed {
+            p.selected = 0;
+        }
+        let p = p.clone();
+        let (trigger, ok_char): (u8, fn(char) -> bool) = match p.kind {
+            PopupKind::Slash => (b'/', |c| c.is_alphanumeric() || c == '_'),
+            PopupKind::Ref => (b'@', |c| c.is_alphanumeric() || matches!(c, '_' | ':' | '-')),
+            PopupKind::Cite => (b'@', |c| {
+                c.is_alphanumeric() || matches!(c, '_' | ':' | '-' | '.' | '/')
+            }),
+            PopupKind::Choice(..) => {
+                self.popup = None;
+                return;
+            }
+        };
+        let ok = self.anchor == self.head
+            && self.head > p.at
+            && self.text.as_bytes().get(p.at) == Some(&trigger)
+            && self.text[p.at + 1..self.head].chars().all(ok_char);
+        if !ok || self.popup_items().is_none() {
+            self.popup = None;
+        }
+    }
+
+    /// ↑/↓ in the open popup; false if there's none.
+    pub(crate) fn popup_move(&mut self, by: isize, cx: &mut Context<Self>) -> bool {
+        let (Some(items), Some(p)) = (self.popup_items(), self.popup.as_mut()) else {
+            return false;
+        };
+        p.selected = (p.selected as isize + by).rem_euclid(items.len() as isize) as usize;
+        cx.notify();
+        true
+    }
+
+    /// Takes the popup's highlighted item; false if there's none.
+    pub(crate) fn popup_accept(&mut self, cx: &mut Context<Self>) -> bool {
+        let (Some(items), Some(p)) = (self.popup_items(), self.popup.clone()) else {
+            return false;
+        };
+        let id = items[p.selected.min(items.len() - 1)].id.clone();
+        self.popup = None;
+        let r = p.at..self.head;
+        match p.kind {
+            PopupKind::Slash => self.transact(cx, |e, cx| {
+                e.edit(
+                    vec![(r.clone(), String::new())],
+                    Some((r.start, r.start)),
+                    EditKind::Other,
+                    cx,
+                );
+                e.insert_item(&id, cx);
+            }),
+            PopupKind::Ref => self.replace_range(r, &format!("@{id}"), cx),
+            PopupKind::Cite => {
+                let line_end = self.lines[self.line_of(r.end)].end;
+                let closed = self.text[r.end..line_end].contains(']');
+                let text = format!("@{id}{}", if closed { "" } else { "]" });
+                let p = r.start + 1 + id.len();
+                self.edit(vec![(r, text)], Some((p, p)), EditKind::Other, cx);
+            }
+            PopupKind::Choice(choice, _) => self.choose(choice, &id, cx),
+        }
+        true
+    }
+
+    /// Applies a widget choice.
+    fn choose(&mut self, choice: Choice, id: &str, cx: &mut Context<Self>) {
+        let line_range = |e: &Self, l: usize| e.lines[l].start..e.lines[l].end;
+        match choice {
+            Choice::CalloutKind(l) => {
+                let text = self.line_text(l);
+                let q = md::quote_prefix(text);
+                let (Some(open), Some(close)) = (text[q..].find("[!"), text[q..].find(']')) else {
+                    return;
+                };
+                let s = self.lines[l].start + q;
+                let r = s + open + 2..s + close;
+                self.edit(vec![(r, id.to_uppercase())], None, EditKind::Other, cx);
+            }
+            Choice::TocDepth(l) => {
+                let Some((_, title)) = items::toc(self.line_text(l)) else {
+                    return;
+                };
+                let depth = id.parse().unwrap_or(3);
+                self.edit(
+                    vec![(line_range(self, l), items::toc_source(depth, &title))],
+                    None,
+                    EditKind::Other,
+                    cx,
+                );
+            }
+            Choice::TocTitle(l) => {
+                let Some((depth, title)) = items::toc(self.line_text(l)) else {
+                    return;
+                };
+                let start = self.lines[l].start;
+                match id {
+                    "rename" => {
+                        // Its heading written out, and selected to type over.
+                        let name = if title.is_empty() { "Contents" } else { &title };
+                        let src = format!("[TOC]{{{}title=\"{name}\"}}", if depth != 3 {
+                            format!("depth={depth} ")
+                        } else {
+                            String::new()
+                        });
+                        let at = start + src.len() - 2 - name.len();
+                        self.edit(
+                            vec![(line_range(self, l), src.clone())],
+                            Some((at, at + name.len())),
+                            EditKind::Other,
+                            cx,
+                        );
+                    }
+                    "remove" | "restore" => {
+                        let t = if id == "remove" { "" } else { "Contents" };
+                        self.edit(
+                            vec![(line_range(self, l), items::toc_source(depth, t))],
+                            None,
+                            EditKind::Other,
+                            cx,
+                        );
+                    }
+                    _ => {}
+                }
+            }
+            Choice::Spell(r) => {
+                let word = self.text[r.clone()].to_string();
+                match id {
+                    "\u{1}learn" => spell::learn(&word),
+                    "\u{1}ignore" => spell::ignore(&word),
+                    _ => {
+                        let p = r.start + id.len();
+                        return self.edit(vec![(r, id.to_string())], Some((p, p)), EditKind::Other, cx);
+                    }
+                }
+                self.spell.clear();
+                self.invalidate();
+                cx.notify();
+            }
+        }
+    }
+
+    // Blocks: moving, figures, quotes, folding.
+
+    /// Moves lines (a block) to before line `target` (or, the line count, to the end), as a
+    /// paragraph of its own.
+    pub(crate) fn move_block(&mut self, lines: Range<usize>, target: usize, cx: &mut Context<Self>) {
+        let n = self.lines.len();
+        let (a, b) = (self.lines[lines.start].start, self.lines[lines.end - 1].end);
+        let trail = self.text[b..].bytes().take_while(|&c| c == b'\n').count();
+        let (ra, rb) = if b + trail < self.text.len() || a == 0 {
+            (a, b + trail)
+        } else {
+            let lead = self.text[..a].bytes().rev().take_while(|&c| c == b'\n').count();
+            (a - lead, b)
+        };
+        let p = if target >= n {
+            self.text.len()
+        } else {
+            self.lines[target].start
+        };
+        if p >= ra && p <= rb {
+            return;
+        }
+        let block = self.text[a..b].to_string();
+        let (insert, lead) = if target >= n {
+            let lead = if self.text.ends_with("\n\n") {
+                ""
+            } else if self.text.ends_with('\n') {
+                "\n"
+            } else {
+                "\n\n"
+            };
+            (format!("{lead}{block}"), lead.len())
+        } else {
+            (format!("{block}\n\n"), 0)
+        };
+        let at = if p < ra { p + lead } else { p - (rb - ra) + lead };
+        self.edit(
+            vec![(ra..rb, String::new()), (p..p, insert)],
+            Some((at, at)),
+            EditKind::Other,
+            cx,
+        );
+    }
+
+    /// Sets (or removes) an attribute in line l's `{…}`.
+    pub(crate) fn set_line_attr(
+        &mut self,
+        l: usize,
+        key: &str,
+        value: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        let r = self.lines[l].start..self.lines[l].end;
+        let new = items::set_attr(self.line_text(l), key, value);
+        self.edit(vec![(r, new)], None, EditKind::Other, cx);
+    }
+
+    /// The line of a figure that holds its attributes: a grid's caption line, else its first.
+    fn figure_attr_line(&self, b: &BlockSpan) -> usize {
+        match b.block {
+            Block::Grid { caption: true } => b.lines.end - 1,
+            _ => b.lines.start,
+        }
+    }
+
+    /// Folds a quote or callout to its first line, or unfolds it.
+    pub(crate) fn toggle_fold(&mut self, first: usize, cx: &mut Context<Self>) {
+        let at = self.lines[first].start;
+        match self.folds.iter().position(|&f| f == at) {
+            Some(i) => {
+                self.folds.remove(i);
+            }
+            None => self.folds.push(at),
+        }
+        self.doc.folded = scan(&self.text, &self.lines, &self.folds).folded;
+        if self.doc.folded[self.line_of(self.head)] || self.doc.folded[self.line_of(self.anchor)]
+        {
+            let p = self.lines[first].end;
+            self.select(p, p, cx);
+        }
+        self.view.keys = vec![0; self.lines.len()];
+        self.view.heights = (0..self.lines.len()).map(|i| self.estimate(i)).collect();
+        cx.notify();
+    }
+
+    /// A quote's or callout's lines and the blank lines after them, as ⌘⌫ would delete them.
+    fn quote_bytes(&self, lines: &Range<usize>) -> Range<usize> {
+        let r = self.bytes_of(lines);
+        let end = r.end + self.text[r.end..].bytes().take_while(|&c| c == b'\n').count();
+        r.start..end
+    }
+
+    /// What a widget button does when clicked.
+    pub(crate) fn apply_hot(&mut self, hot: Hot, at: Point<Pixels>, cx: &mut Context<Self>) {
+        match hot {
+            Hot::Grip(lines) => {
+                self.drag = Some(Drag::Move {
+                    lines,
+                    target: None,
+                })
+            }
+            Hot::Align(l, a) => {
+                self.set_line_attr(l, "align", (a != "center").then_some(a), cx)
+            }
+            Hot::Resize(l) => {
+                if let Some((origin, centered, avail)) = self.picture_geometry(l) {
+                    self.drag = Some(Drag::Resize {
+                        line: l,
+                        origin,
+                        centered,
+                        avail,
+                        pct: 100.,
+                    });
+                }
+            }
+            Hot::Unquote(l) => {
+                let changes = self.unquote_at(l);
+                self.edit(changes, None, EditKind::Other, cx);
+            }
+            Hot::DeleteBlock(lines) => {
+                let range = self.quote_bytes(&lines);
+                let broken = referenced_labels(
+                    &self.text[range.clone()],
+                    &[&self.text[..range.start], &self.text[range.end..]],
+                );
+                cx.emit(EditorEvent::ConfirmDeleteBlock { range, broken });
+            }
+            Hot::Fold(l) => self.toggle_fold(l, cx),
+            Hot::TocDepth(l) => {
+                let items = (1..=6)
+                    .map(|d| {
+                        let label = if d == 1 {
+                            "Level 1 only".to_string()
+                        } else {
+                            format!("Levels 1–{d}")
+                        };
+                        (d.to_string(), label)
+                    })
+                    .collect();
+                self.open_choice(Choice::TocDepth(l), items, at, cx);
+            }
+            Hot::TocTitle(l) => {
+                let titled = items::toc(self.line_text(l)).is_some_and(|t| !t.1.is_empty());
+                let mut items = vec![("rename".to_string(), "Rename Heading".to_string())];
+                items.push(if titled {
+                    ("remove".into(), "Remove Heading".into())
+                } else {
+                    ("restore".into(), "Show Heading".into())
+                });
+                self.open_choice(Choice::TocTitle(l), items, at, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// A picture line's left edge (or middle, centered) in window x, whether it's centered,
+    /// and the room it has.
+    fn picture_geometry(&self, l: usize) -> Option<(f32, bool, f32)> {
+        let text = self.line_text(l);
+        let avail = self.view.width - 24.;
+        let (_, _, frac) = md::image_line(text)?;
+        let left = self.view.text_x + 12.;
+        Some(match items::attr(text, "align") {
+            Some("left") => (left, false, avail),
+            Some("right") => (left + avail - avail * frac.unwrap_or(1.), false, avail),
+            _ => (left + avail / 2., true, avail),
+        })
+    }
+
+    // The mouse.
+
+    /// The inline piece (reference, note, citation) under a window point on a line drawn
+    /// with its marks hidden.
+    pub(crate) fn sub_at(&mut self, p: Point<Pixels>, window: &Window) -> Option<(usize, Sub)> {
+        let tops = &self.view.tops;
+        let y = p.y.as_f32() - self.view.bounds.top().as_f32() + self.scroll_y();
+        if tops.len() < 2 || y < tops[0] || y >= tops[tops.len() - 1] {
+            return None;
+        }
+        let l = line_at(tops, y);
+        let top = tops[l];
+        let (hl, al) = (self.line_of(self.head), self.line_of(self.anchor));
+        if self.revealed(l, hl, al) {
+            return None;
+        }
+        let subs = self.extras(l).subs;
+        let s = self.shaped(l, window);
+        let x = p.x.as_f32() - self.view.text_x;
+        subs.into_iter()
+            .find(|sub| {
+                let (x0, y0) = s.caret(sub.range.start);
+                let (x1, _) = s.caret(sub.range.end);
+                x >= x0 && x <= x1 && y >= top + y0 && y < top + y0 + s.lh
+            })
+            .map(|sub| (l, sub))
+    }
+
+    /// What a click on a widget does; true if it took the click.
+    pub(crate) fn widget_click(
+        &mut self,
+        ev: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if let Some((_, hot)) = self
+            .view
+            .hot
+            .iter()
+            .find(|(b, _)| b.contains(&ev.position))
+            .cloned()
+        {
+            self.apply_hot(hot, ev.position, cx);
+            return true;
+        }
+        if ev.modifiers.shift || self.show_markdown {
+            return false;
+        }
+        if let Some((l, sub)) = self.sub_at(ev.position, window) {
+            let start = self.lines[l].start;
+            let range = start + sub.range.start..start + sub.range.end;
+            let src = &self.text[range.clone()];
+            let event = if src.starts_with("[!") {
+                let items = CALLOUTS
+                    .iter()
+                    .map(|k| (k.to_string(), title_case(k)))
+                    .collect();
+                self.open_choice(Choice::CalloutKind(l), items, ev.position, cx);
+                return true;
+            } else if src.starts_with('@') {
+                EditorEvent::EditCrossRef(range)
+            } else if src.starts_with("[^") {
+                EditorEvent::EditFootnote(range)
+            } else if src.starts_with('[') {
+                EditorEvent::EditCitation(range)
+            } else {
+                // Inline math.
+                if ev.click_count < 2 {
+                    return false;
+                }
+                EditorEvent::EditEquation(range)
+            };
+            cx.emit(event);
+            return true;
+        }
+        let y = ev.position.y.as_f32() - self.view.bounds.top().as_f32() + self.scroll_y();
+        let tops = &self.view.tops;
+        if tops.len() < 2 || y < tops[0] || y >= tops[tops.len() - 1] {
+            return false;
+        }
+        let l = line_at(tops, y);
+        let (hl, al) = (self.line_of(self.head), self.line_of(self.anchor));
+        let Some(b) = self.block_at(l).cloned() else {
+            return false;
+        };
+        if !widget(&b.block) || self.revealed(l, hl, al) {
+            return false;
+        }
+        let range = self.bytes_of(&b.lines);
+        let event = match b.block {
+            Block::Picture | Block::Grid { .. } => EditorEvent::EditFigure(range),
+            Block::Table { .. } => EditorEvent::EditTable(range),
+            Block::Math if ev.click_count >= 2 => EditorEvent::EditEquation(range),
+            Block::Math => return true,
+            _ => return false,
+        };
+        cx.emit(event);
+        true
+    }
+
+    /// Right-click (or ⌃-click) on a misspelled word: its suggestions; true if it was one.
+    pub(crate) fn spell_menu(
+        &mut self,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let p = self.offset_at(at, window);
+        let l = self.line_of(p);
+        let start = self.lines[l].start;
+        let Some(r) = self
+            .spell
+            .get(&hash(self.line_text(l)))
+            .and_then(|w| w.iter().find(|r| r.start + start <= p && p <= r.end + start))
+            .map(|r| start + r.start..start + r.end)
+        else {
+            return false;
+        };
+        let mut items: Vec<(String, String)> = spell::guesses(&self.text[r.clone()])
+            .into_iter()
+            .map(|g| (g.clone(), g))
+            .collect();
+        items.push(("\u{1}learn".into(), "Learn Spelling".into()));
+        items.push(("\u{1}ignore".into(), "Ignore Spelling".into()));
+        self.open_choice(Choice::Spell(r), items, at, cx);
+        true
+    }
+
+    /// Follows the mouse in a drag; true if there's one.
+    pub(crate) fn drag_move(&mut self, p: Point<Pixels>, cx: &mut Context<Self>) -> bool {
+        let y = p.y.as_f32() - self.view.bounds.top().as_f32() + self.scroll_y();
+        let t = match &self.drag {
+            None => return false,
+            Some(Drag::Move { lines, .. }) => self.drop_target(y, lines),
+            Some(_) => None,
+        };
+        let Some(drag) = self.drag.as_mut() else {
+            return false;
+        };
+        match drag {
+            Drag::Move { target, .. } => *target = t,
+            Drag::Resize {
+                origin,
+                centered,
+                avail,
+                pct,
+                ..
+            } => {
+                let w = if *centered {
+                    2. * (p.x.as_f32() - *origin)
+                } else {
+                    p.x.as_f32() - *origin
+                };
+                *pct = (w / *avail * 100.).clamp(10., 100.);
+            }
+        }
+        cx.notify();
+        true
+    }
+
+    /// The paragraph start nearest content height y to drop lines at (the line count for
+    /// the end); none within the lines themselves.
+    fn drop_target(&self, y: f32, lines: &Range<usize>) -> Option<usize> {
+        let tops = &self.view.tops;
+        let n = self.lines.len();
+        let body = self.body_line();
+        (body..=n)
+            .filter(|&t| {
+                (t == n
+                    || (self.lines[t].kind != Kind::Blank
+                        && (t == 0 || self.lines[t - 1].kind == Kind::Blank)))
+                    && !(lines.start..=lines.end).contains(&t)
+                    && !(t > lines.end
+                        && (lines.end..t).all(|i| self.lines[i].kind == Kind::Blank))
+            })
+            .min_by(|&a, &b| {
+                let d = |t: usize| (tops.get(t).copied().unwrap_or(0.) - y).abs();
+                d(a).total_cmp(&d(b))
+            })
+    }
+
+    /// Ends a drag: the move or resize goes in; true if there was one.
+    pub(crate) fn drag_end(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(drag) = self.drag.take() else {
+            return false;
+        };
+        match drag {
+            Drag::Move {
+                lines,
+                target: Some(t),
+            } => self.move_block(lines, t, cx),
+            Drag::Resize { line, pct, .. } => {
+                let w = format!("{}%", pct.round() as u32);
+                self.set_line_attr(line, "width", Some(&w), cx);
+            }
+            _ => {}
+        }
+        cx.notify();
+        true
+    }
+
+    // Drawing.
+
+    /// Widget buttons for the block under the mouse, the drag's mark, and a tooltip; records
+    /// the buttons for clicks.
+    pub(crate) fn overlay(&mut self, window: &Window) -> (Vec<PaintQuad>, Vec<OverlayText>) {
+        let t = theme::theme();
+        let mut quads = Vec::new();
+        let mut texts = Vec::new();
+        let mut hot = Vec::new();
+        let b = self.view.bounds;
+        let (tx, width) = (self.view.text_x, self.view.width);
+        let top_of = |e: &Self, l: usize| b.top().as_f32() - e.scroll_y() + e.view.tops[l];
+        let label = |s: &str, size: f32, color: Hsla| {
+            layout::shape_line(window.text_system(), s.to_string(), size, theme::UI_FONT, color)
+        };
+        let mut button =
+            |x: f32, y: f32, glyph: &str, h: Hot, hot: &mut Vec<(Bounds<Pixels>, Hot)>| {
+                let r = bounds(x, y, 22., 22.);
+                quads.push(gpui::quad(
+                    r,
+                    gpui::Corners::all(gpui::px(5.)),
+                    t.surface,
+                    gpui::Edges::all(gpui::px(1.)),
+                    t.border,
+                    gpui::BorderStyle::Solid,
+                ));
+                let g = label(glyph, 13., t.ink);
+                let gw = g.width().as_f32();
+                texts.push((gpui::point(gpui::px(x + (22. - gw) / 2.), gpui::px(y + 1.)), 20., g));
+                hot.push((r, h));
+            };
+
+        // The block under the mouse.
+        let m = self.mouse;
+        let my = m.y.as_f32() - b.top().as_f32() + self.scroll_y();
+        let tops_ok = self.view.tops.len() >= 2;
+        let in_column = m.x.as_f32() > tx - 48. && m.x.as_f32() < tx + width + 48.;
+        let hovered = (tops_ok && in_column && b.contains(&m) && self.drag.is_none())
+            .then(|| line_at(&self.view.tops, my.max(0.)))
+            .and_then(|l| self.block_at(l).cloned());
+        let (hl, al) = (self.line_of(self.head), self.line_of(self.anchor));
+        if let Some(blk) = hovered
+            && !self.hidden(blk.lines.start)
+        {
+            let first = blk.lines.start;
+            let y = top_of(self, first);
+            let shown = !self.revealed(first, hl, al);
+            button(tx - 34., y + 4., "⠿", Hot::Grip(blk.lines.clone()), &mut hot);
+            match &blk.block {
+                Block::Picture | Block::Grid { .. } if shown => {
+                    let al_line = self.figure_attr_line(&blk);
+                    let x = tx + width - 3. * 26.;
+                    for (i, (a, g)) in [("left", "⇤"), ("center", "↔"), ("right", "⇥")]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        button(x + i as f32 * 26., y + 10., g, Hot::Align(al_line, a), &mut hot);
+                    }
+                    if blk.block == Block::Picture {
+                        let s = self.shaped(first, window);
+                        if let layout::Widget::Picture {
+                            top,
+                            width: w,
+                            height: h,
+                            align,
+                            ..
+                        } = &s.widget
+                        {
+                            let px = tx + 12. + (width - 24. - w) * align + w;
+                            let r = bounds(px - 7., y + top + h - 7., 12., 12.);
+                            quads.push(gpui::quad(
+                                r,
+                                gpui::Corners::all(gpui::px(2.)),
+                                t.accent,
+                                gpui::Edges::all(gpui::px(1.)),
+                                t.surface,
+                                gpui::BorderStyle::Solid,
+                            ));
+                            hot.push((r, Hot::Resize(first)));
+                        }
+                    }
+                }
+                Block::Toc if shown => {
+                    let h = self.view.heights[first];
+                    hot.push((bounds(tx + width - 140., y + 4., 140., h - 8.), Hot::TocDepth(first)));
+                    hot.push((bounds(tx, y + 4., width - 150., h - 8.), Hot::TocTitle(first)));
+                }
+                Block::Quote | Block::Callout(_) => {
+                    let x = tx + width - 3. * 26.;
+                    let folded = self.folds.contains(&self.lines[first].start);
+                    button(x, y + 2., "¶", Hot::Unquote(first), &mut hot);
+                    button(x + 26., y + 2., "×", Hot::DeleteBlock(blk.lines.clone()), &mut hot);
+                    button(x + 52., y + 2., if folded { "▸" } else { "▾" }, Hot::Fold(first), &mut hot);
+                }
+                _ => {}
+            }
+        }
+
+        // A drag's mark: where the block would go, or the picture's new size.
+        match &self.drag {
+            Some(Drag::Move {
+                target: Some(t_), ..
+            }) => {
+                let y = b.top().as_f32() - self.scroll_y()
+                    + self.view.tops.get(*t_).copied().unwrap_or(0.)
+                    - 2.;
+                quads.push(gpui::fill(bounds(tx - 8., y, width + 16., 3.), t.accent));
+            }
+            Some(Drag::Resize {
+                line,
+                origin,
+                centered,
+                avail,
+                pct,
+            }) => {
+                let w = avail * pct / 100.;
+                let x = if *centered { origin - w / 2. } else { *origin };
+                let y = top_of(self, *line) + 18.;
+                quads.push(gpui::outline(
+                    bounds(x, y, w, self.view.heights[*line] - 60.),
+                    t.accent,
+                    gpui::BorderStyle::Dashed,
+                ));
+                let g = label(&format!("{}%", pct.round()), 12., t.accent_ink);
+                texts.push((gpui::point(gpui::px(x + 6.), gpui::px(y + 4.)), 18., g));
+            }
+            _ => {}
+        }
+
+        // A tooltip: the button's, or the inline piece's.
+        let tip = hot
+            .iter()
+            .find(|(r, _)| r.contains(&m))
+            .map(|(_, h)| h.tip().to_string())
+            .or_else(|| {
+                if self.drag.is_some() || !b.contains(&m) {
+                    return None;
+                }
+                let (l, sub) = self.sub_at(m, window)?;
+                let src = &self.line_text(l)[sub.range.clone()];
+                self.sub_tip(src)
+            });
+        if let Some(tip) = tip {
+            let g = label(&tip, 12., t.surface);
+            let w = g.width().as_f32() + 16.;
+            let x = (m.x.as_f32() + 12.).min(b.right().as_f32() - w - 4.);
+            let y = m.y.as_f32() + 18.;
+            quads.push(gpui::quad(
+                bounds(x, y, w, 22.),
+                gpui::Corners::all(gpui::px(5.)),
+                t.ink,
+                gpui::Edges::default(),
+                t.ink,
+                gpui::BorderStyle::Solid,
+            ));
+            texts.push((gpui::point(gpui::px(x + 8.), gpui::px(y + 1.)), 20., g));
+        }
+        self.view.hot = hot;
+        (quads, texts)
+    }
+
+    /// What hovering an inline piece reads.
+    fn sub_tip(&self, src: &str) -> Option<String> {
+        if let Some(label) = src.strip_prefix('@') {
+            return Some(match self.doc.items.iter().find(|i| i.label == label) {
+                Some(i) if i.caption.is_empty() => format!("{} {}", i.kind.name(), i.number),
+                Some(i) => format!("{} {}: {}", i.kind.name(), i.number, i.caption),
+                None => format!("Broken reference: nothing is labelled {label}"),
+            });
+        }
+        if let Some(label) = src.strip_prefix("[^").and_then(|s| s.strip_suffix(']')) {
+            return Some(match self.doc.notes.note(label) {
+                Some(n) if self.doc.notes.numbers.contains_key(label) => n.text.clone(),
+                Some(_) => format!("Unused note: nothing in the text marks {label}"),
+                None => format!("Missing footnote: no note is labelled {label}"),
+            });
+        }
+        if src.starts_with("[!") {
+            return Some("Callout kind".into());
+        }
+        if src.starts_with('[') {
+            let tips: Vec<String> = items::cite_keys(src)
+                .into_iter()
+                .map(|k| match self.ref_summaries.get(k) {
+                    Some(s) => s.clone(),
+                    None if self.cite_missing.contains(k) => format!("No reference for @{k}"),
+                    None => format!("@{k}"),
+                })
+                .collect();
+            return Some(tips.join(" · "));
+        }
+        Some("Double-click to edit the equation".into())
+    }
+
+    /// The popup as drawn: below the cursor (above, near the bottom) or at its anchor.
+    pub(crate) fn popup_menu(&mut self, window: &Window) -> Option<(element::Menu, usize)> {
+        const ROWS: usize = 8;
+        let items = self.popup_items()?;
+        let p = self.popup.clone()?;
+        let selected = p.selected.min(items.len() - 1);
+        let first = (selected + 1).saturating_sub(ROWS);
+        let t = theme::theme();
+        let wide = items.iter().any(|i| !i.detail.is_empty());
+        let w = if wide { 380. } else { 220. };
+        let rows: Vec<_> = items[first..(first + ROWS).min(items.len())]
+            .iter()
+            .map(|i| {
+                let text = if i.detail.is_empty() {
+                    i.label.clone()
+                } else {
+                    let d: String = i.detail.chars().take(48).collect();
+                    format!("{}   {d}", i.label)
+                };
+                layout::shape_line(window.text_system(), text, 13., theme::UI_FONT, t.ink)
+            })
+            .collect();
+        let row_h = 26.;
+        let h = rows.len() as f32 * row_h + 8.;
+        let b = self.view.bounds;
+        let (left, top) = match p.anchor {
+            Some(a) => (a.x.as_f32(), a.y.as_f32() + 4.),
+            None => {
+                let (x, y, lh) = self.caret_at(self.head, window);
+                let top = b.top().as_f32() + y - self.scroll_y();
+                let top = if top + lh + h + 4. > b.bottom().as_f32() {
+                    top - h - 4.
+                } else {
+                    top + lh + 4.
+                };
+                (self.view.text_x + x - 12., top)
+            }
+        };
+        let left = left.min(b.right().as_f32() - w - 12.);
+        Some((
+            element::Menu {
+                bounds: bounds(left, top, w, h),
+                rows,
+                row_h,
+                selected: selected - first,
+            },
+            first,
+        ))
+    }
+}

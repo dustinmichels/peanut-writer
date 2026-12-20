@@ -239,6 +239,10 @@ pub const MARK: u16 = 1 << 8;
 pub const URL: u16 = 1 << 9;
 /// A footnote mark, `[^1]`.
 pub const FOOTNOTE: u16 = 1 << 10;
+/// A citation, `[@key, p. 4]`.
+pub const CITE: u16 = 1 << 11;
+/// A misspelled word (set by the spell checker, not the parse).
+pub const SPELL: u16 = 1 << 12;
 
 /// A run of a line with one set of styles.
 #[derive(Clone, Debug, PartialEq)]
@@ -373,6 +377,15 @@ impl Inline<'_> {
                 self.push(i..j + 1, flags | MATH);
                 Some(j + 1)
             }
+            b'[' if s[i + 1..end].starts_with(b"@") || s[i + 1..end].starts_with(b"-@") => {
+                let j = i + s[i..end].iter().position(|&b| b == b']')?;
+                if s.get(j + 1) == Some(&b'(') {
+                    return self.link(i, end, flags, plain);
+                }
+                self.push(plain..i, flags);
+                self.push(i..j + 1, flags | CITE);
+                Some(j + 1)
+            }
             b'[' | b'!' => self.link(i, end, flags, plain),
             b'@' if !word(prev) => {
                 let rest = &s[i + 1..end];
@@ -485,6 +498,11 @@ impl Inline<'_> {
         });
         Some(close + n)
     }
+}
+
+/// A line internal/doc reads as a page break.
+pub fn is_page_break(line: &str) -> bool {
+    matches!(line.trim(), "\\pagebreak" | "\\newpage")
 }
 
 /// Where a line's text starts after its block markup (heading #s, quote marks, list marker).

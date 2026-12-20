@@ -18,6 +18,17 @@ pulldown-cmark = "0.13.6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"
+typst-svg = "0.15.1"
+roxmltree = "0.21"
+flate2 = "1"
+typst-html = "0.15.1"
+base64 = "0.22"
+# Reference lookup (doi.org, Open Library); rustls is its default TLS.
+ureq = "3"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSSpellChecker"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray", "NSRange"] }
 
 [package]
 name = "peanut-writer"
@@ -33,12 +44,21 @@ gpui.workspace = true
 gpui_platform.workspace = true
 anyhow.workspace = true
 unicode-segmentation.workspace = true
-image = { version = "0.25", default-features = false, features = ["png"] }
+regex.workspace = true
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
 smallvec = "1"
 env_logger = "0.11"
 theme = { path = "crates/theme" }
 render = { path = "crates/render" }
 editor = { path = "crates/editor" }
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+futures = "0.3"
+ureq.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { workspace = true, features = ["NSFileManager", "NSURL", "NSError"] }
 
 [profile.dev.package."*"]
 opt-level = 2

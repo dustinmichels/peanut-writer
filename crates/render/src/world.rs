@@ -12,7 +12,8 @@ use typst::foundations::{Bytes, Datetime, Dict, Duration, Str, Value};
 use typst::syntax::{DiagSpan, FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
-use typst::{Library, LibraryExt, World, WorldExt};
+use typst::{Feature, Library, LibraryExt, World, WorldExt};
+use typst_html::HtmlDocument;
 use typst_kit::fonts::FontStore;
 use typst_layout::PagedDocument;
 
@@ -66,7 +67,11 @@ fn id(path: &str) -> FileId {
 pub struct PeanutWorld {
     preview_lib: LazyHash<Library>,
     pdf_lib: LazyHash<Library>,
+    /// With HTML export on, for compile_html.
+    html_lib: LazyHash<Library>,
     preview: bool,
+    /// Compiling to HTML: html_lib is the library.
+    html: bool,
     fonts: FontStore,
     main: FileId,
     check: FileId,
@@ -89,7 +94,13 @@ impl PeanutWorld {
         let mut w = PeanutWorld {
             preview_lib: LazyHash::new(Library::builder().with_inputs(preview_inputs).build()),
             pdf_lib: LazyHash::new(Library::builder().build()),
+            html_lib: LazyHash::new(
+                Library::builder()
+                    .with_features([Feature::Html].into_iter().collect())
+                    .build(),
+            ),
             preview: true,
+            html: false,
             fonts,
             main: id("main.typ"),
             check: id("check.typ"),
@@ -135,13 +146,29 @@ impl PeanutWorld {
         self.preview = preview;
     }
 
-    /// Compiles `src` as check.typ in place of main.typ.
+    /// Whether `src` compiles (as check.typ).
     pub fn check(&mut self, src: &str) -> Result<(), Vec<SourceDiagnostic>> {
+        self.compile_src(src).map(|_| ())
+    }
+
+    /// Compiles `src` as check.typ in place of main.typ.
+    pub fn compile_src(&mut self, src: &str) -> Result<PagedDocument, Vec<SourceDiagnostic>> {
         self.set_source("check.typ", src);
         self.main = self.check;
         let result = typst::compile::<PagedDocument>(&*self).output;
         self.main = id("main.typ");
-        result.map(|_| ()).map_err(|e| e.to_vec())
+        result.map_err(|e| e.to_vec())
+    }
+
+    /// Compiles `src` (as check.typ) to HTML.
+    pub fn compile_html(&mut self, src: &str) -> Result<HtmlDocument, Vec<SourceDiagnostic>> {
+        self.set_source("check.typ", src);
+        self.main = self.check;
+        self.html = true;
+        let result = typst::compile::<HtmlDocument>(&*self).output;
+        self.html = false;
+        self.main = id("main.typ");
+        result.map_err(|e| e.to_vec())
     }
 
     /// The 0-based line of check.typ a span is in.
@@ -191,7 +218,9 @@ impl PeanutWorld {
 
 impl World for PeanutWorld {
     fn library(&self) -> &LazyHash<Library> {
-        if self.preview {
+        if self.html {
+            &self.html_lib
+        } else if self.preview {
             &self.preview_lib
         } else {
             &self.pdf_lib

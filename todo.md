@@ -1,5 +1,14 @@
 # Features to add
 
+> **Built but not wired into the window yet** (compiles, scoped tests pass, never seen on screen):
+> `src/dialogs/` (figure, picture, table, equation, cross-reference, link, paste table, footnote, all notes,
+> delete block), `src/citations/` (citation dialog, reference form, import, style, references pane),
+> `src/templates/` (templates dialog, customize pane, manage templates, properties, Template Studio, gallery
+> thumbnails), `src/cleanup.rs` (Cleanup dialog), `src/mascot*` (Peanut, controller, kraft texture, logo),
+> `src/updater.rs`, and `packaging/` (`mise run bundle|dmg|release`, not yet run). The editor's widget events
+> (`EditFigure`, `EditTable`, `EditEquation`, `EditCrossRef`, `EditFootnote`, `EditCitation`, `LinkClicked`) are
+> emitted but the window ignores them until those dialogs are wired.
+
 Features of the original [Peanut Writer](../peanut-writer) (Go + Wails + Vue) that `pw` doesn't have yet, from its
 docs (`docs/guide`, `docs/reference`), `CHANGELOG.md` and `frontend/src`. Already in `pw`: Markdown → Typst preview
 with scroll sync, PDF export, Sync Files (PDF only), open/save/save as, find, command palette, outline, Markdown view,
@@ -8,86 +17,86 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
 
 ## Documents and files
 
-- [ ] `.peanut` packages: New/Save As make `Name.peanut/` holding `Name.md`, `Name.bib`, `images/`,
+- [x] `.peanut` packages: New/Save As make `Name.peanut/` holding `Name.md`, `Name.bib`, `images/`,
       `Name.template.json`, `Name.settings.json`, `backups/`, `versions/`
-- [ ] Plain `.md` outside a package keeps its sidecar files (bib, settings, template, images) beside it
-- [ ] Save As starts beside the current document, brings its pictures along, asks before replacing
-- [ ] Autosave 2 s after typing stops, and before opening another document or quitting (documents with a path only)
-- [ ] Untitled documents ask before their changes are lost (on close, open, quit)
-- [ ] Saving fills an empty title (file name), author (default author setting) and date (today)
-- [ ] Watch the open `Name.md` (and `Name.bib`) for outside edits (AI agents, other editors): reload within ~1 s; if
+- [x] Plain `.md` outside a package keeps its sidecar files (bib, settings, template, images) beside it
+- [x] Save As starts beside the current document, brings its pictures along, asks before replacing
+- [x] Autosave 2 s after typing stops, and before opening another document or quitting (documents with a path only)
+- [x] Untitled documents ask before their changes are lost (on close, open, quit)
+- [x] Saving fills an empty title (file name), author (default author setting) and date (today)
+- [x] Watch the open `Name.md` (and `Name.bib`) for outside edits (AI agents, other editors): reload within ~1 s; if
       there are unsaved edits, ask which version to keep
-- [ ] File → New Window (⇧⌘N); one document per window, opening it again focuses its window
-- [ ] Quitting asks about each window's unsaved changes
+- [x] File → New Window (⇧⌘N); one document per window, opening it again focuses its window
+- [x] Quitting asks about each window's unsaved changes
 - [ ] Open from Finder / "Open With" / double-click a `.peanut` (macOS `open-urls` / document types in the bundle)
 - [x] Recent documents: remember the last 30 (also added to the Dock's recent documents)
   - [x] File → Open Recent submenu (newest 8, Clear Menu)
-  - [ ] Ribbon File → Recent (newest 8)
-  - [ ] Open Recent… dialog (⇧⌘O)
-  - [ ] Browse Recent Documents…: table of all 30 with folder, last changed, size; filter, sort by column, × removes
-- [ ] Start dialog: Create New, Open…, Open Sample, recent documents, links to docs and GitHub; skipped when opening
+  - [x] Ribbon File → Recent (newest 8)
+  - [x] Open Recent… dialog (⇧⌘O)
+  - [x] Browse Recent Documents…: table of all 30 with folder, last changed, size; filter, sort by column, × removes
+- [x] Start dialog: Create New, Open…, Open Sample, recent documents, links to docs and GitHub; skipped when opening
       from Finder
-- [ ] Title bar: Show in Finder (folder holding the package) and Show Package Contents (inside, `Name.md` selected),
+- [x] Title bar: Show in Finder (folder holding the package) and Show Package Contents (inside, `Name.md` selected),
       both disabled until an untitled document is saved
-- [ ] Open a `.peanut` package via File → Open (currently only Markdown files)
+- [x] Open a `.peanut` package via File → Open (currently only Markdown files)
 
 ## Backups and versions
 
-- [ ] Backups in `backups/<timestamp>/` on open, every 10 min, and on close/replace, only when text or refs changed
-  - [ ] Each backup holds text, `Name.bib` and the pictures it shows (hard links for unchanged pictures, APFS clones)
-  - [ ] Retention: newest 4, plus the last of each of the 3 days before
-  - [ ] Opening a backup restores its text, references and missing pictures (asks first; replaced text is backed up)
-- [ ] Named versions in `versions/<name>/`: text, settings, customized template, plus `.docx` and `.pdf` copies
-  - [ ] Versions pane (View → Versions): name + Save Version (saves first, names unique), newest-first list, open and
+- [x] Backups in `backups/<timestamp>/` on open, every 10 min, and on close/replace, only when text or refs changed
+  - [x] Each backup holds text, `Name.bib` and the pictures it shows (hard links for unchanged pictures, APFS clones)
+  - [x] Retention: newest 4, plus the last of each of the 3 days before
+  - [x] Opening a backup restores its text, references and missing pictures (asks first; replaced text is backed up)
+- [x] Named versions in `versions/<name>/`: text, settings, customized template, plus `.docx` and `.pdf` copies
+  - [x] Versions pane (View → Versions): name + Save Version (saves first, names unique), newest-first list, open and
         show-files buttons
-  - [ ] Opening a version replaces text, customized template and settings (asks first; replaced text is backed up)
-- [ ] Versions ribbon tab: 5 newest versions, 5 newest backups, New Version, All Versions, Word Stats
+  - [x] Opening a version replaces text, customized template and settings (asks first; replaced text is backed up)
+- [x] Versions ribbon tab: 5 newest versions, 5 newest backups, New Version, All Versions, Word Stats
 
 ## Export
 
-- [ ] Word export (⇧⌘E): real Word styles (Title, Heading 1–6, Caption, Quote…), numbered captions, live
+- [x] Word export (⇧⌘E): real Word styles (Title, Heading 1–6, Caption, Quote…), numbered captions, live
       cross-reference fields, math as images, template `docx` block (fonts, sizes, colors, margins, columns,
       entry tabs…), figure borders and wrap
-- [ ] Web page export (⌥⌘E): single self-contained `.html` (pictures and equations inline) in the template's fonts and
+- [x] Web page export (⌥⌘E): single self-contained `.html` (pictures and equations inline) in the template's fonts and
       colors; contents, cross-references and footnotes are links; print-only page breaks. Written straight to
       `peanOUT/Name.html`, then a message with Show in Finder / Open in Browser
-- [ ] Export button menu: PDF, Word, Web page (only PDF today)
-- [ ] Sync Files also writes `peanOUT/Name.docx`
-- [ ] Sync files on save / on quit settings (only when the document changed since last sync)
+- [x] Export button menu: PDF, Word, Web page (only PDF today)
+- [x] Sync Files also writes `peanOUT/Name.docx`
+- [x] Sync files on save / on quit settings (only when the document changed since last sync)
 
 ## Editor: writing
 
-- [ ] Heading 4 (⌥⌘4) and Heading 4 in the ribbon
+- [x] Heading 4 (⌥⌘4) and Heading 4 in the ribbon
 - [x] Line commands: ⌘L select line (again: next line), ⇧⌘K delete line
 - [ ] Line commands: ⌥↑/⌥↓ move line, ⇧⌥↑/⇧⌥↓ copy line
-- [ ] ⌘← / ⌘→ jump by block (paragraph, heading, quote, list item, code block); ⌘↑ / ⌘↓ previous/next heading; ⇧
+- [x] ⌘← / ⌘→ jump by block (paragraph, heading, quote, list item, code block); ⌘↑ / ⌘↓ previous/next heading; ⇧
       to select
 - [x] ⌘⌫ in a code block, quote or callout deletes the whole block
-  - [ ] Ask first, listing the cross-references that would break (today it relies on undo)
-- [ ] ⌘\ in a quote/callout with nothing to clear makes it normal text
-- [ ] ⌘↩ page break; `\` at line start offers `\pagebreak`; page break shown as one tag that Backspace deletes whole
-- [ ] Slash menu: `/` at line start or after a space lists inserts (picture, picture grid, table, paste table, link,
+  - [x] Ask first, listing the cross-references that would break (today it relies on undo)
+- [x] ⌘\ in a quote/callout with nothing to clear makes it normal text
+- [x] ⌘↩ page break; `\` at line start offers `\pagebreak`; page break shown as one tag that Backspace deletes whole
+- [x] Slash menu: `/` at line start or after a space lists inserts (picture, picture grid, table, paste table, link,
       footnote, citation, equation, code block, divider, page break, TOC, cross-reference, Lorem Ipsum, quote,
       note/tip/important/warning/caution); filters as you type; Enter/Tab inserts; not inside words, code or front
       matter; Esc keeps the `/`
-- [ ] Lorem Ipsum command: sample headings, text, footnotes, math, figures and tables
-- [ ] Increase / Decrease All Heading Levels (no-op if any would pass `#` or `######`)
-- [ ] Typing ` ``` ` makes a whole code block with a language field on its top line; × deletes it
-- [ ] Typing or pasting next to a figure/table/equation/page break/TOC starts a new paragraph instead of merging
-- [ ] Straight quotes stay straight in the source (no system smart quotes)
-- [ ] Spell check (macOS `NSSpellChecker`), off inside code
+- [x] Lorem Ipsum command: sample headings, text, footnotes, math, figures and tables
+- [x] Increase / Decrease All Heading Levels (no-op if any would pass `#` or `######`)
+- [x] Typing ` ``` ` makes a whole code block with a language field on its top line; × deletes it
+- [x] Typing or pasting next to a figure/table/equation/page break/TOC starts a new paragraph instead of merging
+- [x] Straight quotes stay straight in the source (no system smart quotes)
+- [x] Spell check (macOS `NSSpellChecker`), off inside code
 - [x] Focus on section (⇧⌘F): the editor shows only the current section (View tab, View menu, palette); outline clicks
       switch sections
   - [ ] Preview shows only the section too; outline fades the others and boxes the focused section; outline pill
-  - [ ] Find while focused: matches outside the section (today the selection is pinned to the section's edge)
-- [ ] Drag & drop / paste pictures into the editor (copied into `images/`)
+  - [x] Find while focused: matches outside the section (today the selection is pinned to the section's edge)
+- [x] Drag & drop / paste pictures into the editor (copied into `images/`)
 - [ ] Paste a table (from a spreadsheet/HTML) → Markdown table, with a Paste Table dialog
 - [ ] Clicking a link opens a dialog to edit its address/text or remove it (⌘K adds or edits)
-- [ ] Tooltips with shortcuts on every editor widget
+- [x] Tooltips with shortcuts on every editor widget
 
 ## Editor: rich widgets (WYSIWYG)
 
-- [ ] Figures: hover to align left/center/right, drag corner to resize (% of text width), grip (⠿) to move
+- [x] Figures: hover to align left/center/right, drag corner to resize (% of text width), grip (⠿) to move
 - [ ] Edit figure dialog: caption, reference name, width, align, border (line/rounded/shadow + template borders),
       wrap text, rename the picture's file (other figures follow), crop (saved as `-cropped` copy; not SVG),
       Footnote…/Citation… buttons in the caption, list of sentences that refer to it
@@ -99,9 +108,9 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
 - [ ] Equations: drawn as typeset blocks in the editor; Equation dialog with LaTeX input, live render, buttons for
       fractions/roots/sums/Greek/symbols, reference name; double click edits; selected text in a line becomes inline
       math; grip to move; inline math stays as Markdown while the cursor is in it
-- [ ] Callouts: `> [!NOTE]` etc. as a tinted band with a title bar (pick kind, edit title, move, delete)
-- [ ] Quotes/callouts hover buttons: ¶ (make normal text), × (delete after confirm), ▾ fold to first line
-- [ ] Table of contents bar: grip to move, depth picker (`[TOC]{depth=2}`), rename/remove its heading
+- [x] Callouts: `> [!NOTE]` etc. as a tinted band with a title bar (pick kind, edit title, move, delete)
+- [x] Quotes/callouts hover buttons: ¶ (make normal text), × (delete after confirm), ▾ fold to first line
+- [x] Table of contents bar: grip to move, depth picker (`[TOC]{depth=2}`), rename/remove its heading
       (`{title="…"}`), backspace into it deletes it
 - [ ] Cross-reference pills show "Figure 1" etc., not `@fig:x`; click to retarget, Unlink (keep plain text), or Remove
       if broken
@@ -109,7 +118,7 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
       notes kept together at the end of the Markdown; red **?** for a mark without note or note without mark
 - [ ] Citations show as "(Smith & Doe 2021, p. 4)"; missing keys red; click opens the Citation dialog; hover shows the
       reference with Edit / Add reference… / Find in Zotero…
-- [ ] Drag grips on figures, tables, equations, TOC, code blocks and page breaks
+- [x] Drag grips on figures, tables, equations, TOC, code blocks and page breaks
 
 ## Figures, tables and cross-references
 
@@ -117,7 +126,7 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
       in order (click opens its dialog)
 - [ ] Cross-reference dialog and `@` autocompletion listing every figure/table/equation with its current number
 - [ ] Renaming a reference name (in a dialog or the Markdown) updates every reference to it, unless taken
-- [ ] Status bar notes list broken references (`??`), missing citations, unreadable math, pictures outside the folder
+- [x] Status bar notes list broken references (`??`), missing citations, unreadable math, pictures outside the folder
 
 ## Footnotes
 
@@ -131,7 +140,7 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
 - [x] Citation styles via `citation-style`: APA (default), Chicago author-date, Harvard, IEEE, MLA, Nature, Vancouver;
       reference list at end or at `[References]`
 - [ ] Style dialog showing a sample of each style
-- [ ] A malformed `Name.bib` shows its error without stopping the preview
+- [x] A malformed `Name.bib` shows its error without stopping the preview
 - [ ] Citations & Footnotes ribbon tab: Citation, All Sources, Import, Style, Reference List, Footnote, All Notes,
       Zotero (Sync, Update, Set Up)
 - [ ] Citation dialog: search by author/title/year/key, multi-select, page/section locator, Insert (⌘↩), Change/Remove
@@ -155,7 +164,7 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
 - [ ] Template gallery with page previews (sample page per template; current one always shown) instead of names only
 - [ ] See More / Templates dialog: every template beside the document, tag filter + search across all tags, preview
       on click, Done / Cancel
-- [ ] One command-palette command per template; Change Template command
+- [ ] One command-palette command per template (done); Change Template command
 - [ ] Customize pane (Design → Customize): based-on template, body/heading/code fonts (rendered in themselves,
       searchable, "No preview" marker), body size, line spacing, bullets per level, heading icon, heading numbering,
       footer, colors (text, headings, title, captions, accent, table headers); Done / Remove Customization / Save as
@@ -173,40 +182,40 @@ File → Open Recent, ⌘L / ⇧⌘K / ⌘⌫ line commands and focus on section
 
 ## Settings
 
-- [ ] Settings dialog (⌘,): Global and This Document panes, reset (↺) for overridden values, filterable
-- [ ] Global `settings.json` in Application Support; per-document `Name.settings.json`
-- [ ] Auto format on save (oxfmt-equivalent: blank lines, list markers, table columns, trailing spaces) as one undoable
+- [x] Settings dialog (⌘,): Global and This Document panes, reset (↺) for overridden values, filterable
+- [x] Global `settings.json` in Application Support; per-document `Name.settings.json`
+- [x] Auto format on save (oxfmt-equivalent: blank lines, list markers, table columns, trailing spaces) as one undoable
       edit; status bar indicator with spinner and failure reason
-- [ ] Auto format headings: None / Title Case / Sentence case (acronyms, brand names, code left alone)
-- [ ] Make `##` the top-level heading
-- [ ] Default author (defaults to the account's full name)
-- [ ] Appearance: System / Light / Dark (pages stay white)
+- [x] Auto format headings: None / Title Case / Sentence case (acronyms, brand names, code left alone)
+- [x] Make `##` the top-level heading
+- [x] Default author (defaults to the account's full name)
+- [x] Appearance: System / Light / Dark (pages stay white)
 - [ ] Show Peanut / Peanut activity level (Chill, Busy)
 
 ## Views, panes and navigation
 
-- [ ] ⌘R show/hide preview; ⌥⌘Y hide all panes / restore
-- [ ] Scroll sync link button to unlink and relink the panes
-- [ ] Click a page in the preview to put the cursor there; click a TOC entry in the preview to jump to its heading
-- [ ] Outline: highlight current section, fold by heading level (⇕ buttons, ⌥⌘[ / ⌥⌘], remembered), focus (⌥⌘O / Esc)
+- [x] ⌘R show/hide preview; ⌥⌘Y hide all panes / restore
+- [x] Scroll sync link button to unlink and relink the panes
+- [x] Click a page in the preview to put the cursor there; click a TOC entry in the preview to jump to its heading
+- [x] Outline: highlight current section, fold by heading level (⇕ buttons, ⌥⌘[ / ⌥⌘], remembered), focus (⌥⌘O / Esc)
       with j/k, ⇧⌘] / ⇧⌘[ top-level sections, ←/→ levels, Return back to editor; right-click to change a heading's
       level (Heading 1–4 / Text); click shows the section's word count in the status bar
-- [ ] ⌘P: palette showing only "Goto: <heading>" entries; palette also lists them
-- [ ] Palette: dim commands that wouldn't do anything right now
-- [ ] Keyboard Shortcuts dialog (⌥⌘/), grouped (General, File, Edit, Selection, Text, Paragraph, Insert, View, Outline)
-- [ ] Help → Markdown Cheat Sheet; Help → Welcome Guide; About dialog
-- [ ] Ribbon tabs that don't fit go under a More menu; title bar buttons drop their words at half-screen width
-- [ ] Toast messages (e.g. after export) with action buttons
+- [x] ⌘P: palette showing only "Goto: <heading>" entries; palette also lists them
+- [x] Palette: dim commands that wouldn't do anything right now
+- [x] Keyboard Shortcuts dialog (⌥⌘/), grouped (General, File, Edit, Selection, Text, Paragraph, Insert, View, Outline)
+- [x] Help → Markdown Cheat Sheet; Help → Welcome Guide; About dialog
+- [x] Ribbon tabs that don't fit go under a More menu; title bar buttons drop their words at half-screen width
+- [x] Toast messages (e.g. after export) with action buttons
 - [ ] Status bar: selection word count ("120 of 3,400 words"), heading-rules indicator opening Settings, template name
       opens the Templates dialog
 
 ## Word Stats
 
-- [ ] Word Stats dialog: totals (words, sections, reading time, change since oldest backup)
-- [ ] Words per section (with subsections folding) and trend lines across backups
-- [ ] Chart of document growth across backups
-- [ ] Word cloud of the document or a section, saved as PNG
-- [ ] Counts exclude captions, footnotes, `\pagebreak`, `[TOC]`, `[References]`; option to exclude quotes/callouts
+- [x] Word Stats dialog: totals (words, sections, reading time, change since oldest backup)
+- [x] Words per section (with subsections folding) and trend lines across backups
+- [x] Chart of document growth across backups
+- [x] Word cloud of the document or a section, saved as PNG
+- [x] Counts exclude captions, footnotes, `\pagebreak`, `[TOC]`, `[References]`; option to exclude quotes/callouts
 
 ## Cleanup
 

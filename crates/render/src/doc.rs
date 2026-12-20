@@ -321,6 +321,114 @@ pub fn readable_math(bs: &[Block]) -> Vec<String> {
     out.into_inner()
 }
 
+/// The math not known to be unreadable as (LaTeX, display), each once, in
+/// document order: equation blocks are display math.
+pub fn readable_math_display(bs: &[Block]) -> Vec<(String, bool)> {
+    let out = std::cell::RefCell::new(Vec::<(String, bool)>::new());
+    let add = |tex: &str, display: bool, error: &str| {
+        let mut out = out.borrow_mut();
+        if !tex.is_empty()
+            && error.is_empty()
+            && !out.iter().any(|(t, d)| t == tex && *d == display)
+        {
+            out.push((tex.to_string(), display));
+        }
+    };
+    walk(
+        &mut bs.to_vec(),
+        &mut |b| {
+            if b.ty == EQUATION {
+                add(&b.text, true, &b.error)
+            }
+        },
+        &mut |x| {
+            if x.ty == MATH {
+                add(&x.text, x.display, &x.error)
+            }
+        },
+    );
+    out.into_inner()
+}
+
+impl Block {
+    /// A toc's heading as written out: "Contents" unless renamed, "" for none.
+    pub fn toc_title(&self) -> &str {
+        self.title.as_deref().unwrap_or("Contents")
+    }
+}
+
+/// The id `#id` links reach each heading outside footnotes by (in lists and
+/// quotes too), in that walk's order: its text in lowercase letters, digits
+/// and hyphens, with -2, -3… added when it's taken. An id never has a colon,
+/// so it can't clash with labels (fig:a) or footnotes (fn:1).
+pub fn heading_ids(bs: &[Block]) -> Vec<String> {
+    fn go(bs: &[Block], used: &mut HashSet<String>, out: &mut Vec<String>) {
+        for b in bs {
+            match b.ty {
+                HEADING => {
+                    let mut base = String::new();
+                    let mut dash = false;
+                    for c in plain_text(&b.inlines).trim().to_lowercase().chars() {
+                        if c.is_alphanumeric() {
+                            if dash && !base.is_empty() {
+                                base.push('-');
+                            }
+                            base.push(c);
+                            dash = false;
+                        } else {
+                            dash = true;
+                        }
+                    }
+                    if base.is_empty() {
+                        base = "section".into();
+                    }
+                    let mut id = base.clone();
+                    let mut n = 2;
+                    while used.contains(&id) {
+                        id = format!("{base}-{n}");
+                        n += 1;
+                    }
+                    used.insert(id.clone());
+                    out.push(id);
+                }
+                LIST => b.items.iter().for_each(|i| go(i, used, out)),
+                QUOTE => go(&b.children, used, out),
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    go(bs, &mut HashSet::new(), &mut out);
+    out
+}
+
+/// Citation x as written: `[@a, p. 4; @b]`, for Word and the web page when
+/// Typst hasn't written the citation.
+pub fn cite_source(x: &Inline) -> String {
+    let parts: Vec<String> = x
+        .cites
+        .iter()
+        .map(|c| match c.locator.as_str() {
+            "" => format!("@{}", c.key),
+            loc => format!("@{}, {loc}", c.key),
+        })
+        .collect();
+    format!("[{}]", parts.join("; "))
+}
+
+/// The figure borders every template has; a template can add more.
+pub const BORDERS: [&str; 3] = ["line", "rounded", "shadow"];
+
+/// A border as Word and the web page draw it: one of [`BORDERS`] ("line" for
+/// a template's own), or "" for none.
+pub fn word_border(border: &str) -> &str {
+    if border.is_empty() || BORDERS.contains(&border) {
+        border
+    } else {
+        "line"
+    }
+}
+
 /// Inlines' text, without formatting.
 pub fn plain_text(xs: &[Inline]) -> String {
     fn go(xs: &[Inline], out: &mut String) {
@@ -1233,10 +1341,15 @@ pub fn use_bibliography(d: &mut Document, bib: Option<&[u8]>) -> bool {
     true
 }
 
-/// The keys of a BibLaTeX file's entries (`@comment`, `@string` and
-/// `@preamble` aren't entries; text between entries is skipped).
+/// The keys of a BibLaTeX file's entries.
 fn bib_keys(src: &[u8]) -> HashSet<String> {
-    let mut keys = HashSet::new();
+    bib_entries(src).into_iter().map(|(k, _)| k).collect()
+}
+
+/// A BibLaTeX file's entries in order: each key and the bytes of its `@type{…}` (`@comment`,
+/// `@string` and `@preamble` aren't entries; text between entries is skipped).
+pub fn bib_entries(src: &[u8]) -> Vec<(String, std::ops::Range<usize>)> {
+    let mut entries = Vec::new();
     let mut i = 0;
     while let Some(at) = src[i..].iter().position(|&c| c == b'@') {
         let start = i + at;
@@ -1263,10 +1376,10 @@ fn bib_keys(src: &[u8]) -> HashSet<String> {
         let key = body.split(|&c| c == b',').next().unwrap_or_default();
         let key = String::from_utf8_lossy(key).trim().to_string();
         if !key.is_empty() {
-            keys.insert(key);
+            entries.push((key, start..end));
         }
     }
-    keys
+    entries
 }
 
 /// The offset just past the bracket matching the one at `src[open]`, or the
@@ -1961,7 +2074,7 @@ fn parse_width(v: &str) -> f64 {
 }
 
 /// Reads `#id key=value key="quoted value" .class`.
-fn parse_attrs(s: &str) -> (String, HashMap<String, String>) {
+pub(crate) fn parse_attrs(s: &str) -> (String, HashMap<String, String>) {
     let mut id = String::new();
     let mut kv = HashMap::new();
     for f in attr_fields(s) {
@@ -2208,10 +2321,14 @@ pub fn image_path(base: &Path, reference: &str) -> Option<PathBuf> {
 // --- Word count -----------------------------------------------------------------
 
 re!(FENCED, r"```[\s\S]*?```");
-re!(
-    DIRECTIVE_LINES,
-    r"(?m)^[ \t]*(?:\\pagebreak|\\newpage|\[TOC\](?:\{[^}\n]*\})?|\[[Rr]eferences\])[ \t]*$"
-);
+re!(QUOTE_LINES, r"(?m)^ {0,3}>.*$");
+/// Lines that are directives, not words: page breaks, the table of contents and where the references go.
+pub static DIRECTIVE_LINES: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?m)^[ \t]*(?:\\pagebreak|\\newpage|\[TOC\](?:\{[^}\n]*\})?|\[[Rr]eferences\])[ \t]*$",
+    )
+    .unwrap()
+});
 re!(IMAGES, r"!\[[^\]]*\]\([^)]*\)(\{[^}]*\})?");
 re!(ID_ATTRS, r"\{#[^}]*\}");
 re!(MARKS, r"[#>*_`~|:]+");
@@ -2226,13 +2343,18 @@ re!(NOTE_MARK, r"(^|[^\\])\[\^[^\]\s]+\]");
 /// (Word's way: each CJK character is a word, a hyphenated word is one).
 /// Front matter, figures, footnote texts and code fences don't count.
 pub fn word_count(markdown: &str) -> usize {
-    let body = &markdown[front_matter_end(markdown)..];
-    let body = if body.contains("![") || body.contains("[^") {
-        stats_body(body)
-    } else {
-        body.to_string()
-    };
+    word_count_with(markdown, true)
+}
+
+/// `word_count`; with `quotes` false, block quotes' (and callouts') `>` lines don't count either.
+pub fn word_count_with(markdown: &str, quotes: bool) -> usize {
+    let body = stats_body(markdown);
     let body = FENCED.replace_all(&body, " ");
+    let body = if quotes {
+        body
+    } else {
+        QUOTE_LINES.replace_all(&body, " ").into_owned().into()
+    };
     let body = DIRECTIVE_LINES.replace_all(&body, " ");
     let body = IMAGES.replace_all(&body, " ");
     let body = ID_ATTRS.replace_all(&body, " ");
@@ -2242,7 +2364,82 @@ pub fn word_count(markdown: &str) -> usize {
     cjk + WORD.find_iter(&rest).count()
 }
 
-fn front_matter_end(text: &str) -> usize {
+/// A section of a document by its ATX headings: `level` 0 and `title` "" for words before the first.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Section {
+    pub level: u8,
+    pub title: String,
+    /// Its own words, its heading's included (not its subsections').
+    pub words: usize,
+    /// Where it is in the text.
+    pub range: Range<usize>,
+}
+
+re!(SECTION_FENCE, r"^ {0,3}(`{3,}|~{3,})");
+re!(ATX, r"^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$");
+
+/// The text split at its ATX headings (not those in code fences), each section's words counted
+/// so they add up to `word_count_with(text, quotes)`. Words before the first heading are a section
+/// only when there are some.
+pub fn section_words(text: &str, quotes: bool) -> Vec<Section> {
+    let start = front_matter_end(text);
+    let mut cuts: Vec<(usize, u8, String)> = vec![(start, 0, String::new())];
+    let mut fence = "";
+    let mut at = start;
+    while at < text.len() {
+        let end = text[at..].find('\n').map_or(text.len(), |i| at + i);
+        let line = &text[at..end];
+        let f = SECTION_FENCE.captures(line).map(|c| c.get(1).unwrap().as_str());
+        match f {
+            Some(f)
+                if fence.is_empty()
+                    || (f.as_bytes()[0] == fence.as_bytes()[0] && f.len() >= fence.len()) =>
+            {
+                fence = if fence.is_empty() { f } else { "" };
+            }
+            _ if fence.is_empty() => {
+                if let Some(h) = ATX.captures(line) {
+                    let title = ID_ATTRS.replace_all(&h[2], "");
+                    cuts.push((at, h[1].len() as u8, plain(&title).trim().to_string()));
+                }
+            }
+            _ => {}
+        }
+        at = end + 1;
+    }
+    let ends: Vec<usize> = cuts.iter().skip(1).map(|c| c.0).chain([text.len()]).collect();
+    cuts.into_iter()
+        .zip(ends)
+        .map(|((from, level, title), to)| Section {
+            level,
+            title,
+            words: word_count_with(&text[from..to], quotes),
+            range: from..to,
+        })
+        .enumerate()
+        .filter(|(i, s)| *i > 0 || s.words > 0)
+        .map(|(_, s)| s)
+        .collect()
+}
+
+re!(PLAIN_IMAGE, r"!\[([^\]]*)\]\([^)]*\)");
+re!(PLAIN_LINK, r"\[([^\]]*)\]\([^)]*\)");
+re!(PLAIN_NOTE, r"(^|[^\\])\[\^[^\]\s]+\]");
+re!(PLAIN_MARKS, r"[*_`~]");
+re!(PLAIN_HIGHLIGHT, r"==(\S(?:[^=]*\S)?)==");
+re!(PLAIN_ESCAPE, r"\\(.)");
+
+/// Markdown inline marks and footnote marks stripped, as captions and headings show in lists.
+pub fn plain(s: &str) -> String {
+    let s = PLAIN_IMAGE.replace_all(s, "$1");
+    let s = PLAIN_LINK.replace_all(&s, "$1");
+    let s = PLAIN_NOTE.replace_all(&s, "$1");
+    let s = PLAIN_MARKS.replace_all(&s, "");
+    let s = PLAIN_HIGHLIGHT.replace_all(&s, "$1");
+    PLAIN_ESCAPE.replace_all(&s, "$1").into_owned()
+}
+
+pub(crate) fn front_matter_end(text: &str) -> usize {
     if !text.starts_with("---\n") && !text.starts_with("---\r\n") {
         return 0;
     }
@@ -2261,8 +2458,12 @@ fn front_matter_end(text: &str) -> usize {
     }
 }
 
-/// The body without figures and footnote texts, footnote marks blanked.
-fn stats_body(body: &str) -> String {
+/// The text after its front matter, without figures and footnote texts, footnote marks blanked.
+pub fn stats_body(text: &str) -> String {
+    let body = &text[front_matter_end(text)..];
+    if !body.contains("![") && !body.contains("[^") {
+        return body.to_string();
+    }
     let normalized = body.replace("\r\n", "\n");
     let (raw, _) = parse_tree(&normalized);
     let mut p = P {
@@ -2482,5 +2683,49 @@ mod tests {
             6
         );
         assert_eq!(word_count("日本語 ok"), 4);
+    }
+
+    #[test]
+    fn words_detached_prose_not_captions_or_notes() {
+        let md = "# Orchard
+Apple[^source] trees.
+
+![A single tree](tree.png) {width=50%}
+
+![](a.png) ![](b.png)
+Figure: Two trees
+in spring {#fig:trees}
+
+Figure: ordinary prose.
+
+[^source]: A book.
+
+    Another paragraph.
+
+More apples.";
+        assert_eq!(word_count(md), 8);
+        let words: Vec<usize> = section_words(md, true).iter().map(|s| s.words).collect();
+        assert_eq!(words, [8]);
+    }
+
+    #[test]
+    fn words_directives_and_quotes() {
+        let md = "\\pagebreak\n[TOC]{depth=2}\n[References]\n\n```\nnot these\n```\n\nOne two {#sec:x}\n\n> Quoted words here\n> [!note] More\n";
+        assert_eq!(word_count_with(md, true), 7);
+        assert_eq!(word_count_with(md, false), 2);
+    }
+
+    #[test]
+    fn sections() {
+        let md = "---\ntitle: T\n---\nIntro words.\n\n# The *first* {#sec:a}\n\nOne.\n\n```\n# not a heading\n```\n\n## Sub ##\n\nTwo three.\n\n> quoted\n";
+        let s = section_words(md, true);
+        let got: Vec<(u8, &str, usize)> =
+            s.iter().map(|s| (s.level, s.title.as_str(), s.words)).collect();
+        assert_eq!(got, [(0, "", 2), (1, "The first", 3), (2, "Sub", 4)]);
+        assert_eq!(s.iter().map(|s| s.words).sum::<usize>(), word_count(md));
+        assert_eq!(&md[s[2].range.clone()], "## Sub ##\n\nTwo three.\n\n> quoted\n");
+        assert_eq!(section_words(md, false)[2].words, 3);
+        // No words before the first heading: no section for them.
+        assert_eq!(section_words("# A\n", true).len(), 1);
     }
 }

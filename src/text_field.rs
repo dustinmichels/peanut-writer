@@ -99,6 +99,12 @@ impl TextField {
         &self.content
     }
 
+    pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.content = text.to_string().into();
+        self.selected_range = text.len()..text.len();
+        cx.notify();
+    }
+
     fn left(&mut self, _: &Left, _: &mut Window, cx: &mut Context<Self>) {
         let to = if self.selected_range.is_empty() {
             self.previous_boundary(self.cursor_offset())
@@ -198,6 +204,19 @@ impl TextField {
             ));
             self.replace_text_in_range(None, "", window, cx)
         }
+    }
+
+    /// The selected byte range (empty: the cursor).
+    pub fn selection(&self) -> Range<usize> {
+        self.selected_range.clone()
+    }
+
+    /// Selects `range` (clamped to the text).
+    pub fn set_selection(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
+        let len = self.content.len();
+        self.selected_range = range.start.min(len)..range.end.min(len);
+        self.selection_reversed = false;
+        cx.notify();
     }
 
     fn move_to(&mut self, offset: usize, cx: &mut Context<Self>) {

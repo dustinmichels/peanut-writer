@@ -28,3 +28,18 @@ run = "cargo clippy --workspace --all-targets -- -D warnings"
 [tasks.fmt]
 description = "Format with rustfmt"
 run = "cargo fmt"
+
+# ─── Distribution (macOS) ─────────────────────────────────────────────────────
+
+[tasks.bundle]
+description = "Build target/release/bundle/Peanut Writer.app (icon, .peanut and .md document types); signed with $CODESIGN_IDENTITY if set, else ad hoc"
+run = "packaging/bundle.sh"
+
+[tasks.dmg]
+description = "Bundle, then pack the app into target/release/bundle/Peanut-Writer.dmg"
+depends = ["bundle"]
+run = "packaging/dmg.sh"
+
+[tasks.release]
+description = "Build the signed, notarized Peanut-Writer.dmg and checksums.txt and fill the Homebrew cask (packaging/release.sh documents the signing env vars); `-- --publish` also publishes a GitHub release"
+run = "packaging/release.sh"

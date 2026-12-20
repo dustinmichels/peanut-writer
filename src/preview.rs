@@ -11,7 +11,7 @@ use gpui::{
     img, point, prelude::*, px,
 };
 use image::{Frame, ImageBuffer};
-use render::{Engine, OutlineEntry, Page, Request};
+use render::{Engine, LinkTarget, OutlineEntry, Page, Request};
 use theme::theme;
 
 const PAD_TOP: f32 = 26.;
@@ -138,6 +138,10 @@ impl Preview {
                     Ok((out, images)) => {
                         this.error = None;
                         this.warnings = out.warnings;
+                        // A malformed Name.bib doesn't stop the preview; it's a note instead.
+                        if let Some(e) = out.bib_error {
+                            this.warnings.insert(0, format!("References: {e}"));
+                        }
                         this.outline = out.outline;
                         this.template = out.template;
                         let old = std::mem::take(&mut this.pages);
@@ -261,6 +265,44 @@ impl Preview {
         let content_y =
             f32::from(e.position().y - self.scroll.bounds().origin.y - self.scroll.offset().y);
         let y_pt = (content_y - top) / scale;
+        // Pages are centered in the padded column, as wide as the widest page.
+        let widest = self.pages.iter().map(|p| p.page.width_pt).fold(0., f32::max);
+        let inner = f32::from(self.scroll.bounds().size.width).max(widest * scale + 2. * SIDE);
+        let left = (inner - view.page.width_pt * scale) / 2.;
+        let content_x =
+            f32::from(e.position().x - self.scroll.bounds().origin.x - self.scroll.offset().x);
+        let x_pt = (content_x - left) / scale;
+        match view.page.link_at(x_pt, y_pt) {
+            Some(LinkTarget::Url(url)) => return cx.open_url(url),
+            Some(&LinkTarget::Position { page, y_pt }) => {
+                let Some(target) = self.pages.get(page) else {
+                    return;
+                };
+                let line = target
+                    .page
+                    .marks
+                    .iter()
+                    .rev()
+                    .find(|&&(_, y)| y <= y_pt + 4.)
+                    .or(target.page.marks.first())
+                    .map(|&(line, _)| line);
+                let top = PAD_TOP
+                    + self.pages[..page]
+                        .iter()
+                        .map(|p| p.page.height_pt * scale + PAGE_GAP)
+                        .sum::<f32>();
+                let max = f32::from(self.scroll.max_offset().y);
+                let y = px((top + y_pt * scale - 12.).clamp(0., max.max(0.)));
+                self.scroll.set_offset(point(self.scroll.offset().x, -y));
+                self.synced_offset = Some(-y);
+                cx.notify();
+                if let Some(line) = line {
+                    cx.emit(PreviewEvent::Clicked(line.saturating_sub(1) as usize));
+                }
+                return;
+            }
+            None => {}
+        }
         if let Some(&(line, _)) = view
             .page
             .marks

@@ -98,6 +98,28 @@ impl History {
         });
     }
 
+    pub fn undo_len(&self) -> usize {
+        self.undo.len()
+    }
+
+    /// Folds the steps from the n-th on into one, the single `change`.
+    pub fn squash(
+        &mut self,
+        n: usize,
+        change: Change,
+        before: (usize, usize),
+        after: (usize, usize),
+    ) {
+        self.undo.truncate(n);
+        self.undo.push(Step {
+            changes: vec![change],
+            before,
+            after,
+            kind: EditKind::Other,
+            at: Instant::now(),
+        });
+    }
+
     pub fn pop_undo(&mut self) -> Option<Step> {
         self.undo.pop()
     }

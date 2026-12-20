@@ -150,6 +150,63 @@ pub fn group(label: &str, content: impl IntoElement) -> Div {
         )
 }
 
+/// A dialog over the window: a title bar with ×, and `content`. Clicks outside it do nothing.
+pub fn modal(
+    id: &'static str,
+    title: &str,
+    on_close: impl Fn(&(), &mut Window, &mut App) + 'static,
+    content: impl IntoElement,
+) -> Stateful<Div> {
+    let t = theme();
+    div()
+        .id(id)
+        .absolute()
+        .inset_0()
+        .flex()
+        .justify_center()
+        .items_start()
+        .pt(px(90.))
+        .bg(t.overlay)
+        .occlude()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .min_w(px(520.))
+                .rounded(px(12.))
+                .bg(t.surface)
+                .border_1()
+                .border_color(t.border)
+                .shadow_lg()
+                .text_size(px(14.))
+                .text_color(t.ink)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .h(px(44.))
+                        .px(px(16.))
+                        .border_b_1()
+                        .border_color(t.border)
+                        .child(
+                            div()
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(t.roast)
+                                .child(title.to_string()),
+                        )
+                        .child(ribbon_button(
+                            SharedString::from(format!("{id}-close")),
+                            "x",
+                            "Close",
+                            false,
+                            move |_, w, cx| on_close(&(), w, cx),
+                        )),
+                )
+                .child(div().p(px(16.)).child(content)),
+        )
+}
+
 pub fn row() -> Div {
     div().flex().items_center().gap(px(2.))
 }

@@ -4,8 +4,8 @@ use crate::Editor;
 use crate::layout::{Picture, Shaped, Widget};
 use gpui::{
     App, BorderStyle, Bounds, ContentMask, Corners, Edges, Element, ElementId, ElementInputHandler,
-    Entity, GlobalElementId, InspectorElementId, LayoutId, PaintQuad, Pixels, Style, TextAlign,
-    Window, fill, point, px, quad, relative,
+    Entity, GlobalElementId, InspectorElementId, LayoutId, PaintQuad, Pixels, Point, ShapedLine,
+    Style, TextAlign, Window, fill, point, px, quad, relative,
 };
 use std::rc::Rc;
 use theme::theme;
@@ -19,6 +19,18 @@ pub struct Frame {
     pub quads: Vec<PaintQuad>,
     pub cursor: Option<Bounds<Pixels>>,
     pub scrollbar: Option<Bounds<Pixels>>,
+    pub menu: Option<Menu>,
+    /// Widget buttons, drop marks and tooltips, over everything.
+    pub overlay: Vec<PaintQuad>,
+    pub overlay_text: Vec<(Point<Pixels>, f32, ShapedLine)>,
+}
+
+/// The `/` menu: its box, its rows' labels and height, and the highlighted row.
+pub struct Menu {
+    pub bounds: Bounds<Pixels>,
+    pub rows: Vec<gpui::ShapedLine>,
+    pub row_h: f32,
+    pub selected: usize,
 }
 
 pub struct EditorElement {
@@ -90,6 +102,49 @@ impl Element for EditorElement {
             if let Some(c) = frame.cursor {
                 window.paint_quad(fill(c, t.roast));
             }
+            if let Some(m) = &frame.menu {
+                window.paint_quad(quad(
+                    m.bounds,
+                    Corners::all(px(8.)),
+                    t.surface,
+                    Edges::all(px(1.)),
+                    t.border,
+                    BorderStyle::Solid,
+                ));
+                let (x, y) = (m.bounds.left(), m.bounds.top() + px(4.));
+                for (i, row) in m.rows.iter().enumerate() {
+                    let top = y + px(i as f32 * m.row_h);
+                    if i == m.selected {
+                        window.paint_quad(quad(
+                            Bounds::new(
+                                point(x + px(4.), top),
+                                gpui::size(m.bounds.size.width - px(8.), px(m.row_h)),
+                            ),
+                            Corners::all(px(5.)),
+                            t.active,
+                            Edges::default(),
+                            t.active,
+                            BorderStyle::Solid,
+                        ));
+                    }
+                    row.paint(
+                        point(x + px(12.), top),
+                        px(m.row_h),
+                        TextAlign::Left,
+                        None,
+                        window,
+                        cx,
+                    )
+                    .ok();
+                }
+            }
+            for q in frame.overlay.drain(..) {
+                window.paint_quad(q);
+            }
+            for (p, lh, line) in &frame.overlay_text {
+                line.paint(*p, px(*lh), TextAlign::Left, None, window, cx)
+                    .ok();
+            }
             if let Some(b) = frame.scrollbar {
                 window.paint_quad(quad(
                     b,
@@ -116,6 +171,37 @@ fn paint_line(x: f32, width: f32, y: f32, s: &Shaped, window: &mut Window, cx: &
     }
     let rect =
         |x: f32, y: f32, w: f32, h: f32| Bounds::new(point(px(x), px(y)), gpui::size(px(w), px(h)));
+    for (shown, picture, w, h) in &s.images {
+        if let Picture::Ready(img) = picture {
+            let (ix, iy) = s.pos_of_shown(*shown);
+            let b = rect(x + ix + 1., y + iy + (s.lh - h) / 2., *w, *h);
+            window
+                .paint_image(b, b, Corners::default(), img.clone(), 0, false)
+                .ok();
+        }
+    }
+    let centered = |line: &ShapedLine, cy: f32, window: &mut Window, cx: &mut App| {
+        let cw = f32::from(line.width());
+        line.paint(
+            point(px(x + (width - cw) / 2.), px(cy)),
+            px(18.),
+            TextAlign::Left,
+            None,
+            window,
+            cx,
+        )
+        .ok();
+    };
+    let card = |window: &mut Window| {
+        window.paint_quad(quad(
+            rect(x - 2., y + 6., width + 4., s.height - 16.),
+            Corners::all(px(10.)),
+            t.surface,
+            Edges::all(px(1.)),
+            t.border,
+            BorderStyle::Solid,
+        ))
+    };
     match &s.widget {
         Widget::None => {}
         Widget::Bullet { x: bx, glyph } => {
@@ -131,6 +217,29 @@ fn paint_line(x: f32, width: f32, y: f32, s: &Shaped, window: &mut Window, cx: &
                 .ok();
         }
         Widget::Rule => window.paint_quad(fill(rect(x, y + s.lh / 2. - 0.75, width, 1.5), t.marks)),
+        Widget::PageBreak { tag } => {
+            let (tw, mid) = (f32::from(tag.width()) + 20., y + s.height / 2.);
+            let tx = x + (width - tw) / 2.;
+            window.paint_quad(fill(rect(x, mid - 0.5, tx - x - 8., 1.), t.border));
+            window.paint_quad(fill(rect(tx + tw + 8., mid - 0.5, tx - x - 8., 1.), t.border));
+            window.paint_quad(quad(
+                rect(tx, mid - 11., tw, 22.),
+                Corners::all(px(11.)),
+                t.surface,
+                Edges::all(px(1.)),
+                t.border,
+                BorderStyle::Solid,
+            ));
+            tag.paint(
+                point(px(tx + 10.), px(mid - 10.)),
+                px(20.),
+                TextAlign::Left,
+                None,
+                window,
+                cx,
+            )
+            .ok();
+        }
         Widget::Card {
             title,
             title_lh,
@@ -168,24 +277,112 @@ fn paint_line(x: f32, width: f32, y: f32, s: &Shaped, window: &mut Window, cx: &
             )
             .ok();
         }
+        Widget::Grid {
+            pictures,
+            caption,
+            caption_y,
+        } => {
+            card(window);
+            for (picture, px_, py, w, h) in pictures {
+                let b = rect(x + px_, y + py, *w, *h);
+                match picture {
+                    Picture::Ready(img) => {
+                        window
+                            .paint_image(b, b, Corners::all(px(6.)), img.clone(), 0, false)
+                            .ok();
+                    }
+                    _ => window.paint_quad(quad(
+                        b,
+                        Corners::all(px(6.)),
+                        t.cream,
+                        Edges::all(px(1.)),
+                        t.border,
+                        BorderStyle::Solid,
+                    )),
+                }
+            }
+            centered(caption, y + caption_y, window, cx);
+        }
+        Widget::Table {
+            cols,
+            row_h,
+            rows,
+            cells,
+            caption,
+        } => {
+            let (top, w) = (y + 10., *cols.last().unwrap_or(&0.));
+            window.paint_quad(quad(
+                rect(x, top, w, row_h * *rows as f32),
+                Corners::all(px(4.)),
+                t.surface,
+                Edges::all(px(1.)),
+                t.border,
+                BorderStyle::Solid,
+            ));
+            window.paint_quad(fill(rect(x + 1., top + 1., w - 2., row_h - 1.), t.cream));
+            for r in 1..*rows {
+                window.paint_quad(fill(rect(x, top + r as f32 * row_h, w, 1.), t.border));
+            }
+            for c in &cols[1..cols.len().saturating_sub(1)] {
+                window.paint_quad(fill(rect(x + c, top, 1., row_h * *rows as f32), t.border));
+            }
+            for (r, c, dx, line) in cells {
+                line.paint(
+                    point(px(x + cols[*c] + dx), px(top + *r as f32 * row_h)),
+                    px(*row_h),
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                )
+                .ok();
+            }
+            centered(caption, top + row_h * *rows as f32 + 8., window, cx);
+        }
+        Widget::Math { picture, w, h } => {
+            if let Picture::Ready(img) = picture {
+                let b = rect(x + (width - w) / 2., y + 12., *w, *h);
+                window
+                    .paint_image(b, b, Corners::default(), img.clone(), 0, false)
+                    .ok();
+            }
+        }
+        Widget::Toc { title, depth } => {
+            window.paint_quad(quad(
+                rect(x - 2., y + 4., width + 4., s.height - 8.),
+                Corners::all(px(8.)),
+                t.cream.opacity(0.75),
+                Edges::all(px(1.)),
+                t.border,
+                BorderStyle::Solid,
+            ));
+            let my = y + s.height / 2. - 10.;
+            title
+                .paint(point(px(x + 12.), px(my)), px(20.), TextAlign::Left, None, window, cx)
+                .ok();
+            let dw = f32::from(depth.width());
+            depth
+                .paint(
+                    point(px(x + width - dw - 12.), px(my)),
+                    px(20.),
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                )
+                .ok();
+        }
         Widget::Picture {
             picture,
             top,
             width: w,
             height: h,
             caption,
+            align,
         } => {
-            let card = rect(x - 2., y + 6., width + 4., s.height - 16.);
-            window.paint_quad(quad(
-                card,
-                Corners::all(px(10.)),
-                t.surface,
-                Edges::all(px(1.)),
-                t.border,
-                BorderStyle::Solid,
-            ));
+            card(window);
             if let Picture::Ready(img) = picture {
-                let b = rect(x + (width - w) / 2., y + top, *w, *h);
+                let b = rect(x + 12. + (width - 24. - w) * align, y + top, *w, *h);
                 window
                     .paint_image(b, b, Corners::all(px(6.)), img.clone(), 0, false)
                     .ok();
