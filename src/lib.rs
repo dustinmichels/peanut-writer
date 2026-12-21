@@ -95,6 +95,7 @@ pub fn init(cx: &mut App) {
 
 pub fn run() {
     env_logger::init();
+    settings::migrate_gpui_dir();
     // Finder's "Open With", double-clicks and drops on the Dock icon arrive as file:// URLs.
     let (opened_tx, mut opened_rx) = futures::channel::mpsc::unbounded::<Vec<String>>();
     let app = gpui_platform::application().with_assets(assets::Assets);
@@ -120,20 +121,24 @@ pub fn run() {
         cx.on_action(|_: &Open, cx| open_prompt(cx));
         // Deferred: a key binding runs these while its window is leased, so updating it would fail.
         cx.on_action(|_: &OpenRecentDialog, cx| {
-            cx.defer(|cx| match cx.active_window().and_then(|w| w.downcast::<Workspace>()) {
-                Some(ws) => {
-                    ws.update(cx, |ws, w, cx| ws.open_recent_dialog(w, cx)).ok();
-                }
-                None => start_window(cx),
-            })
+            cx.defer(
+                |cx| match cx.active_window().and_then(|w| w.downcast::<Workspace>()) {
+                    Some(ws) => {
+                        ws.update(cx, |ws, w, cx| ws.open_recent_dialog(w, cx)).ok();
+                    }
+                    None => start_window(cx),
+                },
+            )
         });
         cx.on_action(|_: &BrowseRecent, cx| {
-            cx.defer(|cx| match cx.active_window().and_then(|w| w.downcast::<Workspace>()) {
-                Some(ws) => {
-                    ws.update(cx, |ws, w, cx| ws.open_browse_recent(w, cx)).ok();
-                }
-                None => start_window(cx),
-            })
+            cx.defer(
+                |cx| match cx.active_window().and_then(|w| w.downcast::<Workspace>()) {
+                    Some(ws) => {
+                        ws.update(cx, |ws, w, cx| ws.open_browse_recent(w, cx)).ok();
+                    }
+                    None => start_window(cx),
+                },
+            )
         });
         cx.on_action(|_: &Hide, cx| cx.hide());
         cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());

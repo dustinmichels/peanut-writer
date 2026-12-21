@@ -1026,12 +1026,8 @@ impl Workspace {
         let Some(dir) = d.folder.clone() else { return };
         let typed = d.field.read(cx).text().trim().to_string();
         let name = if typed.is_empty() { "Untitled" } else { &typed };
-        let text = document::fill_properties(
-            "",
-            name,
-            &document::default_author(),
-            &document::today(),
-        );
+        let text =
+            document::fill_properties("", name, &document::default_author(), &document::today());
         self.close_recent(window, cx);
         self.load_text(&text, cx);
         self.save_into_package(
@@ -2255,7 +2251,10 @@ impl Workspace {
     /// Install/Uninstall ‘pw’ Command: `change` off the UI thread (it may wait on a password).
     fn pw_command(&mut self, change: fn() -> Result<String, String>, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let done = cx.background_executor().spawn(async move { change() }).await;
+            let done = cx
+                .background_executor()
+                .spawn(async move { change() })
+                .await;
             this.update(cx, |this, cx| match done {
                 Ok(m) => this.toast(m, Tone::Success, Vec::new(), cx),
                 Err(e) => this.toast(e, Tone::Error, Vec::new(), cx),
@@ -4305,9 +4304,12 @@ impl Workspace {
                 }))
         };
         let folder = d.folder.is_some();
-        let title = d.folder.as_deref().map_or("Browse Recent Documents".into(), |dir| {
-            format!("Open from {}", home_relative(dir))
-        });
+        let title = d
+            .folder
+            .as_deref()
+            .map_or("Browse Recent Documents".into(), |dir| {
+                format!("Open from {}", home_relative(dir))
+            });
         Some(
             modal(
                 "recent",
@@ -6180,7 +6182,12 @@ mod pipeline_tests {
         cx.simulate_keystrokes("c o m m o n space g r o u n d enter");
         cx.run_until_parked();
         ws.read_with(cx, |ws, cx| {
-            assert!(ws.editor.read(cx).text().contains("template: common-ground"));
+            assert!(
+                ws.editor
+                    .read(cx)
+                    .text()
+                    .contains("template: common-ground")
+            );
             assert_eq!(ws.preview.read(cx).template, "common-ground");
         });
     }

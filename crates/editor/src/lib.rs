@@ -2372,7 +2372,8 @@ impl Editor {
             {
                 quads.push(gpui::fill(
                     bounds(tx - 2., *y, width + 4., s.height),
-                    t.hover.opacity(0.25),
+                    // ≈ the old CodeMirror .cm-activeLine (accent at 7%).
+                    t.hover.opacity(0.45),
                 ));
             }
             let first = self.search.partition_point(|m| m.end < line.start);

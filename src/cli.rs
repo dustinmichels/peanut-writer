@@ -21,7 +21,9 @@ pub fn install() -> Result<String, String> {
             ));
         }
         Ok(_) if ours(link).is_none() => {
-            return Err(format!("{LINK} already links to another program; remove it first"));
+            return Err(format!(
+                "{LINK} already links to another program; remove it first"
+            ));
         }
         _ => {}
     }

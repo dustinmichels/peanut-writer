@@ -337,7 +337,9 @@ fn put_equation_attrs(src: &str, attrs: &[String]) -> Option<String> {
 /// Replaces each ATX heading line outside front matter and code blocks with
 /// what `edit` gives (the line without its break, and its heading captures).
 fn each_heading(src: &str, mut edit: impl FnMut(&str, &Captures) -> String) -> String {
-    each_line(src, |body| ATX_HEADING.captures(body).map(|c| edit(body, &c)))
+    each_line(src, |body| {
+        ATX_HEADING.captures(body).map(|c| edit(body, &c))
+    })
 }
 
 /// Replaces each line outside front matter and code blocks with what `edit`
@@ -666,7 +668,9 @@ mod tests {
         let inp = "# Application To Massachusetts And Boston\n\nWe moved to *Massachusetts*. Boston is big.\n\n```\nin Fenced\n```\n";
         let names = body_names(inp);
         assert_eq!(
-            case_headings(inp, |t| sentence_case(t, &names)).lines().next(),
+            case_headings(inp, |t| sentence_case(t, &names))
+                .lines()
+                .next(),
             Some("# Application to Massachusetts and boston")
         );
     }

@@ -9,15 +9,14 @@ your own, a template is a small folder you can write, share and import.
 Each template is a folder in your templates folder:
 
 ```text
-~/Library/Application Support/Peanut Writer GPUI/templates/<name>/
+~/Library/Application Support/Peanut Writer/templates/<name>/
 ├── template.typ    how it looks in the PDF and the preview
 └── template.json   its name, description, and how it looks in Word
 ```
 
 Design → Manage Templates → **Open Folder** (or **Design → Open Templates Folder** in the menu bar) opens it. Folders
-named like a built-in template, or `custom`, are skipped. Templates made with the earlier Peanut Writer, in
-`~/Library/Application Support/Peanut Writer/templates`, are listed too. Edits to a template show up in the preview
-within a second of saving, so it's easy to work with the preview open.
+named like a built-in template, or `custom`, are skipped. Edits to a template show up in the preview within a second
+of saving, so it's easy to work with the preview open.
 
 The quickest start is to copy a built-in template's two files from
 [`crates/render/templates`](https://github.com/dustinmichels/peanut-writer/tree/main/crates/render/templates) and

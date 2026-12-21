@@ -23,6 +23,7 @@ cask "peanut-writer" do
   zap trash: [
     "~/Library/Application Support/Peanut Writer",
     "~/Library/Application Support/Peanut Writer GPUI",
+    "~/Library/Caches/Peanut Writer",
     "~/Library/Caches/Peanut Writer GPUI",
     "~/Library/Caches/com.dustinmichels.peanutwriter",
     "~/Library/WebKit/com.dustinmichels.peanutwriter",

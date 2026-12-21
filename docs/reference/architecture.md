@@ -66,11 +66,11 @@ preview scrolled together, and put the cursor where you click a page.
 
 ## Files and folders
 
-| Where                                               | What                                                              |
-| --------------------------------------------------- | ----------------------------------------------------------------- |
-| `Name.peanut/`                                      | The document; see [The .peanut format](../guide/peanut-format)    |
-| `~/Library/Application Support/Peanut Writer GPUI/` | `settings.json`, recent documents (`state.json`) and `templates/` |
-| `~/Library/Caches/Peanut Writer GPUI/previews/`     | The Design gallery's template pictures                            |
+| Where                                          | What                                                              |
+| ---------------------------------------------- | ----------------------------------------------------------------- |
+| `Name.peanut/`                                 | The document; see [The .peanut format](../guide/peanut-format)    |
+| `~/Library/Application Support/Peanut Writer/` | `settings.json`, recent documents (`state.json`) and `templates/` |
+| `~/Library/Caches/Peanut Writer/previews/`     | The Design gallery's template pictures                            |
 
 The window watches the open `Name.md` and `Name.bib` and reloads them when another program (an AI agent, a text
 editor) changes them, asking first if you have unsaved changes. Files are written whole or not at all

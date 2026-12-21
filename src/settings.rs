@@ -127,34 +127,63 @@ pub fn app_dir() -> Option<PathBuf> {
         return Some(dir.into());
     }
     if cfg!(test) {
-        return Some(std::env::temp_dir().join("pw-test-app/Peanut Writer GPUI"));
+        return Some(std::env::temp_dir().join("pw-test-app/Peanut Writer"));
     }
     let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join("Library/Application Support/Peanut Writer GPUI"))
+    Some(PathBuf::from(home).join("Library/Application Support/Peanut Writer"))
+}
+
+/// Moves what 0.2.x kept in "Peanut Writer GPUI" into the app folder, once. Its files are newer
+/// than the Go app's there; Go-era files they replace go to `replaced-by-0.2/`.
+pub fn migrate_gpui_dir() {
+    if std::env::var_os("PW_APP_DIR").is_some() {
+        return;
+    }
+    let Some(dir) = app_dir() else { return };
+    let gpui = dir.with_file_name("Peanut Writer GPUI");
+    if gpui.is_dir()
+        && let Err(e) = merge_into(&gpui, &dir, &dir.join("replaced-by-0.2"))
+    {
+        eprintln!("moving {} into {}: {e}", gpui.display(), dir.display());
+    }
+    if let Some(cache) =
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Caches/Peanut Writer GPUI"))
+    {
+        std::fs::remove_dir_all(cache).ok();
+    }
+}
+
+/// Moves every entry of `from` into `to` (templates one by one), then removes `from`. An entry
+/// it replaces is moved into `aside` first.
+fn merge_into(from: &Path, to: &Path, aside: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
+        let name = e.file_name();
+        let dest = to.join(&name);
+        if name == "templates" && dest.is_dir() {
+            merge_into(&e.path(), &dest, &aside.join("templates"))?;
+            continue;
+        }
+        if dest.exists() {
+            std::fs::create_dir_all(aside)?;
+            let old = aside.join(&name);
+            if old.exists() {
+                continue; // set aside by an interrupted earlier run: keep both rather than guess
+            }
+            std::fs::rename(&dest, &old)?;
+        }
+        std::fs::rename(e.path(), &dest)?;
+    }
+    std::fs::remove_dir(from)
 }
 
 pub fn global_file() -> Option<PathBuf> {
     app_dir().map(|d| d.join("settings.json"))
 }
 
-/// Use Peanut Writer's preferences until PW saves its own; never modify the other app's files.
-pub(crate) fn original_dir() -> Option<PathBuf> {
-    app_dir().map(|dir| dir.with_file_name("Peanut Writer"))
-}
-
 fn contents(p: &Path) -> std::io::Result<Vec<u8>> {
-    if let Some(bytes) = crate::atomicfile::read_optional(p)? {
-        return Ok(bytes);
-    }
-    if p.file_name().is_some_and(|n| n == "settings.json")
-        && global_file().as_deref() == Some(p)
-        && let Some(dir) = original_dir()
-    {
-        return Ok(
-            crate::atomicfile::read_optional(&dir.join("settings.json"))?.unwrap_or_default(),
-        );
-    }
-    Ok(Vec::new())
+    Ok(crate::atomicfile::read_optional(p)?.unwrap_or_default())
 }
 
 fn read(p: &Path) -> Settings {
@@ -247,6 +276,36 @@ pub fn effective(md: Option<&Path>) -> Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gpui_folder_merges_over_the_go_apps() {
+        let root = crate::atomicfile::test_dir();
+        let (gpui, app, aside) = (root.join("gpui"), root.join("app"), root.join("app/aside"));
+        for (p, s) in [
+            ("gpui/settings.json", "new"),
+            ("gpui/state.json", "recent"),
+            ("gpui/templates/mine/template.typ", "new mine"),
+            ("gpui/templates/fresh/template.typ", "fresh"),
+            ("app/settings.json", "go"),
+            ("app/templates/mine/template.typ", "go mine"),
+            ("app/templates/kept/template.typ", "kept"),
+        ] {
+            let p = root.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, s).unwrap();
+        }
+        merge_into(&gpui, &app, &aside).unwrap();
+        let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap();
+        assert!(!gpui.exists());
+        assert_eq!(read("app/settings.json"), "new");
+        assert_eq!(read("app/state.json"), "recent");
+        assert_eq!(read("app/templates/mine/template.typ"), "new mine");
+        assert_eq!(read("app/templates/fresh/template.typ"), "fresh");
+        assert_eq!(read("app/templates/kept/template.typ"), "kept");
+        assert_eq!(read("app/aside/settings.json"), "go");
+        assert_eq!(read("app/aside/templates/mine/template.typ"), "go mine");
+        std::fs::remove_dir_all(root).ok();
+    }
 
     #[test]
     fn changing_one_setting_preserves_hand_edits() {

@@ -25,7 +25,7 @@ a reset button (↺). Settings are grouped under **Auto format**, **Sync files**
 
 Both are plain JSON you can edit by hand:
 
-- Global: `~/Library/Application Support/Peanut Writer GPUI/settings.json`
+- Global: `~/Library/Application Support/Peanut Writer/settings.json`
 - This document: `Name.settings.json` beside `Name.md`
 
 ```json

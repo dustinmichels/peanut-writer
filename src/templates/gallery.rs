@@ -135,9 +135,8 @@ impl TemplatesDialog {
                 if q.is_empty() {
                     return true;
                 }
-                let text =
-                    format!("{} {} {} {}", t.name, t.id, t.description, t.tags.join(" "))
-                        .to_lowercase();
+                let text = format!("{} {} {} {}", t.name, t.id, t.description, t.tags.join(" "))
+                    .to_lowercase();
                 q.split_whitespace().all(|w| text.contains(w))
             })
             .collect()

@@ -19,7 +19,7 @@ fn read_state(file: &Path) -> Option<Vec<PathBuf>> {
     Some(state.recent.unwrap_or_default())
 }
 
-/// Keep PW's existing history, otherwise start from Peanut Writer's. A cleared list stays empty.
+/// The recent list, or the Go app's (`recent`, one path a line). A cleared list stays empty.
 pub fn load() -> Vec<PathBuf> {
     let Some(dir) = crate::settings::app_dir() else {
         return Vec::new();
@@ -30,7 +30,6 @@ pub fn load() -> Vec<PathBuf> {
                 .ok()
                 .map(|s| s.lines().map(PathBuf::from).collect())
         })
-        .or_else(|| read_state(&crate::settings::original_dir()?.join("state.json")))
         .unwrap_or_default()
 }
 
