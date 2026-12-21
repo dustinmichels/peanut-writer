@@ -23,7 +23,6 @@ actions!(
         OutlineFewer,
         OutlineMore,
         OutlineOpen,
-        OutlineExit,
     ]
 );
 
@@ -46,7 +45,6 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("cmd-left", OutlineFewer, c),
         KeyBinding::new("cmd-right", OutlineMore, c),
         KeyBinding::new("enter", OutlineOpen, c),
-        KeyBinding::new("escape", OutlineExit, c),
     ]);
 }
 
@@ -164,7 +162,11 @@ impl Workspace {
     fn set_outline_depth(&mut self, depth: i8, cx: &mut Context<Self>) {
         let (_, levels) = self.outline_span(cx);
         let depth = depth.max(1);
-        self.outline.depth = if depth >= levels as i8 { 6 } else { depth as u8 };
+        self.outline.depth = if depth >= levels as i8 {
+            6
+        } else {
+            depth as u8
+        };
         if let Some(f) = crate::settings::global_file()
             && let Err(e) = crate::settings::write(&f, "outlineDepth", Some(self.outline.depth))
         {
@@ -189,8 +191,8 @@ impl Workspace {
     }
 
     /// Moves the keyboard pick among the shown headings: `step` of them, or to the next/previous
-    /// top-level one (`top`).
-    fn pick(&mut self, step: isize, top: bool, cx: &mut Context<Self>) {
+    /// top-level one (`top`); the editor follows at once, the outline keeps the keyboard.
+    fn pick(&mut self, step: isize, top: bool, window: &mut Window, cx: &mut Context<Self>) {
         let shown = self.shown_headings(cx);
         if shown.is_empty() {
             return;
@@ -213,8 +215,7 @@ impl Workspace {
         } else {
             (at + step).clamp(0, shown.len() as isize - 1)
         };
-        self.outline.picked = Some(shown[next as usize]);
-        cx.notify();
+        self.open_heading(shown[next as usize], window, cx);
     }
 
     /// The 0-based line of heading `ix`.
@@ -323,21 +324,18 @@ impl Workspace {
             .border_color(t.border_strong)
             .font_family(UI_FONT)
             .child(super::extras::grain())
-            .on_action(cx.listener(|this, _: &OutlineNext, _, cx| this.pick(1, false, cx)))
-            .on_action(cx.listener(|this, _: &OutlinePrevious, _, cx| this.pick(-1, false, cx)))
-            .on_action(cx.listener(|this, _: &OutlineNextTop, _, cx| this.pick(1, true, cx)))
-            .on_action(cx.listener(|this, _: &OutlinePreviousTop, _, cx| this.pick(-1, true, cx)))
+            .on_action(cx.listener(|this, _: &OutlineNext, w, cx| this.pick(1, false, w, cx)))
+            .on_action(cx.listener(|this, _: &OutlinePrevious, w, cx| this.pick(-1, false, w, cx)))
+            .on_action(cx.listener(|this, _: &OutlineNextTop, w, cx| this.pick(1, true, w, cx)))
+            .on_action(
+                cx.listener(|this, _: &OutlinePreviousTop, w, cx| this.pick(-1, true, w, cx)),
+            )
             .on_action(cx.listener(|this, _: &OutlineFewer, _, cx| this.fold_outline(-1, cx)))
             .on_action(cx.listener(|this, _: &OutlineMore, _, cx| this.fold_outline(1, cx)))
             .on_action(cx.listener(|this, _: &OutlineOpen, w, cx| {
                 if let Some(ix) = this.outline.picked {
                     this.edit_heading(ix, w, cx);
                 }
-            }))
-            .on_action(cx.listener(|this, _: &OutlineExit, w, cx| {
-                this.outline.picked = None;
-                this.editor.focus_handle(cx).focus(w, cx);
-                cx.notify();
             }))
             .child(
                 div()
@@ -382,7 +380,11 @@ impl Workspace {
                                                 .flex()
                                                 .items_center()
                                                 .cursor_pointer()
-                                                .text_color(if k <= depth { t.roast } else { t.muted })
+                                                .text_color(if k <= depth {
+                                                    t.roast
+                                                } else {
+                                                    t.muted
+                                                })
                                                 .when(k <= depth, |d| d.bg(t.active))
                                                 .hover(|d| d.bg(t.hover))
                                                 .child(format!("H{}", top + k - 1))

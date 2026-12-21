@@ -9,8 +9,8 @@ use std::{
 
 use editor::{BlockStyle, Editor, EditorEvent};
 use gpui::{
-    AnimationExt, App, Context, Entity, FocusHandle, Focusable, KeyBinding, MouseButton, PromptLevel,
-    SharedString, Subscription, Window, actions, div, prelude::*, px,
+    AnimationExt, App, Context, Entity, FocusHandle, Focusable, KeyBinding, MouseButton,
+    PromptLevel, SharedString, Subscription, Window, actions, div, prelude::*, px,
 };
 use render::TemplateInfo;
 use theme::{UI_FONT, WRITING_FONT, theme};
@@ -21,7 +21,9 @@ use crate::{
     settings_dialog::{SettingsDialog, SettingsEvent},
     stats_dialog::{StatsDialog, StatsEvent},
     text_field::{TextField, TextFieldEvent},
-    ui::{Disable, big_button, button, group, icon, modal, peanut, ribbon_button, row, stack, tooltip},
+    ui::{
+        Disable, big_button, button, group, icon, modal, peanut, ribbon_button, row, stack, tooltip,
+    },
 };
 
 actions!(
@@ -123,7 +125,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("cmd-f", Find, c),
         KeyBinding::new("cmd-shift-p", CommandPalette, c),
         KeyBinding::new("cmd-shift-b", ToggleOutline, c),
-        KeyBinding::new("cmd-/", ToggleMarkdown, c),
+        KeyBinding::new("ctrl-cmd-m", ToggleMarkdown, c),
         KeyBinding::new("cmd-=", ZoomIn, c),
         KeyBinding::new("cmd--", ZoomOut, c),
         KeyBinding::new("cmd-0", ZoomFit, c),
@@ -211,7 +213,9 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
     ("Export as Word…", "⇧⌘E", |w, win, cx| {
         w.export_as(Format::Docx, win, cx)
     }),
-    ("Export as Web Page", "⌥⌘E", |w, win, cx| w.export_web(win, cx)),
+    ("Export as Web Page", "⌥⌘E", |w, win, cx| {
+        w.export_web(win, cx)
+    }),
     ("Sync Files", "⇧⌘Y", |w, win, cx| w.sync_files(win, cx)),
     ("New Window", "⇧⌘N", |_, _, cx| crate::start_window(cx)),
     ("Open Recent…", "⇧⌘O", |w, win, cx| {
@@ -326,8 +330,12 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
     ("Code Block", "", |w, _, cx| {
         w.block(BlockStyle::CodeBlock, cx)
     }),
-    ("Increase Indent", "⌘]", |w, _, cx| w.edit(cx, |e, cx| e.indent(cx))),
-    ("Decrease Indent", "⌘[", |w, _, cx| w.edit(cx, |e, cx| e.outdent(cx))),
+    ("Increase Indent", "⌘]", |w, _, cx| {
+        w.edit(cx, |e, cx| e.indent(cx))
+    }),
+    ("Decrease Indent", "⌘[", |w, _, cx| {
+        w.edit(cx, |e, cx| e.outdent(cx))
+    }),
     ("Insert Picture…", "", |w, win, cx| {
         w.open_picture_dialog(win, cx)
     }),
@@ -392,7 +400,7 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
         w.insert_item("callout-caution", win, cx)
     }),
     ("Show Outline", "⇧⌘B", |w, _, cx| w.toggle_outline(cx)),
-    ("Show Markdown", "⌘/", |w, _, cx| w.toggle_markdown(cx)),
+    ("Show Markdown", "⌃⌘M", |w, _, cx| w.toggle_markdown(cx)),
     ("Focus on Section", "⇧⌘F", |w, _, cx| w.toggle_focus(cx)),
     ("Show Versions", "", |w, win, cx| w.toggle_versions(win, cx)),
     ("Show Preview", "⌘R", |w, _, cx| w.toggle_preview(cx)),
@@ -435,14 +443,18 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
         w.show_start(cx)
     }),
     ("Documentation", "", |_, _, cx| cx.open_url(help::DOCS)),
-    ("About PW", "", |w, win, cx| w.show_help(Help::About, win, cx)),
+    ("About PW", "", |w, win, cx| {
+        w.show_help(Help::About, win, cx)
+    }),
     ("New Version", "", |w, win, cx| w.start_new_version(win, cx)),
     ("Word Stats", "", |w, win, cx| w.open_stats(win, cx)),
     ("Zoom In", "⌘=", |w, _, cx| {
-        w.preview.update(cx, |p, cx| p.zoom_by(crate::preview::ZOOM_STEP, cx))
+        w.preview
+            .update(cx, |p, cx| p.zoom_by(crate::preview::ZOOM_STEP, cx))
     }),
     ("Zoom Out", "⌘-", |w, _, cx| {
-        w.preview.update(cx, |p, cx| p.zoom_by(1. / crate::preview::ZOOM_STEP, cx))
+        w.preview
+            .update(cx, |p, cx| p.zoom_by(1. / crate::preview::ZOOM_STEP, cx))
     }),
     ("Zoom to Fit", "⌘0", |w, _, cx| {
         w.preview.update(cx, |p, cx| p.zoom_fit(cx))
@@ -1187,9 +1199,13 @@ impl Workspace {
             "citation" => self.open_citation_dialog(window, cx),
             "footnote" => self.open_footnote_dialog(window, cx),
             // `[@` with no references: New reference… / Cite from Zotero….
-            "newReference" | "citeZotero" => {
-                self.cite_action(String::new(), String::new(), editor::CiteAction::Add, window, cx)
-            }
+            "newReference" | "citeZotero" => self.cite_action(
+                String::new(),
+                String::new(),
+                editor::CiteAction::Add,
+                window,
+                cx,
+            ),
             other => self.flash(format!("“{other}” isn't available yet"), cx),
         }
     }
@@ -1287,7 +1303,12 @@ impl Workspace {
     }
 
     /// Remembers a layout choice (`key` in the global settings) for new windows and launches.
-    fn remember(&mut self, key: &str, value: Option<impl serde::Serialize>, cx: &mut Context<Self>) {
+    fn remember(
+        &mut self,
+        key: &str,
+        value: Option<impl serde::Serialize>,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(f) = crate::settings::global_file()
             && let Err(e) = crate::settings::write(&f, key, value)
         {
@@ -1641,7 +1662,9 @@ impl Workspace {
         if self.path.is_some() {
             return self.name.clone();
         }
-        let title = render::doc::parse(self.editor.read(cx).text(), None).meta.title;
+        let title = render::doc::parse(self.editor.read(cx).text(), None)
+            .meta
+            .title;
         document::safe_file_name(if title.trim().is_empty() {
             &self.name
         } else {
@@ -1817,7 +1840,10 @@ impl Workspace {
         let (tx, rx) = futures::channel::oneshot::channel();
         // Detached on its own, so closing the window doesn't cut a backup short.
         cx.background_executor()
-            .spawn(async move { tx.send(crate::backup::backup(&md, chrono::Local::now())).ok() })
+            .spawn(async move {
+                tx.send(crate::backup::backup(&md, chrono::Local::now()))
+                    .ok()
+            })
             .detach();
         cx.spawn(async move |this, cx| {
             let Ok(result) = rx.await else { return };
@@ -1862,7 +1888,10 @@ impl Workspace {
                 let Ok(rx) = this.update_in(cx, |_, window, cx| {
                     window.prompt(
                         PromptLevel::Warning,
-                        &format!("“{}” already exists. Do you want to replace it?", file_name(&path)),
+                        &format!(
+                            "“{}” already exists. Do you want to replace it?",
+                            file_name(&path)
+                        ),
                         None,
                         &["Replace", "Cancel"],
                         cx,
@@ -1942,14 +1971,21 @@ impl Workspace {
                 let text = match result {
                     Ok(text) => text,
                     Err(e) => {
-                        return this.toast(format!("Export failed: {e}"), Tone::Error, Vec::new(), cx);
+                        return this.toast(
+                            format!("Export failed: {e}"),
+                            Tone::Error,
+                            Vec::new(),
+                            cx,
+                        );
                     }
                 };
                 if sync_path.is_some() && sync_path == this.path {
                     this.synced = Some(text);
                 }
                 let names: Vec<String> = paths.iter().map(|p| file_name(p)).collect();
-                let Some(last) = paths.last().cloned() else { return };
+                let Some(last) = paths.last().cloned() else {
+                    return;
+                };
                 let shown = paths[0].clone();
                 let mut actions = vec![toast_action("Show in Finder", move |_, _, cx| {
                     cx.reveal_path(&shown)
@@ -2095,7 +2131,9 @@ impl Workspace {
                                 .cursor_pointer()
                                 .child(icon("x").size(px(13.)).text_color(gpui::rgb(0xfff8ee)))
                                 .tooltip(tooltip("Dismiss"))
-                                .on_click(cx.listener(move |this, _, _, cx| this.dismiss_toast(id, cx))),
+                                .on_click(
+                                    cx.listener(move |this, _, _, cx| this.dismiss_toast(id, cx)),
+                                ),
                         )
                 })),
         )
@@ -2253,20 +2291,19 @@ impl Workspace {
         if self.find.is_none() {
             let field = cx.new(|cx| TextField::new("Find", cx));
             let replace = cx.new(|cx| TextField::new("Replace", cx));
-            let find_sub =
-                cx.subscribe_in(
-                    &field,
-                    window,
-                    |this, _, e: &TextFieldEvent, window, cx| match e {
-                        TextFieldEvent::Changed => this.refresh_find(true, cx),
-                        TextFieldEvent::Submit { shift } => {
-                            this.find_step(if *shift { -1 } else { 1 }, cx)
-                        }
-                        TextFieldEvent::Down => this.find_step(1, cx),
-                        TextFieldEvent::Up => this.find_step(-1, cx),
-                        TextFieldEvent::Cancel => this.close_find(window, cx),
-                    },
-                );
+            let find_sub = cx.subscribe_in(
+                &field,
+                window,
+                |this, _, e: &TextFieldEvent, window, cx| match e {
+                    TextFieldEvent::Changed => this.refresh_find(true, cx),
+                    TextFieldEvent::Submit { shift } => {
+                        this.find_step(if *shift { -1 } else { 1 }, cx)
+                    }
+                    TextFieldEvent::Down => this.find_step(1, cx),
+                    TextFieldEvent::Up => this.find_step(-1, cx),
+                    TextFieldEvent::Cancel => this.close_find(window, cx),
+                },
+            );
             let replace_sub = cx.subscribe_in(
                 &replace,
                 window,
@@ -2325,7 +2362,11 @@ impl Workspace {
             let from = self.editor.read(cx).selection();
             let from = from.start.min(from.end);
             let find = self.find.as_mut().unwrap();
-            find.current = find.matches.iter().position(|m| m.start >= from).unwrap_or(0);
+            find.current = find
+                .matches
+                .iter()
+                .position(|m| m.start >= from)
+                .unwrap_or(0);
             self.find_step(0, cx);
         }
         cx.notify();
@@ -2368,8 +2409,14 @@ impl Workspace {
     /// Replaces the current match (selecting it first, so Focus on Section follows), then
     /// selects the next one.
     fn replace_next(&mut self, cx: &mut Context<Self>) {
-        let Some(re) = self.find_query(cx) else { return };
-        let Some(m) = self.find.as_ref().and_then(|f| f.matches.get(f.current).cloned()) else {
+        let Some(re) = self.find_query(cx) else {
+            return;
+        };
+        let Some(m) = self
+            .find
+            .as_ref()
+            .and_then(|f| f.matches.get(f.current).cloned())
+        else {
             return;
         };
         let with = self.replacement(&re, self.editor.read(cx).text(), &m, cx);
@@ -2383,7 +2430,9 @@ impl Workspace {
 
     /// Replaces every match as one undo step.
     fn replace_all(&mut self, cx: &mut Context<Self>) {
-        let Some(re) = self.find_query(cx) else { return };
+        let Some(re) = self.find_query(cx) else {
+            return;
+        };
         let matches = self.find.as_ref().map_or(Vec::new(), |f| f.matches.clone());
         let (Some(first), Some(last)) = (matches.first(), matches.last()) else {
             return;
@@ -2397,7 +2446,8 @@ impl Workspace {
             out.push_str(&self.replacement(&re, hay, m, cx));
             at = m.end;
         }
-        self.editor.update(cx, |e, cx| e.replace_range(span, &out, cx));
+        self.editor
+            .update(cx, |e, cx| e.replace_range(span, &out, cx));
         self.refresh_find(false, cx);
     }
 
@@ -2406,8 +2456,10 @@ impl Workspace {
         self.editor
             .update(cx, |e, cx| e.set_search_highlights(Vec::new(), cx));
         let field = cx.new(|cx| TextField::new("Go to line", cx));
-        let sub = cx.subscribe_in(&field, window, |this, field, e: &TextFieldEvent, window, cx| {
-            match e {
+        let sub = cx.subscribe_in(
+            &field,
+            window,
+            |this, field, e: &TextFieldEvent, window, cx| match e {
                 TextFieldEvent::Submit { .. } => {
                     let input = field.read(cx).text().to_string();
                     let editor = this.editor.read(cx);
@@ -2435,8 +2487,8 @@ impl Workspace {
                     cx.notify();
                 }
                 _ => {}
-            }
-        });
+            },
+        );
         field.focus_handle(cx).focus(window, cx);
         self.goto = Some(GotoBar { field, _sub: sub });
         cx.notify();
@@ -3625,7 +3677,7 @@ impl Workspace {
                     "md",
                     "file-code",
                     "Markdown",
-                    "Markdown: show the Markdown marks everywhere (⌘/)",
+                    "Markdown: show the Markdown marks everywhere (⌃⌘M)",
                     self.show_markdown,
                     |w, _, cx| w.toggle_markdown(cx),
                     cx,
@@ -3743,166 +3795,178 @@ impl Workspace {
                 .child(label.to_string())
                 .on_click(move |_, _, cx| cx.open_url(url))
         };
-        Some(modal(
-            "start",
-            "Welcome to PW",
-            cx.listener(|this, _: &(), w, cx| this.close_start(w, cx)),
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(16.))
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(10.))
-                        .child(
-                            action(
-                                "start-new",
-                                "file-plus",
-                                "Create New",
-                                "Name it and choose where it goes",
-                            )
-                            .tooltip(tooltip(
-                                "Create New: name a document and choose where it goes (⌘↩)",
-                            ))
-                            .on_click(cx.listener(|this, _, w, cx| this.start_create(w, cx))),
-                        )
-                        .child(
-                            action(
-                                "start-open",
-                                "folder-open",
-                                "Open…",
-                                "A document or a Markdown file",
-                            )
-                            .on_click(cx.listener(|this, _, w, cx| {
-                                this.close_start(w, cx);
-                                crate::open_prompt(cx);
-                            })),
-                        )
-                        .child(
-                            action(
-                                "start-sample",
-                                "book-open",
-                                "Open Sample",
-                                "The welcome guide, to poke at",
-                            )
-                            .on_click(cx.listener(|this, _, w, cx| this.open_sample(w, cx))),
-                        ),
-                )
-                .when(!recent.is_empty(), |d| {
-                    d.child(
+        Some(
+            modal(
+                "start",
+                "Welcome to PW",
+                cx.listener(|this, _: &(), w, cx| this.close_start(w, cx)),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(16.))
+                    .child(
                         div()
                             .flex()
-                            .flex_col()
+                            .gap(px(10.))
+                            .child(
+                                action(
+                                    "start-new",
+                                    "file-plus",
+                                    "Create New",
+                                    "Name it and choose where it goes",
+                                )
+                                .tooltip(tooltip(
+                                    "Create New: name a document and choose where it goes (⌘↩)",
+                                ))
+                                .on_click(cx.listener(|this, _, w, cx| this.start_create(w, cx))),
+                            )
+                            .child(
+                                action(
+                                    "start-open",
+                                    "folder-open",
+                                    "Open…",
+                                    "A document or a Markdown file",
+                                )
+                                .on_click(cx.listener(
+                                    |this, _, w, cx| {
+                                        this.close_start(w, cx);
+                                        crate::open_prompt(cx);
+                                    },
+                                )),
+                            )
+                            .child(
+                                action(
+                                    "start-sample",
+                                    "book-open",
+                                    "Open Sample",
+                                    "The welcome guide, to poke at",
+                                )
+                                .on_click(cx.listener(|this, _, w, cx| this.open_sample(w, cx))),
+                            ),
+                    )
+                    .when(!recent.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .mb(px(6.))
+                                        .text_size(px(12.))
+                                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                                        .text_color(t.quote)
+                                        .child("OPEN RECENT"),
+                                )
+                                .children(recent.into_iter().enumerate().map(
+                                    |(i, (label, path))| {
+                                        div()
+                                            .id(("start-recent", i))
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(8.))
+                                            .px(px(10.))
+                                            .py(px(6.))
+                                            .rounded(px(8.))
+                                            .cursor_pointer()
+                                            .when(i == row, |d| d.bg(t.hover))
+                                            .on_mouse_move(cx.listener(move |this, _, _, cx| {
+                                                if this.start_row != i {
+                                                    this.start_row = i;
+                                                    cx.notify();
+                                                }
+                                            }))
+                                            .child(
+                                                icon("file-text").size(px(15.)).text_color(t.muted),
+                                            )
+                                            .child(div().flex_1().truncate().child(label))
+                                            .on_click(cx.listener(move |this, _, w, cx| {
+                                                this.close_start(w, cx);
+                                                crate::open_path(&path, cx);
+                                            }))
+                                    },
+                                ))
+                                .when(all > crate::recent::SHOWN, |d| {
+                                    d.child(
+                                        div()
+                                            .id("start-browse")
+                                            .ml(px(10.))
+                                            .mt(px(4.))
+                                            .text_color(t.accent)
+                                            .cursor_pointer()
+                                            .child(format!("Browse all {all}…"))
+                                            .on_click(cx.listener(|this, _, w, cx| {
+                                                this.open_browse_recent(w, cx)
+                                            })),
+                                    )
+                                }),
+                        )
+                    })
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(16.))
+                            .pt(px(12.))
+                            .border_t_1()
+                            .border_color(t.border)
+                            .child(link(
+                                "docs",
+                                "book-open",
+                                "Documentation",
+                                "https://dustinmichels.github.io/peanut-writer/",
+                            ))
+                            .child(link(
+                                "github",
+                                "link",
+                                "GitHub",
+                                "https://github.com/dustinmichels/peanut-writer",
+                            ))
+                            .child(div().flex_1())
                             .child(
                                 div()
-                                    .mb(px(6.))
-                                    .text_size(px(12.))
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .text_color(t.quote)
-                                    .child("OPEN RECENT"),
-                            )
-                            .children(recent.into_iter().enumerate().map(|(i, (label, path))| {
-                                div()
-                                    .id(("start-recent", i))
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(8.))
-                                    .px(px(10.))
+                                    .id("start-blank")
+                                    .px(px(14.))
                                     .py(px(6.))
                                     .rounded(px(8.))
+                                    .border_1()
+                                    .border_color(t.border_strong)
                                     .cursor_pointer()
-                                    .when(i == row, |d| d.bg(t.hover))
-                                    .on_mouse_move(cx.listener(move |this, _, _, cx| {
-                                        if this.start_row != i {
-                                            this.start_row = i;
-                                            cx.notify();
-                                        }
-                                    }))
-                                    .child(icon("file-text").size(px(15.)).text_color(t.muted))
-                                    .child(div().flex_1().truncate().child(label))
-                                    .on_click(cx.listener(move |this, _, w, cx| {
-                                        this.close_start(w, cx);
-                                        crate::open_path(&path, cx);
-                                    }))
-                            }))
-                            .when(all > crate::recent::SHOWN, |d| {
-                                d.child(
-                                    div()
-                                        .id("start-browse")
-                                        .ml(px(10.))
-                                        .mt(px(4.))
-                                        .text_color(t.accent)
-                                        .cursor_pointer()
-                                        .child(format!("Browse all {all}…"))
-                                        .on_click(cx.listener(|this, _, w, cx| {
-                                            this.open_browse_recent(w, cx)
-                                        })),
-                                )
-                            }),
-                    )
+                                    .hover(|d| d.bg(t.hover))
+                                    .child("Blank Document")
+                                    .tooltip(tooltip(
+                                        "Blank Document: start writing right away (Esc)",
+                                    ))
+                                    .on_click(
+                                        cx.listener(|this, _, w, cx| this.close_start(w, cx)),
+                                    ),
+                            ),
+                    ),
+            )
+            // ↩ opens the recent document picked (like the original's focused row), else creates
+            // a new one; ⌘↩ always creates one.
+            .on_submit({
+                let paths = paths.clone();
+                cx.listener(move |this, _: &(), w, cx| match paths.get(row) {
+                    Some(p) if !w.modifiers().platform => {
+                        this.close_start(w, cx);
+                        crate::open_path(p, cx);
+                    }
+                    _ => this.start_create(w, cx),
                 })
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(16.))
-                        .pt(px(12.))
-                        .border_t_1()
-                        .border_color(t.border)
-                        .child(link(
-                            "docs",
-                            "book-open",
-                            "Documentation",
-                            "https://dustinmichels.github.io/peanut-writer/",
-                        ))
-                        .child(link(
-                            "github",
-                            "link",
-                            "GitHub",
-                            "https://github.com/dustinmichels/peanut-writer",
-                        ))
-                        .child(div().flex_1())
-                        .child(
-                            div()
-                                .id("start-blank")
-                                .px(px(14.))
-                                .py(px(6.))
-                                .rounded(px(8.))
-                                .border_1()
-                                .border_color(t.border_strong)
-                                .cursor_pointer()
-                                .hover(|d| d.bg(t.hover))
-                                .child("Blank Document")
-                                .tooltip(tooltip("Blank Document: start writing right away (Esc)"))
-                                .on_click(cx.listener(|this, _, w, cx| this.close_start(w, cx))),
-                        ),
-                ),
-        )
-        // ↩ opens the recent document picked (like the original's focused row), else creates
-        // a new one; ⌘↩ always creates one.
-        .on_submit({
-            let paths = paths.clone();
-            cx.listener(move |this, _: &(), w, cx| match paths.get(row) {
-                Some(p) if !w.modifiers().platform => {
-                    this.close_start(w, cx);
-                    crate::open_path(p, cx);
-                }
-                _ => this.start_create(w, cx),
             })
-        })
-        .on_key_down(cx.listener(move |this, e: &gpui::KeyDownEvent, _, cx| {
-            let n = paths.len();
-            let by = match e.keystroke.key.as_str() {
-                "down" => 1,
-                "up" => n.saturating_sub(1),
-                _ => return,
-            };
-            if n > 0 {
-                this.start_row = (row + by) % n;
-                cx.notify();
-            }
-        })))
+            .on_key_down(cx.listener(move |this, e: &gpui::KeyDownEvent, _, cx| {
+                let n = paths.len();
+                let by = match e.keystroke.key.as_str() {
+                    "down" => 1,
+                    "up" => n.saturating_sub(1),
+                    _ => return,
+                };
+                if n > 0 {
+                    this.start_row = (row + by) % n;
+                    cx.notify();
+                }
+            })),
+        )
     }
 
     /// Open Recent…: the last few documents (↑↓, ↩ opens one), and what else to open.
@@ -3949,9 +4013,11 @@ impl Workspace {
                 .w(px(480.))
                 .gap(px(8.))
                 .when(n == 0, |e| {
-                    e.child(div().text_color(t.muted).child(
-                        "No recent documents yet. Documents you open or save show up here.",
-                    ))
+                    e.child(
+                        div().text_color(t.muted).child(
+                            "No recent documents yet. Documents you open or save show up here.",
+                        ),
+                    )
                 })
                 .children(d.rows.iter().enumerate().map(|(i, r)| {
                     let open = r.path.clone();
@@ -4021,13 +4087,17 @@ impl Workspace {
                         .pt(px(8.))
                         .when(more, |e| {
                             e.child(
-                                button("open-recent-browse", format!("Browse All ({total})…"), false)
-                                    .tooltip(tooltip(
-                                        "Browse Recent Documents: all of them, with when they changed",
-                                    ))
-                                    .on_click(cx.listener(|this, _, w, cx| {
-                                        this.open_browse_recent(w, cx)
-                                    })),
+                                button(
+                                    "open-recent-browse",
+                                    format!("Browse All ({total})…"),
+                                    false,
+                                )
+                                .tooltip(tooltip(
+                                    "Browse Recent Documents: all of them, with when they changed",
+                                ))
+                                .on_click(
+                                    cx.listener(|this, _, w, cx| this.open_browse_recent(w, cx)),
+                                ),
                             )
                         })
                         .child(
@@ -4105,152 +4175,154 @@ impl Workspace {
                     cx.notify();
                 }))
         };
-        Some(modal(
-            "recent",
-            "Browse Recent Documents",
-            cx.listener(|this, _: &(), w, cx| this.close_recent(w, cx)),
-            div()
-                .flex()
-                .flex_col()
-                .w(px(720.))
-                .gap(px(8.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .h(px(32.))
-                        .px(px(10.))
-                        .rounded(px(8.))
-                        .border_1()
-                        .border_color(t.border)
-                        .bg(t.field)
-                        .child(icon("search").size(px(14.)).text_color(t.muted))
-                        .child(div().flex_1().child(d.field.clone()))
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_size(px(12.))
-                                .text_color(t.muted)
-                                .child(count),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(10.))
-                        .px(px(10.))
-                        .text_size(px(12.))
-                        .child(header("h-name", "Name", RecentSort::Name, Some(190.)))
-                        .child(header("h-folder", "Folder", RecentSort::Folder, None))
-                        .child(header(
-                            "h-mod",
-                            "Last changed",
-                            RecentSort::Modified,
-                            Some(150.),
-                        ))
-                        .child(header("h-size", "Size", RecentSort::Size, Some(64.)))
-                        .child(div().w(px(20.)).flex_none()),
-                )
-                .child(
-                    div()
-                        .id("recent-list")
-                        .flex()
-                        .flex_col()
-                        .h(px(360.))
-                        .overflow_y_scroll()
-                        .track_scroll(&d.scroll)
-                        .when(shown.is_empty(), |e| {
-                            e.child(div().p(px(10.)).text_color(t.muted).child("No documents"))
-                        })
-                        .children(shown.into_iter().enumerate().map(|(at, i)| {
-                            let r = &d.rows[i];
-                            let open = r.path.clone();
-                            let forget = r.path.clone();
-                            let gone = r.modified.is_none();
-                            div()
-                                .id(("recent-row", i))
-                                .flex()
-                                .items_center()
-                                .gap(px(10.))
-                                .px(px(10.))
-                                .py(px(6.))
-                                .rounded(px(8.))
-                                .cursor_pointer()
-                                .when(at == selected, |e| e.bg(t.hover))
-                                .on_mouse_move(cx.listener(move |this, _, _, cx| {
-                                    if let Some(d) =
-                                        this.recent.as_mut().filter(|d| d.selected != at)
-                                    {
-                                        d.selected = at;
-                                        cx.notify();
-                                    }
-                                }))
-                                .when(gone, |e| e.opacity(0.5))
-                                .child(
-                                    div()
-                                        .w(px(190.))
-                                        .flex_none()
-                                        .truncate()
-                                        .text_color(t.ink)
-                                        .child(r.name.clone()),
-                                )
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .truncate()
-                                        .text_color(t.muted)
-                                        .child(r.folder.clone()),
-                                )
-                                .child(
-                                    div()
-                                        .w(px(150.))
-                                        .flex_none()
-                                        .text_color(t.muted)
-                                        .child(r.modified.map_or("Missing".into(), when)),
-                                )
-                                .child(
-                                    div()
-                                        .w(px(64.))
-                                        .flex_none()
-                                        .text_color(t.muted)
-                                        .child(size_label(r.size)),
-                                )
-                                .child(
-                                    ribbon_button(
-                                        ("recent-forget", i),
-                                        "x",
-                                        "Remove from Recent Documents",
-                                        false,
-                                        cx.listener(move |this, _, _, cx| {
-                                            cx.stop_propagation();
-                                            crate::recent::forget(&forget, cx);
-                                            if let Some(d) = &mut this.recent {
-                                                d.rows.retain(|r| r.path != forget);
-                                            }
+        Some(
+            modal(
+                "recent",
+                "Browse Recent Documents",
+                cx.listener(|this, _: &(), w, cx| this.close_recent(w, cx)),
+                div()
+                    .flex()
+                    .flex_col()
+                    .w(px(720.))
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .h(px(32.))
+                            .px(px(10.))
+                            .rounded(px(8.))
+                            .border_1()
+                            .border_color(t.border)
+                            .bg(t.field)
+                            .child(icon("search").size(px(14.)).text_color(t.muted))
+                            .child(div().flex_1().child(d.field.clone()))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_size(px(12.))
+                                    .text_color(t.muted)
+                                    .child(count),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(10.))
+                            .px(px(10.))
+                            .text_size(px(12.))
+                            .child(header("h-name", "Name", RecentSort::Name, Some(190.)))
+                            .child(header("h-folder", "Folder", RecentSort::Folder, None))
+                            .child(header(
+                                "h-mod",
+                                "Last changed",
+                                RecentSort::Modified,
+                                Some(150.),
+                            ))
+                            .child(header("h-size", "Size", RecentSort::Size, Some(64.)))
+                            .child(div().w(px(20.)).flex_none()),
+                    )
+                    .child(
+                        div()
+                            .id("recent-list")
+                            .flex()
+                            .flex_col()
+                            .h(px(360.))
+                            .overflow_y_scroll()
+                            .track_scroll(&d.scroll)
+                            .when(shown.is_empty(), |e| {
+                                e.child(div().p(px(10.)).text_color(t.muted).child("No documents"))
+                            })
+                            .children(shown.into_iter().enumerate().map(|(at, i)| {
+                                let r = &d.rows[i];
+                                let open = r.path.clone();
+                                let forget = r.path.clone();
+                                let gone = r.modified.is_none();
+                                div()
+                                    .id(("recent-row", i))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(10.))
+                                    .px(px(10.))
+                                    .py(px(6.))
+                                    .rounded(px(8.))
+                                    .cursor_pointer()
+                                    .when(at == selected, |e| e.bg(t.hover))
+                                    .on_mouse_move(cx.listener(move |this, _, _, cx| {
+                                        if let Some(d) =
+                                            this.recent.as_mut().filter(|d| d.selected != at)
+                                        {
+                                            d.selected = at;
                                             cx.notify();
-                                        }),
+                                        }
+                                    }))
+                                    .when(gone, |e| e.opacity(0.5))
+                                    .child(
+                                        div()
+                                            .w(px(190.))
+                                            .flex_none()
+                                            .truncate()
+                                            .text_color(t.ink)
+                                            .child(r.name.clone()),
                                     )
-                                    .w(px(20.)),
-                                )
-                                .on_click(cx.listener(move |this, _, w, cx| {
-                                    this.close_recent(w, cx);
-                                    crate::open_path(&open, cx);
-                                }))
-                        })),
-                ),
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .truncate()
+                                            .text_color(t.muted)
+                                            .child(r.folder.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .w(px(150.))
+                                            .flex_none()
+                                            .text_color(t.muted)
+                                            .child(r.modified.map_or("Missing".into(), when)),
+                                    )
+                                    .child(
+                                        div()
+                                            .w(px(64.))
+                                            .flex_none()
+                                            .text_color(t.muted)
+                                            .child(size_label(r.size)),
+                                    )
+                                    .child(
+                                        ribbon_button(
+                                            ("recent-forget", i),
+                                            "x",
+                                            "Remove from Recent Documents",
+                                            false,
+                                            cx.listener(move |this, _, _, cx| {
+                                                cx.stop_propagation();
+                                                crate::recent::forget(&forget, cx);
+                                                if let Some(d) = &mut this.recent {
+                                                    d.rows.retain(|r| r.path != forget);
+                                                }
+                                                cx.notify();
+                                            }),
+                                        )
+                                        .w(px(20.)),
+                                    )
+                                    .on_click(cx.listener(move |this, _, w, cx| {
+                                        this.close_recent(w, cx);
+                                        crate::open_path(&open, cx);
+                                    }))
+                            })),
+                    ),
+            )
+            // ↩ opens the selected document; ⌘↩ is Open Other.
+            .on_submit(cx.listener(|this, _: &(), w, cx| {
+                if w.modifiers().platform {
+                    this.close_recent(w, cx);
+                    crate::open_prompt(cx);
+                } else {
+                    this.open_recent_selected(w, cx)
+                }
+            }))
+            .into_any_element(),
         )
-        // ↩ opens the selected document; ⌘↩ is Open Other.
-        .on_submit(cx.listener(|this, _: &(), w, cx| {
-            if w.modifiers().platform {
-                this.close_recent(w, cx);
-                crate::open_prompt(cx);
-            } else {
-                this.open_recent_selected(w, cx)
-            }
-        }))
-        .into_any_element())
     }
 
     fn render_find(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
@@ -4263,7 +4335,11 @@ impl Workspace {
         } else {
             format!("{} of {}", find.current + 1, find.matches.len())
         };
-        let toggle = |id: &'static str, label: &'static str, tip: &str, on: bool, f: fn(&mut FindBar) -> &mut bool| {
+        let toggle = |id: &'static str,
+                      label: &'static str,
+                      tip: &str,
+                      on: bool,
+                      f: fn(&mut FindBar) -> &mut bool| {
             div()
                 .id(id)
                 .flex_none()
@@ -4282,23 +4358,24 @@ impl Workspace {
                 .on_click(cx.listener(move |this, _, _, cx| this.toggle_find_option(f, cx)))
                 .child(label)
         };
-        let text_button = |id: &'static str, label: &'static str, on_click: fn(&mut Self, &mut Context<Self>)| {
-            div()
-                .id(id)
-                .flex_none()
-                .px(px(8.))
-                .h(px(24.))
-                .flex()
-                .items_center()
-                .rounded(px(6.))
-                .border_1()
-                .border_color(t.border)
-                .text_size(px(12.))
-                .cursor_pointer()
-                .hover(|s| s.bg(t.hover))
-                .on_click(cx.listener(move |this, _, _, cx| on_click(this, cx)))
-                .child(label)
-        };
+        let text_button =
+            |id: &'static str, label: &'static str, on_click: fn(&mut Self, &mut Context<Self>)| {
+                div()
+                    .id(id)
+                    .flex_none()
+                    .px(px(8.))
+                    .h(px(24.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(t.border)
+                    .text_size(px(12.))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(t.hover))
+                    .on_click(cx.listener(move |this, _, _, cx| on_click(this, cx)))
+                    .child(label)
+            };
         let field = |f: &Entity<TextField>| {
             div()
                 .flex_1()
@@ -4362,9 +4439,15 @@ impl Workspace {
                     row()
                         .gap(px(4.))
                         .pl(px(20.))
-                        .child(toggle("find-case", "Aa", "Match case", find.case, |f| &mut f.case))
-                        .child(toggle("find-regexp", ".*", "Regexp", find.regexp, |f| &mut f.regexp))
-                        .child(toggle("find-word", "W", "By word", find.word, |f| &mut f.word)),
+                        .child(toggle("find-case", "Aa", "Match case", find.case, |f| {
+                            &mut f.case
+                        }))
+                        .child(toggle("find-regexp", ".*", "Regexp", find.regexp, |f| {
+                            &mut f.regexp
+                        }))
+                        .child(toggle("find-word", "W", "By word", find.word, |f| {
+                            &mut f.word
+                        })),
                 )
                 .child(
                     row()
@@ -4372,7 +4455,11 @@ impl Workspace {
                         .pl(px(20.))
                         .child(field(&find.replace))
                         .child(text_button("find-replace", "Replace", Self::replace_next))
-                        .child(text_button("find-replace-all", "Replace All", Self::replace_all)),
+                        .child(text_button(
+                            "find-replace-all",
+                            "Replace All",
+                            Self::replace_all,
+                        )),
                 ),
         )
     }
@@ -4577,7 +4664,11 @@ impl Workspace {
                 let words = div().id("status-words");
                 if a != b {
                     let picked = self.selected_words;
-                    words.child(format!("{} of {} words", thousands(picked), thousands(self.words)))
+                    words.child(format!(
+                        "{} of {} words",
+                        thousands(picked),
+                        thousands(self.words)
+                    ))
                 } else if let Some((title, n)) = section {
                     words
                         .child(format!(
@@ -4605,6 +4696,30 @@ impl Workspace {
                     )
                     .tooltip(tooltip("See All Templates: choose a template"))
                     .on_click(cx.listener(|this, _, w, cx| this.open_templates_dialog(w, cx))),
+            )
+            .child(
+                div()
+                    .id("status-mode")
+                    .flex()
+                    .gap(px(4.))
+                    .cursor_pointer()
+                    .child(
+                        div()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(t.roast)
+                            .child(if self.show_markdown {
+                                "Markdown"
+                            } else {
+                                "Writer"
+                            }),
+                    )
+                    .child("mode ⌃⌘M")
+                    .tooltip(tooltip(if self.show_markdown {
+                        "Switch to Writer mode (⌃⌘M)"
+                    } else {
+                        "Switch to Markdown mode (⌃⌘M)"
+                    }))
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_markdown(cx))),
             )
             .when_some(self.rules.clone(), |d, rules| {
                 // Just the gear until hovered, so the bar stays quiet.
@@ -4646,15 +4761,18 @@ impl Workspace {
                         .child("Format on save")
                         .when(self.formatting, |d| {
                             d.child(
-                                icon("loader-circle").size(px(12.)).text_color(t.quote).with_animation(
-                                    "format-spin",
-                                    gpui::Animation::new(Duration::from_millis(800)).repeat(),
-                                    |s, delta| {
-                                        s.with_transformation(gpui::Transformation::rotate(
-                                            gpui::percentage(delta),
-                                        ))
-                                    },
-                                ),
+                                icon("loader-circle")
+                                    .size(px(12.))
+                                    .text_color(t.quote)
+                                    .with_animation(
+                                        "format-spin",
+                                        gpui::Animation::new(Duration::from_millis(800)).repeat(),
+                                        |s, delta| {
+                                            s.with_transformation(gpui::Transformation::rotate(
+                                                gpui::percentage(delta),
+                                            ))
+                                        },
+                                    ),
                             )
                         })
                         .tooltip(tooltip(if self.formatting {
@@ -4729,7 +4847,11 @@ impl Workspace {
                 ribbon_button(
                     "status-outline",
                     "table-of-contents",
-                    if self.show_outline { "Hide Outline (⇧⌘B)" } else { "Show Outline (⇧⌘B)" },
+                    if self.show_outline {
+                        "Hide Outline (⇧⌘B)"
+                    } else {
+                        "Show Outline (⇧⌘B)"
+                    },
                     self.show_outline,
                     cx.listener(|this, _, _, cx| this.toggle_outline(cx)),
                 )
@@ -4739,7 +4861,11 @@ impl Workspace {
                 ribbon_button(
                     "status-preview",
                     "panel-right-open",
-                    if self.show_preview { "Hide Preview (⌘R)" } else { "Show Preview (⌘R)" },
+                    if self.show_preview {
+                        "Hide Preview (⌘R)"
+                    } else {
+                        "Show Preview (⌘R)"
+                    },
                     self.show_preview,
                     cx.listener(|this, _, _, cx| this.toggle_preview(cx)),
                 )
@@ -4757,7 +4883,9 @@ impl Workspace {
                             "Zoom out (⌘-)",
                             false,
                             cx.listener(|this, _, _, cx| {
-                                this.preview.update(cx, |p, cx| p.zoom_by(1. / crate::preview::ZOOM_STEP, cx))
+                                this.preview.update(cx, |p, cx| {
+                                    p.zoom_by(1. / crate::preview::ZOOM_STEP, cx)
+                                })
                             }),
                         )
                         .h(px(20.)),
@@ -4782,7 +4910,8 @@ impl Workspace {
                             "Zoom in (⌘=)",
                             false,
                             cx.listener(|this, _, _, cx| {
-                                this.preview.update(cx, |p, cx| p.zoom_by(crate::preview::ZOOM_STEP, cx))
+                                this.preview
+                                    .update(cx, |p, cx| p.zoom_by(crate::preview::ZOOM_STEP, cx))
                             }),
                         )
                         .h(px(20.)),
@@ -5044,7 +5173,7 @@ impl Render for Workspace {
                                         .cursor_pointer()
                                         .child(icon("x").size(px(13.)).text_color(gpui::white()))
                                         .child("Exit Markdown mode")
-                                        .tooltip(tooltip("Hide Markdown (⌘/)"))
+                                        .tooltip(tooltip("Hide Markdown (⌃⌘M)"))
                                         .on_click(cx.listener(|this, _, _, cx| this.toggle_markdown(cx))),
                                 )
                             })
@@ -5203,7 +5332,14 @@ fn pane_rail(
         .font_weight(gpui::FontWeight::SEMIBOLD)
         .cursor_pointer()
         .hover(|d| d.bg(t.hover).text_color(t.roast))
-        .child(icon(if left { "panel-left-open" } else { "panel-right-open" }).size(px(14.)))
+        .child(
+            icon(if left {
+                "panel-left-open"
+            } else {
+                "panel-right-open"
+            })
+            .size(px(14.)),
+        )
         // No vertical writing in gpui: the name's letters, one under another.
         .child(
             div()
@@ -5420,8 +5556,14 @@ fn find_matches(hay: &str, re: &regex::Regex, word: bool) -> Vec<Range<usize>> {
         .filter(|m| !m.is_empty())
         .filter(|m| {
             !word || {
-                let (before, first) = (hay[..m.start].chars().next_back(), hay[m.clone()].chars().next());
-                let (last, after) = (hay[m.clone()].chars().next_back(), hay[m.end..].chars().next());
+                let (before, first) = (
+                    hay[..m.start].chars().next_back(),
+                    hay[m.clone()].chars().next(),
+                );
+                let (last, after) = (
+                    hay[m.clone()].chars().next_back(),
+                    hay[m.end..].chars().next(),
+                );
                 !(is_word(before) && is_word(first)) && !(is_word(last) && is_word(after))
             }
         })
@@ -5619,7 +5761,10 @@ fn palette_rank(group: &str, label: &str, query: &str) -> Option<u8> {
     if qs.is_empty() {
         return query.trim().is_empty().then_some(1);
     }
-    let all = |ws: &[String]| qs.iter().all(|q| ws.iter().any(|w| w.starts_with(q.as_str())));
+    let all = |ws: &[String]| {
+        qs.iter()
+            .all(|q| ws.iter().any(|w| w.starts_with(q.as_str())))
+    };
     let label_words = words(label);
     if all(&label_words) {
         let starts = label_words[0].starts_with(qs[0].as_str());
@@ -5664,10 +5809,16 @@ fn command_group(label: &str) -> &'static str {
         | "Increase Indent"
         | "Decrease Indent"
         | "Indent Paragraphs" => "Format",
-        "Link…" | "Code Block" | "Paste Table…" | "Footnote…" | "Citation…" | "All Sources"
-        | "Citation Style…" | "Sync Zotero" | "Update Sources from Zotero" | "Set Up Zotero…" => {
-            "Insert"
-        }
+        "Link…"
+        | "Code Block"
+        | "Paste Table…"
+        | "Footnote…"
+        | "Citation…"
+        | "All Sources"
+        | "Citation Style…"
+        | "Sync Zotero"
+        | "Update Sources from Zotero"
+        | "Set Up Zotero…" => "Insert",
         "Change Template…"
         | "Customize Template"
         | "Template Studio"
@@ -5682,14 +5833,22 @@ fn command_group(label: &str) -> &'static str {
         | "Documentation"
         | "About PW" => "Help",
         l if l.starts_with("Insert ") => "Insert",
-        l if l.starts_with("Show ")
-            && !matches!(l, "Show in Finder" | "Show Package Contents") =>
-        {
+        l if l.starts_with("Show ") && !matches!(l, "Show in Finder" | "Show Package Contents") => {
             "View"
         }
-        "All Footnotes" | "Focus on Section" | "Hide All Panes" | "Toggle Line Numbers"
-        | "Restore Default View" | "Go to Heading…" | "Focus Outline" | "Fold Outline Level"
-        | "Unfold Outline Level" | "Word Stats" | "Zoom In" | "Zoom Out" | "Zoom to Fit" => "View",
+        "All Footnotes"
+        | "Focus on Section"
+        | "Hide All Panes"
+        | "Toggle Line Numbers"
+        | "Restore Default View"
+        | "Go to Heading…"
+        | "Focus Outline"
+        | "Fold Outline Level"
+        | "Unfold Outline Level"
+        | "Word Stats"
+        | "Zoom In"
+        | "Zoom Out"
+        | "Zoom to Fit" => "View",
         l if l.starts_with("Appearance") => "View",
         _ => "File",
     }
@@ -5749,9 +5908,18 @@ mod tests {
 
     #[test]
     fn export_paths_get_their_extension() {
-        assert_eq!(with_ext("/a/b".into(), "pdf"), (PathBuf::from("/a/b.pdf"), true));
-        assert_eq!(with_ext("/a/b.PDF".into(), "pdf"), (PathBuf::from("/a/b.PDF"), false));
-        assert_eq!(with_ext("/a/b.v2".into(), "docx"), (PathBuf::from("/a/b.v2.docx"), true));
+        assert_eq!(
+            with_ext("/a/b".into(), "pdf"),
+            (PathBuf::from("/a/b.pdf"), true)
+        );
+        assert_eq!(
+            with_ext("/a/b.PDF".into(), "pdf"),
+            (PathBuf::from("/a/b.PDF"), false)
+        );
+        assert_eq!(
+            with_ext("/a/b.v2".into(), "docx"),
+            (PathBuf::from("/a/b.v2.docx"), true)
+        );
     }
 
     #[test]
@@ -5760,7 +5928,10 @@ mod tests {
             peanout_dir(Path::new("/d/Essay.peanut/Essay.md")),
             Path::new("/d/peanOUT")
         );
-        assert_eq!(peanout_dir(Path::new("/d/Notes.md")), Path::new("/d/peanOUT"));
+        assert_eq!(
+            peanout_dir(Path::new("/d/Notes.md")),
+            Path::new("/d/peanOUT")
+        );
     }
 
     #[test]
@@ -5779,17 +5950,29 @@ mod tests {
         // Case: insensitive by default, Unicode-aware.
         assert_eq!(matches("Ab ab AB", "ab", false, false, false).len(), 3);
         assert_eq!(matches("Ab ab AB", "ab", true, false, false), vec![3..5]);
-        assert_eq!(matches("ÉTÉ été", "été", false, false, false), vec![0..5, 6..11]);
+        assert_eq!(
+            matches("ÉTÉ été", "été", false, false, false),
+            vec![0..5, 6..11]
+        );
         // Literal queries escape regex syntax but unquote \n.
         assert_eq!(matches("a.b axb", "a.b", false, false, false), vec![0..3]);
         assert_eq!(matches("a\nb", "a\\nb", false, false, false), vec![0..3]);
         // Regexp; an invalid one matches nothing; empty matches are skipped.
-        assert_eq!(matches("a1 b22", r"\d+", false, true, false), vec![1..2, 4..6]);
+        assert_eq!(
+            matches("a1 b22", r"\d+", false, true, false),
+            vec![1..2, 4..6]
+        );
         assert!(matches("abc", "(", false, true, false).is_empty());
         assert!(matches("abc", "x*", false, true, false).is_empty());
         // By word.
-        assert_eq!(matches("cat concat cats cat_", "cat", false, false, true), vec![0..3]);
-        assert_eq!(matches("über überall", "über", false, false, true), vec![0..5]);
+        assert_eq!(
+            matches("cat concat cats cat_", "cat", false, false, true),
+            vec![0..3]
+        );
+        assert_eq!(
+            matches("über überall", "über", false, false, true),
+            vec![0..5]
+        );
     }
 
     #[test]
@@ -5811,9 +5994,8 @@ mod pipeline_tests {
     #[gpui::test]
     fn palette_enter_skips_commands_that_cannot_run(cx: &mut gpui::TestAppContext) {
         cx.update(crate::init);
-        let (ws, cx) = cx.add_window_view(|window, cx| {
-            Workspace::new("Text.\n", None, None, "Doc", window, cx)
-        });
+        let (ws, cx) = cx
+            .add_window_view(|window, cx| Workspace::new("Text.\n", None, None, "Doc", window, cx));
         let run = |query: &str, cx: &mut gpui::VisualTestContext| {
             ws.update_in(cx, |ws, window, cx| {
                 // ⇧⌘P again would close it.

@@ -210,14 +210,14 @@ pub(crate) fn scan(
 }
 
 /// Lines of running text: where inline pieces and spelling count.
-fn prose(k: Kind) -> bool {
+pub(super) fn prose(k: Kind) -> bool {
     matches!(
         k,
         Kind::Para | Kind::Heading(_) | Kind::Quote | Kind::Bullet | Kind::Ordered
     )
 }
 
-/// Blocks drawn whole as a widget (revealed whole while the cursor's in them).
+/// Blocks drawn whole as a widget (edited by their dialogs unless the Markdown shows).
 pub(super) fn widget(b: &Block) -> bool {
     matches!(
         b,
@@ -286,17 +286,6 @@ impl Editor {
         self.lines[lines.start].start..self.lines[lines.end - 1].end
     }
 
-    /// Whether line l shows its Markdown: the cursor's in it (or its widget's block).
-    pub(crate) fn revealed(&self, l: usize, head_line: usize, anchor_line: usize) -> bool {
-        self.show_markdown
-            || l == head_line
-            || l == anchor_line
-            || (self.lines[l].kind == Kind::Meta && self.lines[head_line].kind == Kind::Meta)
-            || self.block_at(l).is_some_and(|b| {
-                widget(&b.block) && (b.lines.contains(&head_line) || b.lines.contains(&anchor_line))
-            })
-    }
-
     /// What line l draws besides its text.
     pub(crate) fn extras(&self, l: usize) -> Extras {
         let line = &self.lines[l];
@@ -348,12 +337,7 @@ impl Editor {
                         .lines
                         .clone()
                         .flat_map(|i| self.picture_urls(i))
-                        .map(|u| {
-                            self.pictures
-                                .get(&*u)
-                                .cloned()
-                                .unwrap_or(Picture::Loading)
-                        })
+                        .map(|u| self.pictures.get(&*u).cloned().unwrap_or(Picture::Loading))
                         .collect();
                     let columns = items::attr(last, "columns")
                         .and_then(|c| c.parse().ok())
@@ -471,7 +455,7 @@ impl Editor {
                     Some(sub) if sub.range.start <= a => {
                         let flags = match sub.style {
                             SubStyle::Note => md::FOOTNOTE | md::BOLD,
-                            SubStyle::Broken => md::REF | layout::BROKEN,
+                            SubStyle::Broken | SubStyle::Cite(true) => md::REF | layout::BROKEN,
                             _ => md::REF,
                         };
                         push(&sub.text, flags);
@@ -563,11 +547,7 @@ impl Editor {
                 subs.push(Sub {
                     range: r,
                     text: shown.unwrap_or_else(|| src.to_string()),
-                    style: if broken {
-                        SubStyle::Broken
-                    } else {
-                        SubStyle::Pill
-                    },
+                    style: SubStyle::Cite(broken),
                 });
             } else if seg.flags & md::MATH != 0
                 && let Some(p @ Picture::Ready(img)) =
@@ -632,6 +612,7 @@ impl Editor {
                 SubStyle::Pill => 0.hash(&mut h),
                 SubStyle::Broken => 1.hash(&mut h),
                 SubStyle::Note => 2.hash(&mut h),
+                SubStyle::Cite(b) => (3, b).hash(&mut h),
                 SubStyle::Math(p) => pic(p, &mut h),
             }
         }
@@ -1359,8 +1340,7 @@ impl Editor {
         }
         let l = line_at(tops, y);
         let top = tops[l];
-        let (hl, al) = (self.line_of(self.head), self.line_of(self.anchor));
-        if self.revealed(l, hl, al) {
+        if self.show_markdown {
             return None;
         }
         let subs = self.extras(l).subs;
@@ -1434,15 +1414,14 @@ impl Editor {
             return false;
         }
         let l = line_at(tops, y);
-        let (hl, al) = (self.line_of(self.head), self.line_of(self.anchor));
-        if self.lines[l].kind == Kind::Meta && !self.revealed(l, hl, al) {
+        if self.lines[l].kind == Kind::Meta {
             cx.emit(EditorEvent::EditProperties);
             return true;
         }
         let Some(b) = self.block_at(l).cloned() else {
             return false;
         };
-        if !widget(&b.block) || self.revealed(l, hl, al) {
+        if !widget(&b.block) {
             return false;
         }
         // A citation or footnote in its caption opens its own dialog.
@@ -1718,7 +1697,6 @@ impl Editor {
         let hover_line = (tops_ok && in_column && b.contains(&m) && self.drag.is_none())
             .then(|| line_at(&self.view.tops, my.max(0.)));
         let hovered = hover_line.and_then(|l| self.block_at(l).cloned());
-        let (hl, al) = (self.line_of(self.head), self.line_of(self.anchor));
         // What hovering the line says without a button: a bad equation, the properties card.
         let mut line_tip = None;
         if let Some(l) = hover_line
@@ -1730,7 +1708,7 @@ impl Editor {
                     let y = top_of(self, l) + s.pad_top + (s.lh - 22.) / 2.;
                     button(tx - 34., y, "#", Hot::HeadingLevel(l), &mut hot);
                 }
-                Kind::Meta if !self.revealed(l, hl, al) => {
+                Kind::Meta if !self.show_markdown => {
                     line_tip = Some("Document properties: edit title, author and more")
                 }
                 _ => {}
@@ -1741,7 +1719,7 @@ impl Editor {
         {
             let first = blk.lines.start;
             let y = top_of(self, first);
-            let shown = !self.revealed(first, hl, al);
+            let shown = !self.show_markdown;
             button(
                 tx - 34.,
                 y + 4.,
@@ -1989,10 +1967,6 @@ impl Editor {
             return None;
         }
         let p = self.offset_at(m, window);
-        let (hl, al) = (self.line_of(self.head), self.line_of(self.anchor));
-        if self.revealed(self.line_of(p), hl, al) {
-            return None;
-        }
         let (range, _, url) = self.link_at(p)?;
         Some((range, url))
     }
@@ -2093,12 +2067,31 @@ impl Editor {
             } => (caption, y + 10. + row_h * *rows as f32 + 8.),
             _ => return None,
         };
-        let x0 = self.view.text_x + (self.view.width - caption.width().as_f32()) / 2.;
-        if !(top..top + 18.).contains(&p.y.as_f32()) {
+        // The wrapped row under the pointer, centered as `element::paint` draws it.
+        let ul = &caption.unwrapped_layout;
+        let mut starts = vec![0];
+        starts.extend(
+            caption
+                .wrap_boundaries()
+                .iter()
+                .map(|b| ul.runs[b.run_ix].glyphs[b.glyph_ix].index),
+        );
+        let dy = p.y.as_f32() - top;
+        if dy < 0. {
             return None;
         }
-        let i = caption
-            .index_for_x(gpui::px(p.x.as_f32() - x0))?
+        let row = (dy / layout::CAPTION_LH) as usize;
+        let start = *starts.get(row)?;
+        let (a, b) = (
+            ul.x_for_index(start).as_f32(),
+            starts
+                .get(row + 1)
+                .map_or(ul.width, |&e| ul.x_for_index(e))
+                .as_f32(),
+        );
+        let x0 = self.view.text_x + 12. + (self.view.width - 24. - (b - a)) / 2.;
+        let i = ul
+            .index_for_x(gpui::px(a + p.x.as_f32() - x0))?
             .checked_sub(prefix.len())?;
         let (_, pieces) = self.caption_pieces(&raw);
         let (_, r) = pieces.into_iter().find(|(shown, _)| shown.contains(&i))?;

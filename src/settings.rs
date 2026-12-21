@@ -169,9 +169,12 @@ pub fn problem(md: Option<&Path>) -> Option<String> {
         if bytes.iter().all(u8::is_ascii_whitespace) {
             return None;
         }
-        serde_json::from_slice::<Value>(bytes)
-            .err()
-            .map(|e| format!("The settings in {} are broken, so they're ignored: {e}", p.display()))
+        serde_json::from_slice::<Value>(bytes).err().map(|e| {
+            format!(
+                "The settings in {} are broken, so they're ignored: {e}",
+                p.display()
+            )
+        })
     })
 }
 

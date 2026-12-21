@@ -86,7 +86,11 @@ impl PropertiesDialog {
                 let f = cx.new(|cx| {
                     let f = TextField::new(placeholder, cx);
                     // The abstract's box takes several lines, like the original's text area.
-                    let mut f = if k == "abstract" { f.multiline(true) } else { f };
+                    let mut f = if k == "abstract" {
+                        f.multiline(true)
+                    } else {
+                        f
+                    };
                     f.set_text(&value, cx);
                     f
                 });

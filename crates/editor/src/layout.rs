@@ -34,8 +34,7 @@ impl Picture {
 pub struct Input<'a> {
     pub text: &'a str,
     pub kind: Kind,
-    /// Shows the line's Markdown marks (the cursor's line, or View → Markdown).
-    pub revealed: bool,
+    /// View → Markdown: shows every mark, in mono.
     pub show_markdown: bool,
     pub width: f32,
     /// The front matter's title, author and date, on its first line.
@@ -111,6 +110,8 @@ pub enum SubStyle {
     Pill,
     /// One that's broken (red).
     Broken,
+    /// A citation, drawn a little smaller; broken (red) if true.
+    Cite(bool),
     /// A footnote mark's number.
     Note,
     /// Inline math, typeset: drawn over the room its text leaves.
@@ -133,7 +134,7 @@ pub enum Widget {
     /// caption, centered at caption_y.
     Grid {
         pictures: Vec<(Picture, f32, f32, f32, f32)>,
-        caption: ShapedLine,
+        caption: WrappedLine,
         caption_y: f32,
     },
     /// A table: each column's x (and the right edge), the row height, its cells (row, column,
@@ -143,7 +144,7 @@ pub enum Widget {
         row_h: f32,
         rows: usize,
         cells: Vec<(usize, usize, f32, ShapedLine)>,
-        caption: ShapedLine,
+        caption: WrappedLine,
     },
     /// A display equation, centered under a bar with its badge and label; its number at the
     /// right.
@@ -170,7 +171,7 @@ pub enum Widget {
         top: f32,
         width: f32,
         height: f32,
-        caption: ShapedLine,
+        caption: WrappedLine,
         /// Where the picture sits: 0 left, 0.5 center, 1 right.
         align: f32,
     },
@@ -196,6 +197,9 @@ pub struct Shaped {
     pub widget: Widget,
     /// Inline pictures (typeset math): where they start in the shown text, and their size.
     pub images: Vec<(usize, Picture, f32, f32)>,
+    /// Text drawn smaller than the line (citations): where it starts in the shown text, its x
+    /// offset there, and the text.
+    pub labels: Vec<(usize, f32, ShapedLine)>,
 }
 
 struct Style {
@@ -360,6 +364,44 @@ fn run(len: usize, st: &Style, flags: u16) -> TextRun {
     r
 }
 
+/// A citation's text cut to fit `max` wide, ending `…` and its closing bracket: after its last
+/// whole citation (`;`) that fits, else its last whole word, else its last character.
+fn fit_cite(text: &str, max: f32, width: impl Fn(&str) -> f32) -> String {
+    if width(text) <= max {
+        return text.to_string();
+    }
+    let bracketed = (text.starts_with('(') && text.ends_with(')'))
+        || (text.starts_with('[') && text.ends_with(']'));
+    let close = if bracketed {
+        &text[text.len() - 1..]
+    } else {
+        ""
+    };
+    let body = &text[..text.len() - close.len()];
+    let cut = |i: usize| {
+        let head = body[..i].trim_end_matches([' ', ',']);
+        let gap = if head.ends_with(';') { " " } else { "" };
+        format!("{head}{gap}…{close}")
+    };
+    let words: Vec<usize> = body.match_indices(' ').map(|(i, _)| i).rev().collect();
+    let by_cite = words.iter().filter(|&&i| body[..i].ends_with(';'));
+    if let Some(s) = by_cite
+        .chain(&words)
+        .map(|&i| cut(i))
+        .find(|s| width(s) <= max)
+    {
+        return s;
+    }
+    // One long word: the most characters that fit.
+    let ends: Vec<usize> = body.char_indices().map(|(i, _)| i).skip(1).collect();
+    let n = ends.partition_point(|&i| width(&cut(i)) <= max);
+    cut(if n == 0 {
+        ends.first().copied().unwrap_or(body.len())
+    } else {
+        ends[n - 1]
+    })
+}
+
 /// A line out of sight (outside the focused section): no height, nothing drawn.
 pub fn hidden() -> Shaped {
     Shaped {
@@ -375,6 +417,7 @@ pub fn hidden() -> Shaped {
         rule: None,
         widget: Widget::None,
         images: Vec::new(),
+        labels: Vec::new(),
     }
 }
 
@@ -421,11 +464,30 @@ pub(crate) fn shape_line(
     ts.shape_line(text.into(), px(size), &[run], None)
 }
 
+/// A widget's caption line height.
+pub const CAPTION_LH: f32 = 18.;
+
+/// A widget's caption, wrapped to the widget's inner width (`width - 24`), and the height its
+/// rows past the first add.
+fn shape_caption(ts: &WindowTextSystem, text: String, width: f32) -> (WrappedLine, f32) {
+    let run = TextRun {
+        len: text.len(),
+        font: font(UI_FONT),
+        color: theme().muted,
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let c = shape_one(ts, text, 12., &[run], Some((width - 24.).max(20.)));
+    let extra = CAPTION_LH * c.wrap_boundaries().len() as f32;
+    (c, extra)
+}
+
 pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
     let t = theme();
     let mut st = style(inp.kind, inp.show_markdown);
     let (s, _) = base(inp.show_markdown);
-    let hidden = !inp.revealed && !inp.show_markdown;
+    let hidden = !inp.show_markdown;
     let text = inp.text;
     let mut out = Shaped {
         text: None,
@@ -440,12 +502,13 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
         rule: inp.tint.map(|c| (c, 3.)).or(st.rule),
         widget: Widget::None,
         images: Vec::new(),
+        labels: Vec::new(),
     };
 
     // Lines drawn whole as something else while their Markdown is hidden.
-    if hidden || (inp.kind == Kind::Fence && !inp.show_markdown) {
+    if hidden {
         let avail = inp.width - 24.;
-        let caption_line = |text: &str| shape_line(ts, text.to_string(), 13., UI_FONT, t.muted);
+        let caption_line = |text: &str| shape_caption(ts, text.to_string(), inp.width);
         match &inp.block {
             BlockInput::Collapsed => return self::hidden(),
             BlockInput::Grid {
@@ -475,10 +538,11 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                     }
                     y += row_h + gap;
                 }
-                out.height = y + 8. + 18. + 22.;
+                let (caption, extra) = caption_line(caption);
+                out.height = y + 8. + 18. + 22. + extra;
                 out.widget = Widget::Grid {
                     pictures: placed,
-                    caption: caption_line(caption),
+                    caption,
                     caption_y: y + 4.,
                 };
                 return out;
@@ -553,13 +617,14 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                     })
                     .collect();
                 let row_h = size * 1.9;
-                out.height = 10. + row_h * rows.len() as f32 + 8. + 18. + 14.;
+                let (caption, extra) = caption_line(caption);
+                out.height = 10. + row_h * rows.len() as f32 + 8. + 18. + 14. + extra;
                 out.widget = Widget::Table {
                     cols,
                     row_h,
                     rows: rows.len(),
                     cells,
-                    caption: caption_line(caption),
+                    caption,
                 };
                 return out;
             }
@@ -682,8 +747,8 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                         (_, BlockInput::Picture { caption, .. }) => caption.clone(),
                         _ => text[cap].to_string(),
                     };
-                    let caption = shape_line(ts, caption, 13., UI_FONT, t.muted);
-                    out.height = 6. + 12. + h + 8. + 18. + 12. + 10.;
+                    let (caption, extra) = shape_caption(ts, caption, inp.width);
+                    out.height = 6. + 12. + h + 8. + 18. + 12. + 10. + extra;
                     out.widget = Widget::Picture {
                         picture,
                         top: 18.,
@@ -714,21 +779,16 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                 // The language, small and to the right, on the code's band.
                 let lang = md::fence_of(text).map_or("", |f| f.2.trim_start());
                 let start = text.len() - lang.len();
-                let label = if inp.revealed && lang.is_empty() {
-                    "language"
-                } else {
-                    lang
-                };
                 let size = s * 0.68;
                 let run = TextRun {
-                    len: label.len(),
+                    len: lang.len(),
                     font: font(MONO_FONT),
                     color: t.muted,
                     background_color: None,
                     underline: None,
                     strikethrough: None,
                 };
-                let shaped = shape_one(ts, label.into(), size, &[run], None);
+                let shaped = shape_one(ts, lang.into(), size, &[run], None);
                 out.inset = (inp.width - 12. - shaped.width().as_f32()).max(0.);
                 out.text = Some(shaped);
                 out.map.push((start, 0, lang.len()));
@@ -868,7 +928,38 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
             // The piece shows as the sub's text, as one place for the cursor.
             out.map.push((sub.range.start, shown.len(), 0));
             let mut r = run(sub.text.len(), &st, 0);
+            let mut filler = None;
             match &sub.style {
+                SubStyle::Cite(broken) => {
+                    // A line's runs share one size: the citation is shaped apart, smaller, and
+                    // drawn over non-breaking figure spaces as wide.
+                    let (size, color) = (
+                        st.size * 0.85,
+                        if *broken { t.danger } else { t.accent_ink },
+                    );
+                    let max = ((inp.width - st.inset) * 0.5).min(320.);
+                    let text = fit_cite(&sub.text, max, |s| {
+                        shape_line(ts, s.to_string(), size, UI_FONT, color)
+                            .width()
+                            .as_f32()
+                    });
+                    let label = shape_line(ts, text, size, UI_FONT, color);
+                    let space = shape_line(ts, "\u{2007}".into(), st.size, UI_FONT, t.ink)
+                        .width()
+                        .as_f32()
+                        .max(1.);
+                    let w = label.width().as_f32() + 4.;
+                    let n = (w / space).ceil().max(1.) as usize;
+                    out.labels
+                        .push((shown.len(), (n as f32 * space - w) / 2. + 2., label));
+                    r.font = font(UI_FONT);
+                    r.background_color = Some(if *broken {
+                        t.danger.opacity(0.12)
+                    } else {
+                        t.hover
+                    });
+                    filler = Some("\u{2007}".repeat(n));
+                }
                 SubStyle::Pill | SubStyle::Broken => {
                     let broken = matches!(sub.style, SubStyle::Broken);
                     r.font = font(UI_FONT);
@@ -895,7 +986,9 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                     }
                 }
             }
-            shown.push_str(&sub.text);
+            let piece = filler.as_deref().unwrap_or(&sub.text);
+            r.len = piece.len();
+            shown.push_str(piece);
             runs.push(r);
             skip_to = sub.range.end;
             continue;
@@ -1060,5 +1153,29 @@ impl Shaped {
             out.push((self.x_of(s, row), y, x1, y + self.lh));
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fit_cite;
+
+    fn fit(text: &str, max: usize) -> String {
+        fit_cite(text, max as f32, |s| s.chars().count() as f32)
+    }
+
+    #[test]
+    fn cuts_citations_whole_then_words_then_characters() {
+        assert_eq!(fit("(Smith 2020)", 12), "(Smith 2020)");
+        assert_eq!(
+            fit("(Smith 2020; Jones and Brown 2021; Lee 2019)", 30),
+            "(Smith 2020; …)"
+        );
+        assert_eq!(
+            fit("(A very long title of a book, 2020)", 16),
+            "(A very long…)"
+        );
+        assert_eq!(fit("Smith et al. (2020)", 10), "Smith et…");
+        assert_eq!(fit("[Supercalifragilistic]", 8), "[Super…]");
     }
 }

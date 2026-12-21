@@ -9,7 +9,9 @@ use crate::ui::{modal, peanut};
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Help {
     /// `navigation`: the Navigation tab is shown, not Writing.
-    Shortcuts { navigation: bool },
+    Shortcuts {
+        navigation: bool,
+    },
     CheatSheet,
     About,
 }
@@ -123,7 +125,7 @@ const NAVIGATION: &[Section] = &[
     (
         "View",
         &[
-            ("⌘/", "Markdown"),
+            ("⌃⌘M", "Markdown"),
             ("⌘R", "Preview"),
             ("⌥⌘Y", "Hide all panes / restore"),
             ("⌘=  ⌘-  ⌘0", "Zoom in / out / to fit"),
@@ -139,10 +141,13 @@ const NAVIGATION: &[Section] = &[
             ("⌘P", "Go to a heading"),
             ("⌘↑  ⌘↓", "Previous / next heading (⇧ selects)"),
             ("J  K", "Next / previous section (in the outline)"),
-            ("⇧⌘]  ⇧⌘[", "Next / previous top-level section (in the outline)"),
+            (
+                "⇧⌘]  ⇧⌘[",
+                "Next / previous top-level section (in the outline)",
+            ),
             ("←  →", "Fewer / more heading levels (in the outline)"),
-            ("↩", "Go to the heading (in the outline)"),
-            ("Esc", "Leave the outline"),
+            ("↩", "Edit below the heading (in the outline)"),
+            ("Esc", "Focus the outline (from the editor)"),
         ],
     ),
 ];
@@ -379,7 +384,9 @@ impl Workspace {
                 .track_focus(focus)
                 // Tab, ⌃Tab (either with ⇧) switch the shortcuts' tabs, not fields or the ribbon's.
                 .on_action(cx.listener(|this, _: &NextTab, _, cx| this.switch_shortcuts_tab(cx)))
-                .on_action(cx.listener(|this, _: &PreviousTab, _, cx| this.switch_shortcuts_tab(cx)))
+                .on_action(
+                    cx.listener(|this, _: &PreviousTab, _, cx| this.switch_shortcuts_tab(cx)),
+                )
                 .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
                     if matches!(e.keystroke.key.as_str(), "escape" | "enter") {
                         this.close_help(window, cx);

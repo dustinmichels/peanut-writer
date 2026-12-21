@@ -1114,7 +1114,14 @@ mod tests {
     #[test]
     fn numbering_samples() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/numbering");
-        for name in ["basics", "captions", "code", "images", "lists-and-quotes", "white-space"] {
+        for name in [
+            "basics",
+            "captions",
+            "code",
+            "images",
+            "lists-and-quotes",
+            "white-space",
+        ] {
             let md = std::fs::read_to_string(dir.join(format!("{name}.md"))).unwrap();
             let want = std::fs::read_to_string(dir.join(format!("{name}.want"))).unwrap();
             let mut got = String::new();
@@ -1125,7 +1132,11 @@ mod tests {
                 }
                 if x.kind == Kind::Figure {
                     if x.pictures.len() > 1 {
-                        f.push(format!("pictures={} columns={}", x.pictures.len(), x.columns));
+                        f.push(format!(
+                            "pictures={} columns={}",
+                            x.pictures.len(),
+                            x.columns
+                        ));
                     }
                     if x.width > 0. {
                         f.push(format!("width={}", x.width));

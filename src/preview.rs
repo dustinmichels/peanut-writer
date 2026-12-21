@@ -238,7 +238,11 @@ impl Preview {
 
     /// Zooms, keeping the line at the top where it was (the editor's, when linked).
     fn set_zoom(&mut self, zoom: Zoom, cx: &mut Context<Self>) {
-        let line = interpolate(&self.anchors(), f32::from(-self.scroll.offset().y) + 12., true);
+        let line = interpolate(
+            &self.anchors(),
+            f32::from(-self.scroll.offset().y) + 12.,
+            true,
+        );
         self.zoom = zoom;
         self.scroll_to_line(line, cx);
     }
@@ -344,7 +348,9 @@ impl Preview {
                 (at, p.marks.as_slice())
             })
             .collect();
-        cx.emit(PreviewEvent::Picked(picked_line(&column, ix, x_pt, y_pt, scale)));
+        cx.emit(PreviewEvent::Picked(picked_line(
+            &column, ix, x_pt, y_pt, scale,
+        )));
     }
 }
 

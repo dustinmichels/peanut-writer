@@ -18,7 +18,9 @@ use crate::{
 pub enum SettingsEvent {
     /// The settings changed (written to their files); with `reformat`, Auto format turned on
     /// or how it formats changed, so the document is formatted now to show it.
-    Changed { reformat: bool },
+    Changed {
+        reformat: bool,
+    },
     Close,
 }
 

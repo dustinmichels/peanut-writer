@@ -27,17 +27,24 @@ pub(super) struct History {
 }
 
 /// A version name field: Return saves under its name, Esc closes the ribbon's.
-fn name_field(window: &mut Window, cx: &mut Context<Workspace>) -> (Entity<TextField>, Subscription) {
+fn name_field(
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> (Entity<TextField>, Subscription) {
     let field = cx.new(|cx| TextField::new("Name this version", cx));
-    let sub = cx.subscribe_in(&field, window, |this, field, e: &TextFieldEvent, w, cx| match e {
-        TextFieldEvent::Submit { .. } => this.save_version(field.clone(), w, cx),
-        TextFieldEvent::Cancel => {
-            this.history.naming = false;
-            this.editor.focus_handle(cx).focus(w, cx);
-            cx.notify();
-        }
-        _ => cx.notify(),
-    });
+    let sub = cx.subscribe_in(
+        &field,
+        window,
+        |this, field, e: &TextFieldEvent, w, cx| match e {
+            TextFieldEvent::Submit { .. } => this.save_version(field.clone(), w, cx),
+            TextFieldEvent::Cancel => {
+                this.history.naming = false;
+                this.editor.focus_handle(cx).focus(w, cx);
+                cx.notify();
+            }
+            _ => cx.notify(),
+        },
+    );
     (field, sub)
 }
 
@@ -67,7 +74,12 @@ impl Workspace {
         self.remember("versions", Some(self.show_versions), cx);
     }
 
-    pub(super) fn set_versions_shown(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn set_versions_shown(
+        &mut self,
+        on: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.show_versions = on;
         if self.show_versions {
             self.refresh_history(cx);
@@ -91,7 +103,10 @@ impl Workspace {
     fn toggle_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.history.naming = !self.history.naming;
         if self.history.naming {
-            let (field, _) = self.history.draft.get_or_insert_with(|| name_field(window, cx));
+            let (field, _) = self
+                .history
+                .draft
+                .get_or_insert_with(|| name_field(window, cx));
             field.focus_handle(cx).focus(window, cx);
         }
         cx.notify();
@@ -222,7 +237,9 @@ impl Workspace {
                         this.note_files();
                         this.typeset(window, cx);
                         this.toast(
-                            format!("Opened the version “{name}”. The text it replaced is in backups."),
+                            format!(
+                                "Opened the version “{name}”. The text it replaced is in backups."
+                            ),
                             super::Tone::Success,
                             Vec::new(),
                             cx,

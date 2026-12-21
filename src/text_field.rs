@@ -8,8 +8,7 @@ use gpui::{
     ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable,
     GlobalElementId, KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, PaintQuad, Pixels, Point, SharedString, Style, TextRun, UTF16Selection,
-    UnderlineStyle, Window, WrappedLine, actions, div, fill, point, prelude::*, px, relative,
-    size,
+    UnderlineStyle, Window, WrappedLine, actions, div, fill, point, prelude::*, px, relative, size,
 };
 use theme::theme;
 use unicode_segmentation::UnicodeSegmentation;
@@ -285,7 +284,12 @@ impl TextField {
         self.edit("", window, cx)
     }
 
-    fn delete_word_left(&mut self, _: &DeleteWordLeft, window: &mut Window, cx: &mut Context<Self>) {
+    fn delete_word_left(
+        &mut self,
+        _: &DeleteWordLeft,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.selected_range.is_empty() {
             self.select_to(self.previous_word(self.cursor_offset()), cx)
         }
@@ -336,14 +340,16 @@ impl TextField {
 
     fn undo(&mut self, _: &Undo, _: &mut Window, cx: &mut Context<Self>) {
         if let Some((text, sel)) = self.undo.pop() {
-            self.redo.push((self.content.clone(), self.selected_range.clone()));
+            self.redo
+                .push((self.content.clone(), self.selected_range.clone()));
             self.restore(text, sel, cx);
         }
     }
 
     fn redo(&mut self, _: &Redo, _: &mut Window, cx: &mut Context<Self>) {
         if let Some((text, sel)) = self.redo.pop() {
-            self.undo.push((self.content.clone(), self.selected_range.clone()));
+            self.undo
+                .push((self.content.clone(), self.selected_range.clone()));
             self.restore(text, sel, cx);
         }
     }
@@ -823,14 +829,17 @@ impl Element for TextElement {
             });
             let rows: usize = window
                 .text_system()
-                .shape_text(text.clone(), font_size, std::slice::from_ref(&run), width, None)
+                .shape_text(
+                    text.clone(),
+                    font_size,
+                    std::slice::from_ref(&run),
+                    width,
+                    None,
+                )
                 .map_or(1, |lines| {
                     lines.iter().map(|l| l.wrap_boundaries.len() + 1).sum()
                 });
-            size(
-                width.unwrap_or_default(),
-                lh * (rows as f32).max(MIN_ROWS),
-            )
+            size(width.unwrap_or_default(), lh * (rows as f32).max(MIN_ROWS))
         });
         (id, ())
     }

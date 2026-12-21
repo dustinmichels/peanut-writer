@@ -9,7 +9,7 @@ abstract: Peanut Writer feels like a word processor but keeps your words in plai
 
 # Writing
 
-Type on the left; the page on the right updates as you go. Use the **Home** tab for _emphasis_, headings and lists, or type Markdown directly — whatever you prefer.[^1] Everything you see here is plain text underneath: switch to **View → Markdown** (⌘/) to peek.
+Type on the left; the page on the right updates as you go. Use the **Home** tab for _emphasis_, headings and lists, or type Markdown directly — whatever you prefer.[^1] Everything you see here is plain text underneath: switch to **View → Markdown** (⌃⌘M) to peek.
 
 Paragraphs are separated by a blank line. Headings come in three sizes, and the ones you use become the document's outline.
 

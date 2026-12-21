@@ -140,7 +140,7 @@ impl TableDialog {
             |x| x.number,
         );
         let caption = cx.new(|cx| {
-            let mut f = TextField::new("What the table shows", cx);
+            let mut f = TextField::new("What the table shows", cx).multiline(false);
             f.set_text(item.as_ref().map_or("", |x| &x.caption), cx);
             f
         });

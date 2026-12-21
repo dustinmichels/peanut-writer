@@ -157,7 +157,7 @@ impl FigureDialog {
             ));
         }
         let caption = cx.new(|cx| {
-            let mut f = TextField::new("Describe the picture", cx);
+            let mut f = TextField::new("Describe the picture", cx).multiline(false);
             f.set_text(&item.caption, cx);
             f
         });

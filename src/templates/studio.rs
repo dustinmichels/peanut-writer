@@ -376,8 +376,18 @@ fn peers<'a>(
     picked: &'a Region,
     headings: usize,
 ) -> impl Iterator<Item = &'a Region> + 'a {
-    let last = if headings == 0 { u32::MAX } else { headings as u32 };
-    let level = move |r: &Region| if r.kind == "heading" { r.level.min(last) } else { 0 };
+    let last = if headings == 0 {
+        u32::MAX
+    } else {
+        headings as u32
+    };
+    let level = move |r: &Region| {
+        if r.kind == "heading" {
+            r.level.min(last)
+        } else {
+            0
+        }
+    };
     elements.iter().filter(move |r| {
         r.kind == picked.kind && level(r) == level(picked) && !inspector::same_element(r, picked)
     })
@@ -757,7 +767,11 @@ impl TemplateStudio {
         self.margin_guides = !self.margin_guides;
         // The guides are numbered afresh; a margin being dragged is dropped.
         self.guide = None;
-        if self.drag.as_ref().is_some_and(|d| d.guide.key.starts_with("margin")) {
+        if self
+            .drag
+            .as_ref()
+            .is_some_and(|d| d.guide.key.starts_with("margin"))
+        {
             self.drag = None;
         }
         cx.notify();
@@ -996,7 +1010,9 @@ impl TemplateStudio {
                     .text_color(t.ink)
                     .text_size(px(11.))
                     .whitespace_nowrap()
-                    .when(!active, |d| d.opacity(0.).group_hover(name.clone(), |s| s.opacity(1.)))
+                    .when(!active, |d| {
+                        d.opacity(0.).group_hover(name.clone(), |s| s.opacity(1.))
+                    })
                     .child(g.label(value)),
             )
             .tooltip(tooltip(format!(
@@ -1155,7 +1171,10 @@ impl TemplateStudio {
             let top = Value::from(self.theme().margin_top);
             self.set_all(
                 "margins".into(),
-                MARGINS.iter().map(|p| (p.to_string(), top.clone())).collect(),
+                MARGINS
+                    .iter()
+                    .map(|p| (p.to_string(), top.clone()))
+                    .collect(),
                 window,
                 cx,
             );
@@ -1179,14 +1198,18 @@ impl TemplateStudio {
         if all {
             d = d.child(row(
                 "Margins",
-                btn("studio-link-margins", if linked { "All sides" } else { "Each side" }, false)
-                    .when(linked, |d| d.bg(t.active).border_color(t.accent))
-                    .tooltip(tooltip(if linked {
-                        "Unlink Margins: set each margin on its own"
-                    } else {
-                        "Link Margins: use one margin for all four sides"
-                    }))
-                    .on_click(cx.listener(|this, _, window, cx| this.toggle_linked(window, cx))),
+                btn(
+                    "studio-link-margins",
+                    if linked { "All sides" } else { "Each side" },
+                    false,
+                )
+                .when(linked, |d| d.bg(t.active).border_color(t.accent))
+                .tooltip(tooltip(if linked {
+                    "Unlink Margins: set each margin on its own"
+                } else {
+                    "Link Margins: use one margin for all four sides"
+                }))
+                .on_click(cx.listener(|this, _, window, cx| this.toggle_linked(window, cx))),
             ));
         }
         if linked {
@@ -1230,7 +1253,10 @@ impl TemplateStudio {
         let t = theme();
         let bullets = self.theme().bullets.clone();
         let n = bullets.len();
-        let edit = |this: &mut Self, f: &dyn Fn(&mut Vec<String>), window: &mut Window, cx: &mut Context<Self>| {
+        let edit = |this: &mut Self,
+                    f: &dyn Fn(&mut Vec<String>),
+                    window: &mut Window,
+                    cx: &mut Context<Self>| {
             let mut b = this.theme().bullets.clone();
             f(&mut b);
             this.set("/bullets".into(), Value::from(b), window, cx);
@@ -1266,9 +1292,14 @@ impl TemplateStudio {
                     .child(icon("x").size(px(13.)))
                     .tooltip(tooltip("Remove Level"))
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        edit(this, &|b| {
-                            b.remove(i);
-                        }, window, cx)
+                        edit(
+                            this,
+                            &|b| {
+                                b.remove(i);
+                            },
+                            window,
+                            cx,
+                        )
                     }))
             });
             d = d.child(row(
@@ -1285,9 +1316,16 @@ impl TemplateStudio {
             d = d.child(
                 div().pt(px(4.)).child(
                     btn("bullet-add", "Add a level", false)
-                        .tooltip(tooltip("Add Level: set the bullet for one more nesting level"))
+                        .tooltip(tooltip(
+                            "Add Level: set the bullet for one more nesting level",
+                        ))
                         .on_click(cx.listener(move |this, _, window, cx| {
-                            edit(this, &|b| b.push(b.last().cloned().unwrap_or("•".into())), window, cx)
+                            edit(
+                                this,
+                                &|b| b.push(b.last().cloned().unwrap_or("•".into())),
+                                window,
+                                cx,
+                            )
                         })),
                 ),
             );
@@ -1370,7 +1408,11 @@ impl TemplateStudio {
             return f.clone();
         }
         // What no color shows: the text's for a color, nothing for a fill.
-        let none = optional.then_some(if ptr.ends_with("Fill") { "None" } else { "Text's" });
+        let none = optional.then_some(if ptr.ends_with("Fill") {
+            "None"
+        } else {
+            "Text's"
+        });
         let f = cx.new(|cx| ColorField::new(value, "", cx).clearable(none));
         let p = ptr.to_string();
         self._subs.push(
@@ -1920,7 +1962,12 @@ mod tests {
             w: 1.,
             h: 1.,
         };
-        let els = [r("heading", 2, 1), r("heading", 2, 5), r("heading", 4, 9), r("text", 0, 2)];
+        let els = [
+            r("heading", 2, 1),
+            r("heading", 2, 5),
+            r("heading", 4, 9),
+            r("text", 0, 2),
+        ];
         let lines = |picked: &Region, n| peers(&els, picked, n).map(|p| p.line).collect::<Vec<_>>();
         // Levels past the theme's last are drawn as it.
         assert_eq!(lines(&els[0], 3), [5]);

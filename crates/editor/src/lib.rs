@@ -11,8 +11,8 @@ mod spell;
 use blocks as tree;
 mod widgets;
 
-pub use insert::{LOREM, SLASH_ITEMS, paste_table_from};
 pub use commands::Marks;
+pub use insert::{LOREM, SLASH_ITEMS, paste_table_from};
 pub use widgets::MathRenderer;
 use widgets::{Doc, Drag, Hot, Popup};
 
@@ -1038,8 +1038,164 @@ impl Editor {
         if let Some((r, text, p)) = self.beside_widget(&sel, &text) {
             return self.edit(vec![(r, text)], Some((p, p)), EditKind::Other, cx);
         }
-        let p = sel.start + text.len();
-        self.edit(vec![(sel, text)], Some((p, p)), EditKind::Other, cx);
+        self.replace_tidy(sel, text, EditKind::Other, cx);
+    }
+
+    /// Replaces r with text, as `tidy` has it; where the cursor ends up, if anything changed.
+    fn replace_tidy(
+        &mut self,
+        r: Range<usize>,
+        text: String,
+        kind: EditKind,
+        cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        let mut ranges = self.tidy(r, text.is_empty()).into_iter();
+        // None for a selection all inside lines drawn whole: they change by their dialogs.
+        let first = ranges.next()?;
+        let p = first.start + text.len();
+        let changes = std::iter::once((first, text))
+            .chain(ranges.map(|r| (r, String::new())))
+            .collect();
+        self.edit(changes, Some((p, p)), kind, cx);
+        Some(p)
+    }
+
+    /// The lines drawn whole as something else that line l is in (the front matter's card, a
+    /// widget, a rule or page break), while the Markdown's hidden: the cursor goes past them.
+    fn whole(&self, l: usize) -> Option<Range<usize>> {
+        if self.show_markdown {
+            return None;
+        }
+        match self.lines[l].kind {
+            Kind::Meta => Some(0..self.body_line()),
+            Kind::Rule => Some(l..l + 1),
+            _ => self
+                .block_at(l)
+                .filter(|b| widgets::widget(&b.block) || b.block == items::Block::PageBreak)
+                .map(|b| b.lines.clone()),
+        }
+    }
+
+    /// p, or if it's in lines drawn whole, past them the way it went (at the document's
+    /// edge, the block's edge, where typing goes beside it; never into the front matter).
+    fn past_whole(&self, p: usize, forward: bool) -> usize {
+        let Some(ls) = self.whole(self.line_of(p)) else {
+            return p;
+        };
+        if forward || (ls.start == 0 && self.lines[0].kind == Kind::Meta) {
+            match self.lines.get(ls.end) {
+                Some(next) => self.past_whole(next.start, true),
+                None => self.lines[ls.end - 1].end,
+            }
+        } else if ls.start > 0 {
+            self.past_whole(self.lines[ls.start - 1].end, false)
+        } else {
+            0
+        }
+    }
+
+    /// Line l's pieces while its Markdown's hidden (line-relative): the marks it hides
+    /// (`**`, a link's `](url)`), its styled spans, and the pieces drawn as other text.
+    fn pieces(&self, l: usize) -> (Vec<Range<usize>>, Vec<md::Span>, Vec<Range<usize>>) {
+        let kind = self.lines[l].kind;
+        if self.show_markdown || !widgets::prose(kind) {
+            return Default::default();
+        }
+        // As layout::shape hides them.
+        let text = self.line_text(l);
+        let pre = md::prefix_len(text, kind);
+        let end = match kind {
+            Kind::Heading(_) => md::heading_end(text).max(pre),
+            _ => text.len(),
+        };
+        let (segs, spans) = md::inline(text, pre..end);
+        let mut marks: Vec<_> = segs
+            .into_iter()
+            .filter(|s| s.flags & md::MARK != 0)
+            .map(|s| s.range)
+            .collect();
+        if pre > 0 && kind != Kind::Ordered {
+            marks.insert(0, 0..pre);
+        }
+        if end < text.len() {
+            marks.push(end..text.len());
+        }
+        let subs = self.extras(l).subs.into_iter().map(|s| s.range).collect();
+        (marks, spans, subs)
+    }
+
+    /// What deleting (or typing over) r takes while the Markdown's hidden: styled text whole
+    /// with its marks (when deleting), a piece drawn as other text whole, but never one mark
+    /// of a pair or part of the lines drawn whole. In order; none if nothing's left.
+    fn tidy(&self, mut r: Range<usize>, deleting: bool) -> Vec<Range<usize>> {
+        if self.show_markdown || r.is_empty() {
+            return vec![r];
+        }
+        for l in [self.line_of(r.start), self.line_of(r.end)] {
+            if let Some(ls) = self.whole(l) {
+                let b = self.lines[ls.start].start..self.lines[ls.end - 1].end;
+                if b.start < r.end && r.start < b.end && !(r.start <= b.start && b.end <= r.end) {
+                    if r.start >= b.start {
+                        r.start = b.end.min(r.end);
+                    } else {
+                        r.end = b.start;
+                    }
+                }
+            }
+        }
+        if r.is_empty() {
+            return Vec::new();
+        }
+        // Lines between the ends are taken whole, spans and all.
+        let (first, last) = (self.line_of(r.start), self.line_of(r.end));
+        let mut spans = Vec::new();
+        for l in if first == last {
+            vec![first]
+        } else {
+            vec![first, last]
+        } {
+            let at = self.lines[l].start;
+            let (_, sp, subs) = self.pieces(l);
+            for s in subs {
+                if at + s.start < r.end && r.start < at + s.end {
+                    r = r.start.min(at + s.start)..r.end.max(at + s.end);
+                }
+            }
+            spans.extend(sp.into_iter().map(|s| {
+                let o = at + s.outer.start..at + s.outer.end;
+                (o.start + s.open..o.end - s.close, o)
+            }));
+        }
+        let within = |a: &Range<usize>, r: &Range<usize>| r.start <= a.start && a.end <= r.end;
+        // Deleting a span's whole text takes its marks (and so on out, for nested spans).
+        while deleting
+            && let Some((_, o)) = spans.iter().find(|(i, o)| {
+                within(i, &r) && !within(o, &r) && o.start < r.end && r.start < o.end
+            })
+        {
+            r = r.start.min(o.start)..r.end.max(o.end);
+        }
+        // Marks of spans only partly in r stay.
+        let mut keep: Vec<Range<usize>> = spans
+            .iter()
+            .filter(|(_, o)| !within(o, &r))
+            .flat_map(|(i, o)| [o.start..i.start, i.end..o.end])
+            .map(|m| m.start.max(r.start)..m.end.min(r.end))
+            .filter(|m| m.start < m.end)
+            .collect();
+        keep.sort_by_key(|m| m.start);
+        let mut out = Vec::new();
+        let mut at = r.start;
+        for m in keep {
+            if m.start > at {
+                out.push(at..m.start);
+            }
+            at = at.max(m.end);
+        }
+        if at < r.end {
+            out.push(at..r.end);
+        }
+        out
     }
 
     /// Keep a blank line between newly inserted prose and each neighboring widget.
@@ -1528,8 +1684,8 @@ impl Editor {
                 .map(|(_, l, _)| l.clone())
                 .collect()
         };
-        let notes_after = !self.doc.notes.notes.is_empty()
-            || changes.iter().any(|(_, s)| s.contains("[^"));
+        let notes_after =
+            !self.doc.notes.notes.is_empty() || changes.iter().any(|(_, s)| s.contains("[^"));
         if gone.is_empty() && !(follow && notes_after) {
             return self.edit_raw(changes, sel, kind, cx);
         }
@@ -1642,6 +1798,11 @@ impl Editor {
     }
 
     fn move_to(&mut self, offset: usize, extend: bool, cx: &mut Context<Self>) {
+        let offset = if extend {
+            offset
+        } else {
+            self.past_whole(offset, offset >= self.head)
+        };
         let anchor = if extend { self.anchor } else { offset };
         self.select(anchor, offset, cx);
     }
@@ -1674,29 +1835,53 @@ impl Editor {
         .detach();
     }
 
+    /// The offset a character before p: past the hidden marks before it, and a piece drawn
+    /// as other text whole.
     fn prev_boundary(&self, p: usize) -> usize {
         let l = self.line_of(p);
         let start = self.lines[l].start;
-        if p == start {
-            return p.saturating_sub(1);
+        let (marks, _, subs) = self.pieces(l);
+        let mut c = p - start;
+        while let Some(m) = marks.iter().find(|m| m.end == c && !m.is_empty()) {
+            c = m.start;
         }
-        let text = &self.text[start..p];
+        if c == 0 {
+            return start.saturating_sub(1);
+        }
+        let b = self.text[start..start + c]
+            .grapheme_indices(true)
+            .next_back()
+            .map_or(0, |(i, _)| i);
         start
-            + text
-                .grapheme_indices(true)
-                .next_back()
-                .map_or(0, |(i, _)| i)
+            + subs
+                .iter()
+                .find(|s| s.start < c && c <= s.end)
+                .map_or(b, |s| s.start)
     }
 
+    /// The offset a character after p: past the hidden marks after it, and a piece drawn as
+    /// other text whole.
     fn next_boundary(&self, p: usize) -> usize {
-        let line = &self.lines[self.line_of(p)];
+        let l = self.line_of(p);
+        let line = &self.lines[l];
+        let (marks, _, subs) = self.pieces(l);
+        let mut c = p - line.start;
+        while let Some(m) = marks.iter().find(|m| m.start == c && !m.is_empty()) {
+            c = m.end;
+        }
+        let p = line.start + c;
         if p >= line.end {
             return (p + 1).min(self.text.len());
         }
-        p + self.text[p..line.end]
+        let n = self.text[p..line.end]
             .graphemes(true)
             .next()
-            .map_or(1, str::len)
+            .map_or(1, str::len);
+        line.start
+            + subs
+                .iter()
+                .find(|s| s.start <= c && c < s.end)
+                .map_or(c + n, |s| s.end)
     }
 
     fn word_left(&self, p: usize) -> usize {
@@ -1772,13 +1957,12 @@ impl Editor {
         })
     }
 
-    fn key(&mut self, l: usize, head_line: usize, anchor_line: usize) -> u64 {
+    fn key(&mut self, l: usize) -> u64 {
         let extras = self.extras_key(l);
         let line = &self.lines[l];
-        let revealed = self.revealed(l, head_line, anchor_line);
         let hidden = self.hidden(l);
         let picture = match line.kind {
-            Kind::Image if !revealed => self
+            Kind::Image if !self.show_markdown => self
                 .picture_url(l)
                 .and_then(|u| self.pictures.get(&*u))
                 .map_or(0, Picture::key),
@@ -1786,7 +1970,6 @@ impl Editor {
         };
         hash((
             line.hash,
-            revealed,
             self.show_markdown,
             self.view.width.to_bits(),
             picture,
@@ -1797,8 +1980,7 @@ impl Editor {
 
     /// Line l's layout, shaped now if the cache doesn't have it.
     fn shaped(&mut self, l: usize, window: &Window) -> Rc<Shaped> {
-        let (hl, al) = (self.line_of(self.head), self.line_of(self.anchor));
-        let key = self.key(l, hl, al);
+        let key = self.key(l);
         let shaped = match self.view.cache.get(&key) {
             Some(s) => s.clone(),
             None if self.hidden(l) => {
@@ -1812,7 +1994,6 @@ impl Editor {
                 let input = layout::Input {
                     text: &self.text[line.start..line.end],
                     kind: line.kind,
-                    revealed: self.revealed(l, hl, al),
                     show_markdown: self.show_markdown,
                     width: self.view.width,
                     meta: (l == 0 && line.kind == Kind::Meta).then(|| self.meta.clone()),
@@ -1931,10 +2112,9 @@ impl Editor {
         }
 
         // Heights of lines whose layout is cached; the rest keep their estimates.
-        let (hl, al) = (self.line_of(self.head), self.line_of(self.anchor));
         let mut stale = Vec::new();
         for l in 0..self.lines.len() {
-            let key = self.key(l, hl, al);
+            let key = self.key(l);
             if self.view.keys[l] != key {
                 match self.view.cache.get(&key) {
                     Some(s) => {
@@ -2007,7 +2187,7 @@ impl Editor {
         }
 
         // Firm up some off-screen heights each frame.
-        stale.retain(|&l| self.view.keys[l] != self.key(l, hl, al));
+        stale.retain(|&l| self.view.keys[l] != self.key(l));
         if !stale.is_empty() {
             let start = stale.partition_point(|&l| l < self.view.background);
             for &l in stale[start..]
@@ -2172,7 +2352,10 @@ impl Editor {
                 ));
             }
             let first = self.search.partition_point(|m| m.end < line.start);
-            for m in self.search[first..].iter().take_while(|m| m.start <= line.end) {
+            for m in self.search[first..]
+                .iter()
+                .take_while(|m| m.start <= line.end)
+            {
                 let (a, e) = (m.start.max(line.start), m.end.min(line.end));
                 for (x0, y0, x1, y1) in s.rects(a - line.start..e - line.start, false, width) {
                     quads.push(gpui::fill(
@@ -2183,7 +2366,10 @@ impl Editor {
             }
             if let Some(needle) = needle
                 && s.text.is_some()
-                && matches!(s.widget, layout::Widget::None | layout::Widget::Bullet { .. })
+                && matches!(
+                    s.widget,
+                    layout::Widget::None | layout::Widget::Bullet { .. }
+                )
             {
                 let text = &self.text[line.start..line.end];
                 for (i, _) in text.match_indices(needle) {
@@ -2471,20 +2657,18 @@ impl Editor {
         let mut r = self.sel();
         if r.is_empty() {
             let p = target(self);
+            // Up against lines drawn whole, nothing goes (they go by their ×).
+            if self.whole(self.line_of(p)).is_some() {
+                return;
+            }
             r = self.head.min(p)..self.head.max(p);
         }
-        let r = self.guard(r);
         let kind = if forward {
             EditKind::DeleteForward
         } else {
             EditKind::DeleteBack
         };
-        self.edit(
-            vec![(r.clone(), String::new())],
-            Some((r.start, r.start)),
-            kind,
-            cx,
-        );
+        self.replace_tidy(self.guard(r), String::new(), kind, cx);
     }
 
     /// ⌘⌫ in a code block, quote or callout asks to delete it whole (with the blank lines after
@@ -2801,11 +2985,9 @@ impl Editor {
             return;
         }
         let p = self.offset_at(ev.position, window);
-        let (hl, al) = (self.line_of(self.head), self.line_of(self.anchor));
-        let l = self.line_of(p);
         if ev.click_count == 1
             && !ev.modifiers.shift
-            && !self.revealed(l, hl, al)
+            && !self.show_markdown
             && let Some((range, text, url)) = self.link_at(p)
         {
             cx.emit(EditorEvent::LinkClicked { range, text, url });
@@ -2907,9 +3089,7 @@ impl Editor {
                 .card
                 .as_ref()
                 .is_some_and(|(r, ..)| r.dilate(gpui::px(6.)).contains(&ev.position));
-            let link = self
-                .link_under(ev.position, window)
-                .map(|(r, _)| r.start);
+            let link = self.link_under(ev.position, window).map(|(r, _)| r.start);
             let sig = hash((line, button, sub, on_card, link));
             if sig != self.hover {
                 self.hover = sig;
@@ -2919,7 +3099,10 @@ impl Editor {
         if let Some(at) = self.press
             && ev.dragging()
         {
-            let (dx, dy) = ((ev.position.x - at.x).as_f32(), (ev.position.y - at.y).as_f32());
+            let (dx, dy) = (
+                (ev.position.x - at.x).as_f32(),
+                (ev.position.y - at.y).as_f32(),
+            );
             if dx.hypot(dy) < 4. {
                 return;
             }
@@ -3095,6 +3278,11 @@ impl gpui::EntityInputHandler for Editor {
         {
             self.edit(vec![(range, insert)], Some((at, at)), EditKind::Other, cx);
             at
+        } else if self.marked.is_none() {
+            match self.replace_tidy(r, text.to_string(), kind, cx) {
+                Some(p) => p,
+                None => return,
+            }
         } else {
             self.edit(vec![(r, text.to_string())], Some((p, p)), kind, cx);
             p
@@ -3400,6 +3588,45 @@ mod tests {
     }
 
     #[gpui::test]
+    fn hidden_marks_stay_whole(cx: &mut gpui::TestAppContext) {
+        cx.update(init);
+        let (editor, cx) =
+            cx.add_window_view(|window, cx| Editor::new("a **bo** [x](u)\n\n---\n\nz", window, cx));
+        cx.update(|window, cx| window.focus(&editor.focus_handle(cx), cx));
+        let text =
+            |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |e, _| e.text().to_string());
+        let head = |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |e, _| e.head);
+        // Right steps over the hidden `**`: one press past "a ", one past "b".
+        editor.update(cx, |e, cx| e.select_range(2..2, cx));
+        cx.simulate_keystrokes("right");
+        assert_eq!(head(cx), 5);
+        // Backspace after "bo" (past the closing `**`) takes the "o" only.
+        editor.update(cx, |e, cx| e.select_range(8..8, cx));
+        cx.simulate_keystrokes("backspace");
+        assert_eq!(text(cx), "a **b** [x](u)\n\n---\n\nz");
+        // The last letter goes with its marks.
+        cx.simulate_keystrokes("backspace");
+        assert_eq!(text(cx), "a  [x](u)\n\n---\n\nz");
+        // A selection from plain text into the link keeps the link's opening `[`.
+        editor.update(cx, |e, cx| e.select_range(1..4, cx));
+        cx.simulate_input("Q");
+        assert_eq!(text(cx), "aQ[x](u)\n\n---\n\nz");
+        // Arrows go past the rule; Backspace up against it does nothing.
+        editor.update(cx, |e, cx| e.select_range(9..9, cx));
+        cx.simulate_keystrokes("right");
+        assert_eq!(head(cx), 14);
+        cx.simulate_keystrokes("backspace");
+        assert_eq!(text(cx), "aQ[x](u)\n\n---\n\nz");
+        // View → Markdown edits the source as is.
+        editor.update(cx, |e, cx| {
+            e.set_show_markdown(true, cx);
+            e.select_range(8..8, cx)
+        });
+        cx.simulate_keystrokes("backspace");
+        assert_eq!(text(cx), "aQ[x](u\n\n---\n\nz");
+    }
+
+    #[gpui::test]
     fn typing_lists_styles_and_undo(cx: &mut gpui::TestAppContext) {
         cx.update(init);
         let (editor, cx) = cx.add_window_view(|window, cx| Editor::new("- one", window, cx));
@@ -3601,7 +3828,8 @@ mod tests {
         let doc = "one\n[TOC]\ntwo\n\n```\nlast\n```";
         let (editor, cx) = open(cx, doc);
         cx.simulate_keystrokes("cmd-right cmd-right");
-        assert_eq!(state(&editor, cx).2, doc.find("\ntwo").unwrap());
+        // Past the table of contents: the cursor never rests on it.
+        assert_eq!(state(&editor, cx).2, doc.find("two").unwrap());
         cx.simulate_keystrokes("cmd-right cmd-shift-right");
         editor.read_with(cx, |e, _| assert_eq!(&e.text[e.sel()], "\n\n```\nlast"));
         cx.simulate_keystrokes("cmd-left");
@@ -3833,10 +4061,7 @@ mod tests {
         // Right after text the picture carries on its paragraph: no figure to keep apart.
         editor.update(cx, |e, cx| e.select_range(14..14, cx));
         editor.update(cx, |e, cx| e.insert_text("pasted", cx));
-        assert_eq!(
-            state(&editor, cx).0,
-            "\\pagebreak\n\nx\npasted![](x.png)"
-        );
+        assert_eq!(state(&editor, cx).0, "\\pagebreak\n\nx\npasted![](x.png)");
     }
 
     #[gpui::test]
@@ -4087,7 +4312,10 @@ mod tests {
     fn table_cells_read_as_text(cx: &mut gpui::TestAppContext) {
         let (editor, cx) = open(cx, "![Cap](a.png){#fig:a}\n\nSee[^n].\n\n[^n]: A note.");
         editor.read_with(cx, |e, _| {
-            assert_eq!(e.cell("**b** c"), ("b c".into(), vec![(1, md::BOLD), (2, 0)]));
+            assert_eq!(
+                e.cell("**b** c"),
+                ("b c".into(), vec![(1, md::BOLD), (2, 0)])
+            );
             assert_eq!(e.cell("@fig:a"), ("Figure 1".into(), vec![(8, md::REF)]));
             assert_eq!(
                 e.cell("@fig:zz"),
@@ -4104,7 +4332,10 @@ mod tests {
     fn dropping_text_beside_a_block(cx: &mut gpui::TestAppContext) {
         let (editor, cx) = open(cx, "\\pagebreak\n\nhello");
         editor.update(cx, |e, cx| e.drop_text(12..17, 11, false, cx));
-        assert_eq!(state(&editor, cx), ("\\pagebreak\n\nhello\n".into(), 12, 17));
+        assert_eq!(
+            state(&editor, cx),
+            ("\\pagebreak\n\nhello\n".into(), 12, 17)
+        );
         editor.update(cx, |e, cx| {
             e.set_text("\\pagebreak\n\nhello", cx);
             e.drop_text(12..17, 11, true, cx)
@@ -4119,7 +4350,8 @@ mod tests {
     fn slash_menu_pages(cx: &mut gpui::TestAppContext) {
         let (editor, cx) = open(cx, "");
         cx.simulate_input("/");
-        let selected = |cx: &mut Tcx| editor.read_with(cx, |e, _| e.popup.as_ref().map(|p| p.selected));
+        let selected =
+            |cx: &mut Tcx| editor.read_with(cx, |e, _| e.popup.as_ref().map(|p| p.selected));
         let n = editor.read_with(cx, |e, _| e.popup_items().map_or(0, |i| i.len()));
         assert!(n > 8);
         cx.simulate_keystrokes("pagedown");

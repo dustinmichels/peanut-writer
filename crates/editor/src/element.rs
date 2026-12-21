@@ -1,7 +1,8 @@
 //! Paints what `Editor::prepaint` laid out.
 
 use crate::Editor;
-use crate::layout::{MATH_BAR, Picture, Shaped, Widget};
+use crate::layout::{CAPTION_LH, MATH_BAR, Picture, Shaped, Widget};
+use gpui::WrappedLine;
 use gpui::{
     App, BorderStyle, Bounds, ContentMask, Corners, Edges, Element, ElementId, ElementInputHandler,
     Entity, GlobalElementId, InspectorElementId, LayoutId, PaintQuad, Pixels, Point, ShapedLine,
@@ -191,12 +192,27 @@ fn paint_line(x: f32, width: f32, y: f32, s: &Shaped, window: &mut Window, cx: &
                 .ok();
         }
     }
-    let centered = |line: &ShapedLine, cy: f32, window: &mut Window, cx: &mut App| {
-        let cw = f32::from(line.width());
+    // Smaller text, its baseline on the line's.
+    for (shown, dx, label) in &s.labels {
+        let (ix, iy) = s.pos_of_shown(*shown);
+        let own = (s.lh - f32::from(label.ascent + label.descent)) / 2. + f32::from(label.ascent);
+        label
+            .paint(
+                point(px(x + ix + dx), px(y + s.pad_top + iy + baseline - own)),
+                lh,
+                TextAlign::Left,
+                None,
+                window,
+                cx,
+            )
+            .ok();
+    }
+    // A caption, each wrapped row centered in the widget (its wrap width).
+    let centered = |line: &WrappedLine, cy: f32, window: &mut Window, cx: &mut App| {
         line.paint(
-            point(px(x + (width - cw) / 2.), px(cy)),
-            px(18.),
-            TextAlign::Left,
+            point(px(x + 12.), px(cy)),
+            px(CAPTION_LH),
+            TextAlign::Center,
             None,
             window,
             cx,
@@ -458,18 +474,7 @@ fn paint_line(x: f32, width: f32, y: f32, s: &Shaped, window: &mut Window, cx: &
                     .paint_image(b, b, Corners::all(px(6.)), img.clone(), 0, false)
                     .ok();
             }
-            let cw = f32::from(caption.width());
-            let cy = y + top + h + 8.;
-            caption
-                .paint(
-                    point(px(x + (width - cw) / 2.), px(cy)),
-                    px(18.),
-                    TextAlign::Left,
-                    None,
-                    window,
-                    cx,
-                )
-                .ok();
+            centered(caption, y + top + h + 8., window, cx);
         }
     }
 }

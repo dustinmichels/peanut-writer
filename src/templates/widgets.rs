@@ -376,7 +376,9 @@ pub fn slider(
                     let b = e.bounds;
                     let f =
                         f64::from((e.event.position.x - b.origin.x) / b.size.width).clamp(0., 1.);
-                    drag.update(cx, |b, cx| b.change(snap(min + f * (max - min), range), w, cx));
+                    drag.update(cx, |b, cx| {
+                        b.change(snap(min + f * (max - min), range), w, cx)
+                    });
                 }),
         )
         .child(nudge(format!("{id}-inc").into(), "+", step))
@@ -394,7 +396,12 @@ pub fn slider(
                 .border_color(t.border)
                 .bg(t.field)
                 .child(div().flex_1().min_w_0().child(field))
-                .child(div().text_size(px(11.)).text_color(t.muted).child(unit.to_string())),
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(t.muted)
+                        .child(unit.to_string()),
+                ),
         )
 }
 
@@ -827,8 +834,9 @@ impl Render for FontPicker {
                                     .when(i == selected, |d| d.bg(t.hover))
                                     .on_mouse_move(cx.listener(
                                         move |this, e: &gpui::MouseMoveEvent, _, cx| {
-                                            let moved = std::mem::replace(&mut this.pointer, e.position)
-                                                != e.position;
+                                            let moved =
+                                                std::mem::replace(&mut this.pointer, e.position)
+                                                    != e.position;
                                             if moved && this.selected != i {
                                                 this.selected = i;
                                                 cx.notify();

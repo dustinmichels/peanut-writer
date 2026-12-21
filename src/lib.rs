@@ -240,7 +240,12 @@ pub fn start_window(cx: &mut App) {
 /// What New (⌘N) starts with: a title, author and date already filled in, like the old app's
 /// New Document (which then asked where to save; here it stays untitled until saved).
 pub fn new_document_text() -> String {
-    document::fill_properties("", "Untitled", &document::default_author(), &document::today())
+    document::fill_properties(
+        "",
+        "Untitled",
+        &document::default_author(),
+        &document::today(),
+    )
 }
 
 /// New (⌘N): an untitled document in a window of its own, its front matter filled in.
@@ -350,7 +355,10 @@ pub fn open_path(path: &Path, cx: &mut App) {
             .any(|d| x.eq_ignore_ascii_case(d))
     });
     if !known {
-        let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
+        let name = path
+            .file_name()
+            .unwrap_or(path.as_os_str())
+            .to_string_lossy();
         report(
             &format!("{name} isn't a Peanut Writer, Markdown or text document"),
             cx,

@@ -1069,12 +1069,12 @@ impl Render for Peanut {
         let pose = self.pose(now);
         let (mx, my) = draw::mouth(&pose);
 
-        // The bubble goes on whichever side has more room: left to the strip's start, right
-        // to the window's edge.
+        // The bubble goes on whichever side has more room to the window's edge, over the tabs
+        // if need be: squeezed into the strip it wrapped tall and ran off the window's top.
         let bubble = self.said.as_ref().and_then(|(text, at)| {
             let age = now - at;
             (age < SAY_S).then(|| {
-                let left_room = x - BUBBLE_GAP;
+                let left_room = f32::from(strip.origin.x) + x - GAP - BUBBLE_GAP;
                 let right_room = f32::from(window.viewport_size().width)
                     - (f32::from(strip.origin.x) + x + STAGE_W)
                     - GAP

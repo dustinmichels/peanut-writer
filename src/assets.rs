@@ -207,17 +207,35 @@ impl AssetSource for Assets {
                 "../assets/icons/external-link.svg"
             ))),
             "icons/import.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/import.svg"))),
-            "icons/sparkles.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/sparkles.svg"))),
+            "icons/sparkles.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/sparkles.svg"
+            ))),
             "icons/info.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/info.svg"))),
             "icons/globe.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/globe.svg"))),
-            "icons/rotate-ccw.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/rotate-ccw.svg"))),
-            "icons/panel-left-open.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/panel-left-open.svg"))),
-            "icons/panel-right-open.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/panel-right-open.svg"))),
-            "icons/panel-right-close.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/panel-right-close.svg"))),
-            "icons/triangle-alert.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/triangle-alert.svg"))),
-            "icons/folder-search.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/folder-search.svg"))),
-            "icons/milestone.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/milestone.svg"))),
-            "icons/loader-circle.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icons/loader-circle.svg"))),
+            "icons/rotate-ccw.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/rotate-ccw.svg"
+            ))),
+            "icons/panel-left-open.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/panel-left-open.svg"
+            ))),
+            "icons/panel-right-open.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/panel-right-open.svg"
+            ))),
+            "icons/panel-right-close.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/panel-right-close.svg"
+            ))),
+            "icons/triangle-alert.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/triangle-alert.svg"
+            ))),
+            "icons/folder-search.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/folder-search.svg"
+            ))),
+            "icons/milestone.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/milestone.svg"
+            ))),
+            "icons/loader-circle.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/loader-circle.svg"
+            ))),
             _ => None,
         })
     }

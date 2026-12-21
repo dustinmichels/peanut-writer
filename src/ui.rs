@@ -387,7 +387,9 @@ impl RenderOnce for Modal {
             .when_some(self.on_submit, |d, f| {
                 d.on_action(move |_: &Submit, w, cx| f(&(), w, cx))
             })
-            .when_some(self.on_key, |d, f| d.on_key_down(move |e, w, cx| f(e, w, cx)));
+            .when_some(self.on_key, |d, f| {
+                d.on_key_down(move |e, w, cx| f(e, w, cx))
+            });
         div()
             .id(id)
             .absolute()
@@ -430,15 +432,17 @@ impl RenderOnce for Modal {
                                     .text_color(t.roast)
                                     .child(self.title),
                             )
-                            .child(ribbon_button(
-                                SharedString::from(format!("{id}-close")),
-                                "x",
-                                "Close (Esc)",
-                                false,
-                                move |_, w, cx| on_close(&(), w, cx),
-                            )
-                            // Esc closes; Tab goes round the dialog's fields only.
-                            .tab_stop(false)),
+                            .child(
+                                ribbon_button(
+                                    SharedString::from(format!("{id}-close")),
+                                    "x",
+                                    "Close (Esc)",
+                                    false,
+                                    move |_, w, cx| on_close(&(), w, cx),
+                                )
+                                // Esc closes; Tab goes round the dialog's fields only.
+                                .tab_stop(false),
+                            ),
                     )
                     .child(div().p(px(16.)).child(self.content)),
             )

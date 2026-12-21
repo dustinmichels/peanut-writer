@@ -211,7 +211,11 @@ impl StatsDialog {
             {
                 path.as_mut_os_string().push(".png");
                 if path.exists() {
-                    let file = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+                    let file = path
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .to_string();
                     let Ok(answer) = this.update_in(cx, |_, window, cx| {
                         window.prompt(
                             gpui::PromptLevel::Warning,
@@ -670,29 +674,25 @@ impl StatsDialog {
         let top: Vec<Frequency> = self.freqs.iter().take(15).cloned().collect();
         let hovered = self.hovered.as_ref().map(|(w, _)| w.clone());
         // A word pointed at in the cloud is named, with its count, under it.
-        let tip = self
-            .hovered
-            .as_ref()
-            .filter(|h| h.1)
-            .and_then(|(word, _)| {
-                let c = self.cloud.borrow();
-                let ((w, h, ..), placed) = c.as_ref()?;
-                let p = placed.iter().find(|p| &p.text == word)?;
-                Some(
-                    div()
-                        .absolute()
-                        .left(px(w / 2. + p.x))
-                        .top(px(h / 2. + p.y + p.size * 0.2 + 6.))
-                        .px(px(6.))
-                        .py(px(2.))
-                        .rounded(px(5.))
-                        .bg(t.shell)
-                        .text_color(t.surface)
-                        .text_size(px(11.5))
-                        .whitespace_nowrap()
-                        .child(format!("{} ({}×)", p.text, p.value)),
-                )
-            });
+        let tip = self.hovered.as_ref().filter(|h| h.1).and_then(|(word, _)| {
+            let c = self.cloud.borrow();
+            let ((w, h, ..), placed) = c.as_ref()?;
+            let p = placed.iter().find(|p| &p.text == word)?;
+            Some(
+                div()
+                    .absolute()
+                    .left(px(w / 2. + p.x))
+                    .top(px(h / 2. + p.y + p.size * 0.2 + 6.))
+                    .px(px(6.))
+                    .py(px(2.))
+                    .rounded(px(5.))
+                    .bg(t.shell)
+                    .text_color(t.surface)
+                    .text_size(px(11.5))
+                    .whitespace_nowrap()
+                    .child(format!("{} ({}×)", p.text, p.value)),
+            )
+        });
         let peak = top.first().map_or(1, |w| w.value) as f32;
         let cloud = div()
             .relative()
@@ -840,13 +840,15 @@ impl Render for StatsDialog {
                     }))
             }));
         // The cloud counts every word: the choice isn't offered there.
-        let quotes = (self.tab != Tab::Cloud).then(|| checkbox("stats-quotes", "Include quotes", self.quotes)
-            .tooltip(tooltip("Count the words of block quotes and callouts"))
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.quotes = !this.quotes;
-                this.recount();
-                cx.notify();
-            })));
+        let quotes = (self.tab != Tab::Cloud).then(|| {
+            checkbox("stats-quotes", "Include quotes", self.quotes)
+                .tooltip(tooltip("Count the words of block quotes and callouts"))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.quotes = !this.quotes;
+                    this.recount();
+                    cx.notify();
+                }))
+        });
         let panel = match self.tab {
             Tab::Sections => self.sections_tab(cx).into_any_element(),
             Tab::History => self.history_tab().into_any_element(),
