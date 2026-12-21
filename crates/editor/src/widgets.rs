@@ -338,12 +338,10 @@ impl Editor {
                         .flat_map(|i| self.picture_urls(i))
                         .map(|u| self.pictures.get(&*u).cloned().unwrap_or(Picture::Loading))
                         .collect();
-                    let columns = items::attr(last, "columns")
-                        .and_then(|c| c.parse().ok())
-                        .unwrap_or(pictures.len().min(3));
+                    let columns = blocks::grid_columns(items::attr(last, "columns").unwrap_or(""));
                     BlockInput::Grid {
+                        rows: blocks::grid_rows(&columns, pictures.len()),
                         pictures,
-                        columns,
                         caption: caption(ItemKind::Figure),
                     }
                 }
@@ -583,10 +581,10 @@ impl Editor {
             BlockInput::Picture { align, caption } => (align.to_bits(), caption).hash(&mut h),
             BlockInput::Grid {
                 pictures,
-                columns,
+                rows,
                 caption,
             } => {
-                (2, columns, caption).hash(&mut h);
+                (2, rows, caption).hash(&mut h);
                 pictures.iter().for_each(|p| pic(p, &mut h));
             }
             BlockInput::Table {

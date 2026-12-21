@@ -90,7 +90,8 @@ pub struct FigureDialog {
     /// The borders to offer: (id, name).
     borders: Vec<(String, String)>,
     pictures: Vec<Picture>,
-    columns: usize,
+    /// A grid's pictures to each row in turn, as `2, 1` (see `blocks::grid_columns`).
+    columns: Entity<TextField>,
     caption: Entity<TextField>,
     label: Entity<TextField>,
     label_touched: bool,
@@ -108,6 +109,43 @@ pub struct FigureDialog {
 }
 
 impl EventEmitter<DialogEvent> for FigureDialog {}
+
+/// Layouts to offer `n` pictures, as each row's room: 1 to 4 to a row, and every split into
+/// rows of up to 4 when there are at most 4 pictures.
+fn layouts(n: usize) -> Vec<Vec<usize>> {
+    fn split(n: usize, row: &mut Vec<usize>, out: &mut Vec<Vec<usize>>) {
+        if n == 0 {
+            return out.push(row.clone());
+        }
+        for k in (1..=n.min(4)).rev() {
+            row.push(k);
+            split(n - k, row, out);
+            row.pop();
+        }
+    }
+    let mut out = Vec::new();
+    if n <= 4 {
+        split(n, &mut Vec::new(), &mut out);
+    }
+    for k in (1..=n.min(4)).rev() {
+        let rows = blocks::grid_rows(&[k], n);
+        if !out.contains(&rows) {
+            out.push(rows);
+        }
+    }
+    out
+}
+
+/// A layout as `columns` writes it: one number when every row is alike.
+fn layout_text(rows: &[usize]) -> String {
+    if rows.iter().all(|&r| r == rows[0]) {
+        return rows[0].to_string();
+    }
+    rows.iter()
+        .map(usize::to_string)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
 
 fn split_name(src: &str) -> (String, String) {
     let name = src.rsplit('/').next().unwrap_or(src);
@@ -168,6 +206,20 @@ impl FigureDialog {
             f.set_text(&item.label, cx);
             f
         });
+        let n = item.pictures.len();
+        let cols = match item.columns.as_slice() {
+            [] => n.min(3).to_string(),
+            c => c
+                .iter()
+                .map(|c| (*c).clamp(1, n.max(1)).to_string())
+                .collect::<Vec<_>>()
+                .join(", "),
+        };
+        let columns = cx.new(|cx| {
+            let mut f = TextField::new("2, 1", cx);
+            f.set_text(&cols, cx);
+            f
+        });
         let _subs = vec![
             cx.subscribe(&caption, |this, f, e: &TextFieldEvent, cx| match e {
                 TextFieldEvent::Changed => {
@@ -196,15 +248,17 @@ impl FigureDialog {
                 TextFieldEvent::Cancel => cx.emit(DialogEvent::Close),
                 _ => {}
             }),
+            cx.subscribe(&columns, |this, _, e: &TextFieldEvent, cx| match e {
+                TextFieldEvent::Changed => cx.notify(),
+                TextFieldEvent::Submit { .. } => this.submit(cx),
+                TextFieldEvent::Cancel => cx.emit(DialogEvent::Close),
+                _ => {}
+            }),
         ];
         caption.focus_handle(cx).focus(window, cx);
         let pictures = item.pictures.clone();
         let mut this = Self {
-            columns: if item.columns > 0 {
-                item.columns
-            } else {
-                pictures.len().min(3)
-            },
+            columns,
             label_touched: !item.label.is_empty(),
             auto_width: item.width == 0.,
             width: if item.width > 0. { item.width } else { 70. },
@@ -259,14 +313,19 @@ impl FigureDialog {
         cx.notify();
     }
 
-    /// Columns stay within the number of pictures; a figure becoming a grid gets up to 3.
+    /// A figure becoming a grid gets up to 3 pictures to a row.
     fn pictures_changed(&mut self, was: usize, cx: &mut Context<Self>) {
         let n = self.pictures.len();
         if was == 1 && n > 1 {
-            self.columns = n.min(3);
+            let c = n.min(3).to_string();
+            self.columns.update(cx, |f, cx| f.set_text(&c, cx));
         }
-        self.columns = self.columns.clamp(1, n.max(1));
         self.sync_names(cx);
+    }
+
+    /// The pictures to each row in turn, as typed; empty for the default.
+    fn column_counts(&self, cx: &gpui::App) -> Vec<usize> {
+        blocks::grid_columns(self.columns.read(cx).text())
     }
 
     fn add(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
@@ -449,7 +508,7 @@ impl FigureDialog {
             width: if self.auto_width { 0. } else { self.width },
             position: self.position.clone(),
             wrap: self.wrap,
-            columns: self.columns,
+            columns: self.column_counts(cx),
             border: self.border.clone(),
         };
         Some(items::set_figure(
@@ -589,11 +648,13 @@ impl FigureDialog {
             )
     }
 
+    /// Picture `i`; in a grid, one of a row with room for `room`.
     fn render_picture(
         &self,
         i: usize,
         p: &Picture,
         grid: bool,
+        room: usize,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let t = theme();
@@ -639,7 +700,10 @@ impl FigureDialog {
             .group("figure-cell")
             .relative()
             .when(grid, |d| {
-                d.w(relative(1. / self.columns.max(1) as f32)).p(px(4.))
+                d.w(relative(1. / room as f32))
+                    .p(px(4.))
+                    .flex()
+                    .justify_center()
             })
             .child(shown)
             .when(grid, |d| {
@@ -744,16 +808,22 @@ impl Render for FigureDialog {
             })
             .map(|d| {
                 if grid {
-                    d.flex().flex_wrap().items_center().children(
-                        self.pictures
-                            .clone()
-                            .iter()
-                            .enumerate()
-                            .map(|(i, p)| self.render_picture(i, p, true, cx)),
-                    )
+                    let pictures = self.pictures.clone();
+                    let rows = blocks::grid_rows(&self.column_counts(cx), pictures.len());
+                    let mut i = 0;
+                    d.flex().flex_col().children(rows.into_iter().map(|room| {
+                        let start = i;
+                        i = (i + room).min(pictures.len());
+                        div().flex().items_center().children(
+                            pictures[start..i]
+                                .iter()
+                                .enumerate()
+                                .map(|(j, p)| self.render_picture(start + j, p, true, room, cx)),
+                        )
+                    }))
                 } else {
                     let p = self.pictures.first().cloned().unwrap_or_default();
-                    d.child(self.render_picture(0, &p, false, cx))
+                    d.child(self.render_picture(0, &p, false, 1, cx))
                 }
             });
         let pic = div()
@@ -786,18 +856,29 @@ impl Render for FigureDialog {
                 ),
             });
 
-        let names = div()
-            .flex()
-            .flex_col()
-            .gap(px(4.))
-            .children(self.names.iter().map(|(_, ext, f)| {
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(4.))
-                    .child(input(f).flex_1())
-                    .child(div().text_color(t.muted).child(ext.clone()))
-            }));
+        let names =
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .children(self.names.iter().enumerate().map(|(i, (src, ext, f))| {
+                    let path = self.path(src).filter(|p| p.exists());
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .child(input(f).flex_1())
+                        .child(div().text_color(t.muted).child(ext.clone()))
+                        .child(
+                            disabled(icon_btn(("fig-reveal", i), "folder", ""), path.is_none())
+                                .tooltip(tooltip("Show in Finder"))
+                                .on_click(move |_, _, cx| {
+                                    if let Some(p) = &path {
+                                        cx.reveal_path(p);
+                                    }
+                                }),
+                        )
+                }));
         let n_mentions = self.mentions.len();
         let label_hint: SharedString = match n_mentions {
             0 => "Used by cross-references.".into(),
@@ -914,26 +995,50 @@ impl Render for FigureDialog {
                     },
                 ))
             }));
-        let columns = segs()
+        let bad_columns =
+            !self.columns.read(cx).text().trim().is_empty() && self.column_counts(cx).is_empty();
+        let n = self.pictures.len();
+        let current = blocks::grid_rows(&self.column_counts(cx), n);
+        let layout = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
             .child(
-                seg("fig-cols-less", "−", false).on_click(cx.listener(|this, _, _, cx| {
-                    this.columns = this.columns.saturating_sub(1).max(1);
-                    cx.notify();
-                })),
+                segs()
+                    .flex_wrap()
+                    .children(layouts(n).into_iter().enumerate().map(|(i, rows)| {
+                        let on = rows == current;
+                        let text = layout_text(&rows);
+                        let mut left = n;
+                        // A thumbnail: a box for each picture, room left in a row kept empty.
+                        let thumb = div()
+                            .w(px(30.))
+                            .h(px(22.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .children(rows.iter().map(|&room| {
+                                let filled = room.min(left);
+                                left -= filled;
+                                div().flex_1().flex().gap(px(2.)).children((0..room).map(
+                                    move |k| {
+                                        div().flex_1().rounded(px(2.)).when(k < filled, |d| {
+                                            d.bg(if on { t.accent } else { t.border_strong })
+                                        })
+                                    },
+                                ))
+                            }));
+                        seg(("fig-layout", i), thumb, on)
+                            .h(px(30.))
+                            .tooltip(tooltip(format!("Pictures per row: {text}")))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.columns.update(cx, |f, cx| f.set_text(&text, cx));
+                                cx.notify();
+                            }))
+                    })),
             )
-            .child(
-                div()
-                    .w(px(32.))
-                    .flex()
-                    .justify_center()
-                    .child(self.columns.to_string()),
-            )
-            .child(
-                seg("fig-cols-more", "+", false).on_click(cx.listener(|this, _, _, cx| {
-                    this.columns = (this.columns + 1).min(this.pictures.len());
-                    cx.notify();
-                })),
-            );
+            .child(input(&self.columns).w(px(90.)));
         let empty_caption = self.caption.read(cx).text().trim().is_empty();
         let this = cx.entity().downgrade();
         let on_add = move |citation: bool, _: &mut Window, cx: &mut gpui::App| {
@@ -947,6 +1052,17 @@ impl Render for FigureDialog {
             .flex_col()
             .gap(px(14.))
             .child(pic)
+            .when(grid && !cropping, |d| {
+                d.child(field(
+                    "Layout",
+                    layout,
+                    Some(if bad_columns {
+                        "Use whole numbers apart by commas, like 2, 1.".into()
+                    } else {
+                        "Or type the pictures per row in turn; the last repeats. 2, 1 puts two side by side, then one full width.".into()
+                    }),
+                ))
+            })
             .child(field(
                 "Caption",
                 caption_row(&self.caption, empty_caption, on_add),
@@ -996,10 +1112,7 @@ impl Render for FigureDialog {
                     .child(
                         field("Border", borders, Some("Around each picture. Some templates add their own.".into()))
                             .flex_1(),
-                    )
-                    .when(grid, |d| {
-                        d.child(field("Columns", columns, Some("Pictures to a row.".into())))
-                    }),
+                    ),
             )
             .when_some(self.error.clone(), |d, e| d.child(div().text_color(t.danger).child(e)));
 
@@ -1112,15 +1225,14 @@ impl Render for FigureDialog {
                 .flex()
                 .flex_col()
                 .font_family(UI_FONT)
+                // The row inside the scroller: a flex row scrolled itself stretches its
+                // children to its own height, so nothing ever overflows it.
                 .child(
                     div()
                         .id("figure-body")
                         .max_h(px(600.))
                         .overflow_y_scroll()
-                        .flex()
-                        .gap(px(18.))
-                        .child(main)
-                        .child(aside),
+                        .child(div().flex().gap(px(18.)).child(main).child(aside)),
                 )
                 .child(footer(buttons)),
         )

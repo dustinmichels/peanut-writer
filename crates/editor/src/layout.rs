@@ -62,10 +62,10 @@ pub enum BlockInput {
         align: f32,
         caption: Cell,
     },
-    /// A figure's pictures (with their width fraction), in columns, and the caption.
+    /// A figure's pictures, the room in each row (see `blocks::grid_rows`), and the caption.
     Grid {
         pictures: Vec<Picture>,
-        columns: usize,
+        rows: Vec<usize>,
         caption: Cell,
     },
     /// A table's rows (the first the header), column alignments (see `items::table_rows`),
@@ -544,14 +544,16 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
             BlockInput::Collapsed => return self::hidden(),
             BlockInput::Grid {
                 pictures,
-                columns,
+                rows,
                 caption,
             } => {
-                let cols = (*columns).clamp(1, pictures.len().max(1));
                 let gap = 8.;
-                let cell = (avail - gap * (cols - 1) as f32) / cols as f32;
                 let (mut placed, mut y) = (Vec::new(), 18.);
-                for row in pictures.chunks(cols) {
+                let mut rest = &pictures[..];
+                for &room in rows {
+                    let (row, more) = rest.split_at(room.min(rest.len()));
+                    rest = more;
+                    let cell = (avail - gap * (room - 1) as f32) / room as f32;
                     let mut row_h: f32 = 0.;
                     for (i, p) in row.iter().enumerate() {
                         let h = match p {

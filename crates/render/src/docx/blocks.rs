@@ -447,16 +447,25 @@ impl Writer<'_> {
         self.out.push_str("</w:tc></w:tr></w:tbl>");
     }
 
-    /// Writes a grid's pictures as a borderless table, `columns` to a row,
-    /// each picture as wide as its cell; the rows keep with what follows.
+    /// Writes a grid's pictures as a borderless table, each row split evenly
+    /// (see `Block::grid_rows`), each picture as wide as its cell; the rows
+    /// keep with what follows.
     fn picture_grid(&mut self, b: &Block) {
-        let cols = b.columns.max(1) as i64;
         let avail = self.avail_w();
         let mut width = avail;
         if b.width > 0.0 {
             width = (avail as f64 * b.width / 100.0) as i64;
         }
-        let col_w = width / cols;
+        // Cell k of a row with room for r starts at edge(k, r); the table's
+        // grid columns lie between the edges of every row.
+        let edge = |k: usize, r: usize| width * k as i64 / r as i64;
+        let mut edges: Vec<i64> = b
+            .grid_rows()
+            .flat_map(|(r, _)| (0..=r).map(move |k| edge(k, r)))
+            .collect();
+        edges.sort_unstable();
+        edges.dedup();
+        let col = |x: i64| edges.partition_point(|&e| e < x);
         let mut jc = if b.position.is_empty() {
             "center"
         } else {
@@ -468,27 +477,35 @@ impl Writer<'_> {
         if self.indent > 0 || self.right > 0 {
             let mut at = self.indent;
             match jc {
-                "center" => at += (avail - col_w * cols) / 2,
-                "right" => at += avail - col_w * cols,
+                "center" => at += (avail - width) / 2,
+                "right" => at += avail - width,
                 _ => {}
             }
             jc = "left";
             ind = format!(r#"<w:tblInd w:w="{at}" w:type="dxa"/>"#);
         }
         self.out.push_str(&format!(
-            r#"<w:tbl><w:tblPr><w:tblW w:w="{}" w:type="dxa"/><w:jc w:val="{jc}"/>{ind}<w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>"#,
-            col_w * cols
+            r#"<w:tbl><w:tblPr><w:tblW w:w="{width}" w:type="dxa"/><w:jc w:val="{jc}"/>{ind}<w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>"#
         ));
-        for _ in 0..cols {
-            self.out.push_str(&format!(r#"<w:gridCol w:w="{col_w}"/>"#));
+        for w in edges.windows(2) {
+            self.out
+                .push_str(&format!(r#"<w:gridCol w:w="{}"/>"#, w[1] - w[0]));
         }
         self.out.push_str("</w:tblGrid>");
-        let pic_w = (col_w - 2 * GRID_CELL_PAD).max(20) as f64 / 20.0;
-        for row in b.pictures.chunks(cols as usize) {
+        for (room, row) in b.grid_rows() {
             self.out.push_str("<w:tr><w:trPr><w:cantSplit/></w:trPr>");
-            for c in 0..cols as usize {
+            for c in 0..room {
+                let (from, to) = (edge(c, room), edge(c + 1, room));
+                let span = col(to) - col(from);
+                let span = if span > 1 {
+                    format!(r#"<w:gridSpan w:val="{span}"/>"#)
+                } else {
+                    String::new()
+                };
+                let cell_w = to - from;
+                let pic_w = (cell_w - 2 * GRID_CELL_PAD).max(20) as f64 / 20.0;
                 self.out.push_str(&format!(
-                    r#"<w:tc><w:tcPr><w:tcW w:w="{col_w}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>"#
+                    r#"<w:tc><w:tcPr><w:tcW w:w="{cell_w}" w:type="dxa"/>{span}<w:vAlign w:val="center"/></w:tcPr>"#
                 ));
                 let runs = match row.get(c) {
                     None => String::new(),

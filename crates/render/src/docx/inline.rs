@@ -388,11 +388,13 @@ impl Writer<'_> {
                         if b.width > 0.0 {
                             col_w = (col_w as f64 * b.width / 100.0) as i64;
                         }
-                        let width = (col_w / b.columns.max(1) as i64
-                            - 2 * super::blocks::GRID_CELL_PAD)
-                            .max(20) as f64
-                            / 20.0;
-                        for (i, pic) in b.pictures.iter().enumerate() {
+                        let widths = b.grid_rows().flat_map(|(room, row)| {
+                            let w = (col_w / room as i64 - 2 * super::blocks::GRID_CELL_PAD).max(20)
+                                as f64
+                                / 20.0;
+                            row.iter().map(move |_| w)
+                        });
+                        for (i, (pic, width)) in b.pictures.iter().zip(widths).enumerate() {
                             if i > 0 {
                                 runs.push_str(&self.run(" ", p));
                             }

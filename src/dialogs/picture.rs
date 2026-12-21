@@ -22,7 +22,6 @@ pub fn new_figure(srcs: &[String]) -> String {
             })
             .collect(),
         width: if grid { 0. } else { 70. },
-        columns: srcs.len().min(3),
         ..Default::default()
     })
 }

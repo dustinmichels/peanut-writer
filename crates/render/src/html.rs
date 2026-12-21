@@ -341,20 +341,22 @@ impl<'a> Writer<'a> {
         let _ = writeln!(self.out, "<figure class=\"{class}\"{style}{id}>");
         let caption = doc::plain_text(&b.caption);
         if !b.pictures.is_empty() {
-            let mut style = format!("grid-template-columns:repeat({},1fr)", b.columns.max(1));
-            if !width.is_empty() {
-                let _ = write!(style, ";{width}");
-            }
-            let _ = writeln!(self.out, "<div class=\"grid\" style=\"{style}\">");
-            for p in &b.pictures {
-                let mut alt = doc::plain_text(&p.alt);
-                if alt.is_empty() {
-                    alt.clone_from(&caption);
+            for (room, row) in b.grid_rows() {
+                let mut style = format!("grid-template-columns:repeat({room},1fr)");
+                if !width.is_empty() {
+                    let _ = write!(style, ";{width}");
                 }
-                let pic = self.picture(&p.src, &p.missing, &alt, "");
-                let _ = writeln!(self.out, "{pic}");
+                let _ = writeln!(self.out, "<div class=\"grid\" style=\"{style}\">");
+                for p in row {
+                    let mut alt = doc::plain_text(&p.alt);
+                    if alt.is_empty() {
+                        alt.clone_from(&caption);
+                    }
+                    let pic = self.picture(&p.src, &p.missing, &alt, "");
+                    let _ = writeln!(self.out, "{pic}");
+                }
+                self.out.push_str("</div>\n");
             }
-            self.out.push_str("</div>\n");
         } else {
             let pic = self.picture(&b.src, &b.missing, &caption, &width);
             let _ = writeln!(self.out, "{pic}");
@@ -683,16 +685,16 @@ impl<'a> Writer<'a> {
                     let caption = doc::plain_text(&b.caption);
                     if !b.pictures.is_empty() {
                         let width = if b.width > 0.0 { b.width } else { 100.0 };
-                        let style = format!(
-                            "max-width:100%;width:{}%",
-                            num(width / b.columns.max(1) as f64 - 1.0)
-                        );
-                        for p in &b.pictures {
-                            let mut alt = doc::plain_text(&p.alt);
-                            if alt.is_empty() {
-                                alt.clone_from(&caption);
+                        for (room, row) in b.grid_rows() {
+                            let style =
+                                format!("max-width:100%;width:{}%", num(width / room as f64 - 1.0));
+                            for p in row {
+                                let mut alt = doc::plain_text(&p.alt);
+                                if alt.is_empty() {
+                                    alt.clone_from(&caption);
+                                }
+                                s.push(self.picture(&p.src, &p.missing, &alt, &style));
                             }
-                            s.push(self.picture(&p.src, &p.missing, &alt, &style));
                         }
                     } else {
                         let mut style = String::from("max-width:100%");
@@ -947,6 +949,7 @@ impl<'a> Writer<'a> {
         p!("figure.table figcaption {{ margin: 0 0 0.5em; }}");
         p!(".grid {{ display: grid; gap: 0.5em; align-items: center; margin: 0 auto; }}");
         p!(".grid img {{ width: 100%; }}");
+        p!(".grid + .grid {{ margin-top: 0.5em; }}");
         p!("figure.left .grid {{ margin-left: 0; }}");
         p!("figure.right .grid {{ margin-right: 0; }}");
         // Only the paragraphs after a wrapped figure go beside it, as in the PDF.

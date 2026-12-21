@@ -102,7 +102,8 @@ text is the caption; the brace block names, sizes and places it:
   `matted`). Set only if asked.
 
 Picture grid: two or more images in one paragraph, one per line, ending with a `Figure:` line for the shared caption.
-`columns` defaults to the image count (max 3); `width` is the whole grid's; each bracket text is alt text.
+`columns` defaults to the image count (max 3); `columns=2,1` sets each row in turn (two side by side, then one full
+width; the last number repeats); `width` is the whole grid's; each bracket text is alt text.
 
 ```markdown
 ![Control plot](images/control.png)

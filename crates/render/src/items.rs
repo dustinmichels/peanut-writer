@@ -74,8 +74,9 @@ pub struct Item {
     /// Inside a list or quote: what begins each further line of it (`> `, spaces); else "".
     pub prefix: String,
     pub pictures: Vec<Picture>,
-    /// Grid: pictures to a row.
-    pub columns: usize,
+    /// Grid: pictures to a row, or to each row in turn (see `blocks::grid_rows`); empty =
+    /// the default.
+    pub columns: Vec<usize>,
     /// Percent of the text width; 0 = natural (a grid: the full width).
     pub width: f64,
     /// "", "left" or "right".
@@ -232,7 +233,7 @@ pub fn scan(text: &str) -> Scan {
             line: line_of(text, from),
             prefix: prefix.clone(),
             pictures: Vec::new(),
-            columns: 0,
+            columns: Vec::new(),
             width: 0.,
             position: String::new(),
             wrap: false,
@@ -477,7 +478,7 @@ pub struct Attrs {
     pub position: String,
     /// Only with a position.
     pub wrap: bool,
-    pub columns: usize,
+    pub columns: Vec<usize>,
     pub border: String,
 }
 
@@ -508,11 +509,7 @@ pub fn parse_attrs(block: Option<&str>) -> Attrs {
     if b != "none" {
         out.border = b;
     }
-    if let Ok(c) = get("columns").parse::<i64>()
-        && c > 0
-    {
-        out.columns = c as usize;
-    }
+    out.columns = blocks::grid_columns(get("columns"));
     out
 }
 
@@ -529,8 +526,8 @@ pub struct FigureSpec {
     pub position: String,
     /// Only with a position.
     pub wrap: bool,
-    /// Grid: pictures to a row.
-    pub columns: usize,
+    /// Grid: pictures to a row, or to each row in turn; empty = the default.
+    pub columns: Vec<usize>,
     /// "" for none.
     pub border: String,
 }
@@ -544,11 +541,7 @@ impl From<&Item> for FigureSpec {
             width: x.width,
             position: x.position.clone(),
             wrap: x.wrap,
-            columns: if x.columns > 0 {
-                x.columns
-            } else {
-                x.pictures.len().min(3)
-            },
+            columns: x.columns.clone(),
             border: x.border.clone(),
         }
     }
@@ -573,7 +566,7 @@ fn figure_of(text: &str) -> Option<FigureSpec> {
             width: a.width,
             position: a.position,
             wrap: a.wrap,
-            columns: 0,
+            columns: Vec::new(),
             border: a.border,
         });
     }
@@ -599,7 +592,6 @@ fn figure_of(text: &str) -> Option<FigureSpec> {
         caption.truncate(m.get(0).unwrap().start());
     }
     let a = parse_attrs(attrs.as_deref());
-    let n = pictures.len();
     Some(FigureSpec {
         pictures,
         caption: caption.trim().to_string(),
@@ -607,7 +599,7 @@ fn figure_of(text: &str) -> Option<FigureSpec> {
         width: a.width,
         position: a.position,
         wrap: a.wrap,
-        columns: (if a.columns > 0 { a.columns } else { 3 }).min(n),
+        columns: a.columns,
         border: a.border,
     })
 }
@@ -668,7 +660,12 @@ pub fn figure_markdown(f: &FigureSpec) -> String {
         attrs.push(format!("#{}", f.label));
     }
     if grid {
-        attrs.push(format!("columns={}", f.columns.clamp(1, f.pictures.len())));
+        let n = f.pictures.len();
+        let cols = match f.columns.as_slice() {
+            [] => vec![n.min(3).to_string()],
+            c => c.iter().map(|c| (*c).clamp(1, n).to_string()).collect(),
+        };
+        attrs.push(format!("columns={}", cols.join(",")));
     }
     if f.width > 0. {
         attrs.push(format!("width={}%", f.width.round()));
@@ -1135,7 +1132,11 @@ mod tests {
                         f.push(format!(
                             "pictures={} columns={}",
                             x.pictures.len(),
-                            x.columns
+                            blocks::grid_rows(&x.columns, x.pictures.len())
+                                .iter()
+                                .map(usize::to_string)
+                                .collect::<Vec<_>>()
+                                .join(",")
                         ));
                     }
                     if x.width > 0. {
@@ -1189,7 +1190,7 @@ mod tests {
         assert!(md[t.table.clone()].ends_with("| 1 | 2 |"));
         let grid = &s.items[3];
         assert_eq!(grid.pictures[1].src, "my y.png");
-        assert_eq!(grid.columns, 2);
+        assert_eq!(grid.columns, [2]);
         assert_eq!(s.equations.len(), 2);
         assert_eq!(s.equations[0].tex, "E = mc^2");
         let refs: Vec<&str> = s.refs.iter().map(|r| r.label.as_str()).collect();
@@ -1210,7 +1211,7 @@ mod tests {
             width: 49.6,
             position: "right".into(),
             wrap: true,
-            columns: 0,
+            columns: Vec::new(),
             border: "shadow".into(),
         };
         let md = figure_markdown(&f);
@@ -1236,13 +1237,17 @@ mod tests {
                 },
             ],
             caption: "Both".into(),
-            columns: 5,
+            columns: vec![5],
             ..Default::default()
         };
         assert_eq!(
             figure_markdown(&grid),
             "![one](a.png)\n![](b.png)\nFigure: Both {columns=2}"
         );
+        let md = "![](a.png)\n![](b.png)\n![](c.png)\nFigure: Three {columns=2,1}";
+        let three = &scan(md).items[0];
+        assert_eq!(three.columns, [2, 1]);
+        assert_eq!(figure_markdown(&FigureSpec::from(three)), md);
         assert_eq!(
             figure_caret(&grid, 2),
             "![one](a.png)\n![](b.png)\nFigure: Bo".len()

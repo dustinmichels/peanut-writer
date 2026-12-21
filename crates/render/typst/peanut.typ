@@ -311,16 +311,23 @@
     let pics = n.at("pictures", default: ())
     let border = n.at("border", default: "")
     let body = if pics.len() > 0 {
-      // A grid: the pictures fill equal columns, together w wide (or the
-      // full width).
-      block(width: if w > 0 { w * 1% } else { 100% }, grid(
-        columns: (1fr,) * n.at("columns", default: pics.len()),
-        gutter: 0.6em,
-        align: center + horizon,
-        ..pics.map(p => if p.at("src", default: "") != "" {
-          _bordered(border, image(p.src, width: 100%))
-        } else { _missing(p.at("missing", default: "")) }),
-      ))
+      // A grid: rows of pictures, each row's in equal columns (columns
+      // holds the room in each row), together w wide (or the full width).
+      let cell = p => if p.at("src", default: "") != "" {
+        _bordered(border, image(p.src, width: 100%))
+      } else { _missing(p.at("missing", default: "")) }
+      let rows = ()
+      let i = 0
+      for room in n.at("columns", default: (pics.len(),)) {
+        rows.push(grid(
+          columns: (1fr,) * room,
+          gutter: 0.6em,
+          align: center + horizon,
+          ..pics.slice(i, calc.min(i + room, pics.len())).map(cell),
+        ))
+        i += room
+      }
+      block(width: if w > 0 { w * 1% } else { 100% }, stack(spacing: 0.6em, ..rows))
     } else if n.at("src", default: "") != "" {
       _bordered(border, image(n.src, width: if w > 0 { w * 1% } else { auto }))
     } else { _missing(n.at("missing", default: "")) }

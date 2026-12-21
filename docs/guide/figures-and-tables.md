@@ -19,8 +19,9 @@ two or more make a grid). It's copied into the document's `images/` folder and s
 A picture with a caption becomes a numbered figure: "Figure 1: Sales over time".
 
 **Insert → Picture Grid** sets several pictures side by side as one figure, with one caption and one number. A grid's
-dialog adds, removes, reorders and replaces pictures and sets the number of columns. **Add more…** on an ordinary
-figure turns it into a grid.
+dialog adds, removes, reorders and replaces pictures and sets the layout: pick one of the **Layout** buttons (with up
+to four pictures, every way of splitting them into rows), or type the pictures per row: `3` for rows of three, or
+`2, 1` for two side by side, then one full width. **Add more…** on an ordinary figure turns it into a grid.
 
 ## Tables
 

@@ -57,6 +57,9 @@ Figure: Before and after {#fig:pair columns=2 width=90%}
 `columns` defaults to the number of pictures, up to 3; `width` is the whole grid's, full width when left out. Each
 picture's own bracket text is its alt text.
 
+Rows can differ: `columns=2,1` puts the first two pictures side by side, each half the width, then the third full
+width. The numbers apply to each row in turn, the last repeating for any rows after.
+
 ## Tables
 
 Tables are written with pipes. A colon in the line under the header aligns a column. The caption is the paragraph right

@@ -1,7 +1,8 @@
 //! Draws the welcome window off screen (real fonts, Metal) into a PNG, to compare with the
 //! original's screenshots: `cargo run --example screenshot --features screenshot -- out.png [actions…]`,
 //! where actions are workspace actions run first, e.g. `ToggleOutline`, `NextTab`, `CommandPalette`,
-//! or clicks: `Click:x,y` (`Click:x,y,2` double-clicks), in window pixels.
+//! clicks: `Click:x,y` (`Click:x,y,2` double-clicks), or scrolls: `Scroll:x,y,dy` (negative dy
+//! scrolls down), in window pixels.
 
 use std::sync::Arc;
 
@@ -23,6 +24,10 @@ fn main() -> anyhow::Result<()> {
             if let Some(at) = name.strip_prefix("Move:") {
                 let n: Vec<f32> = at.split(',').map(str::parse).collect::<Result<_, _>>()?;
                 return Ok(Step::Move(n[0], n[1]));
+            }
+            if let Some(at) = name.strip_prefix("Scroll:") {
+                let n: Vec<f32> = at.split(',').map(str::parse).collect::<Result<_, _>>()?;
+                return Ok(Step::Scroll(n[0], n[1], n[2]));
             }
             if let Some(at) = name.strip_prefix("Click:") {
                 let n: Vec<f32> = at.split(',').map(str::parse).collect::<Result<_, _>>()?;
@@ -95,6 +100,24 @@ fn main() -> anyhow::Result<()> {
                     );
                 })?;
             }
+            Step::Scroll(x, y, dy) => {
+                for _ in 0..3 {
+                    cx.update_window(window.into(), |_, window, _| window.refresh())?;
+                    cx.run_until_parked();
+                }
+                cx.update_window(window.into(), |_, window, cx| {
+                    window.dispatch_event(
+                        PlatformInput::Scroll(gpui::ScrollEvent {
+                            position: point(px(x), px(y)),
+                            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(dy))),
+                            modifiers: Modifiers::default(),
+                            touch_phase: gpui::TouchPhase::Moved,
+                            source: gpui::ScrollSource::Pointer,
+                        }),
+                        cx,
+                    );
+                })?;
+            }
             Step::Click(x, y, clicks) => {
                 // Clicks hit what was drawn: draw first.
                 for _ in 0..3 {
@@ -146,4 +169,6 @@ enum Step {
     Click(f32, f32, usize),
     /// The mouse moved to window x, y (hovering).
     Move(f32, f32),
+    /// A scroll at window x, y by dy pixels.
+    Scroll(f32, f32, f32),
 }

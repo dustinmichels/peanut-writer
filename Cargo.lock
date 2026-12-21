@@ -4446,6 +4446,7 @@ name = "peanut-writer"
 version = "0.2.0"
 dependencies = [
  "anyhow",
+ "blocks",
  "chrono",
  "editor",
  "env_logger",

@@ -1030,6 +1030,34 @@ pub fn split_paragraph<'a>(
     (lines, None)
 }
 
+/// A picture grid's `columns` attribute: pictures to a row (`3`), or to each row in turn
+/// (`2,1`); empty when it isn't one.
+pub fn grid_columns(s: &str) -> Vec<usize> {
+    s.split(',')
+        .map(|c| c.trim().parse::<usize>().ok().filter(|&c| c > 0))
+        .collect::<Option<_>>()
+        .unwrap_or_default()
+}
+
+/// The room in each row of a grid of `n` pictures: `columns` (see `grid_columns`) in turn,
+/// its last repeating, each at most `n`; empty `columns` means `n`, up to 3, to a row.
+pub fn grid_rows(columns: &[usize], n: usize) -> Vec<usize> {
+    let default = [n.clamp(1, 3)];
+    let cols = if columns.is_empty() {
+        &default[..]
+    } else {
+        columns
+    };
+    let mut rows = Vec::new();
+    let mut placed = 0;
+    while placed < n {
+        let r = cols[rows.len().min(cols.len() - 1)].clamp(1, n);
+        rows.push(r);
+        placed += r;
+    }
+    rows
+}
+
 /// `s` with the brackets and backslashes of its code spans and math hidden (as \x01, so
 /// offsets stay): they bind tighter than an alt text's brackets and a footnote's mark.
 pub fn masked(s: &str) -> Cow<'_, str> {
@@ -1120,4 +1148,21 @@ pub fn masked(s: &str) -> Cow<'_, str> {
     }
     // Only ASCII bytes changed, to ASCII.
     Cow::Owned(String::from_utf8(out).unwrap())
+}
+
+#[cfg(test)]
+mod grid_tests {
+    use super::*;
+
+    #[test]
+    fn grid_rows_follow_columns() {
+        assert_eq!(grid_columns(" 2, 1"), [2, 1]);
+        assert!(grid_columns("2,x").is_empty() && grid_columns("0").is_empty());
+        assert_eq!(grid_rows(&[2, 1], 3), [2, 1]);
+        assert_eq!(grid_rows(&[2, 1], 5), [2, 1, 1, 1]);
+        assert_eq!(grid_rows(&[3], 4), [3, 3]);
+        assert_eq!(grid_rows(&[9], 2), [2]);
+        assert_eq!(grid_rows(&[], 5), [3, 3]);
+        assert!(grid_rows(&[2], 0).is_empty());
+    }
 }

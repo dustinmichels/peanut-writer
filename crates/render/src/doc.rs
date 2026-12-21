@@ -135,8 +135,9 @@ pub struct Block {
     pub border: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<Picture>,
-    #[serde(skip_serializing_if = "is_default")]
-    pub columns: usize,
+    /// A grid's rows: the pictures each has room for (see `blocks::grid_rows`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub columns: Vec<usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub align: Vec<&'static str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -358,6 +359,16 @@ impl Block {
     /// A toc's heading as written out: "Contents" unless renamed, "" for none.
     pub fn toc_title(&self) -> &str {
         self.title.as_deref().unwrap_or("Contents")
+    }
+
+    /// A grid's rows: the pictures each has room for, and its pictures.
+    pub fn grid_rows(&self) -> impl Iterator<Item = (usize, &[Picture])> {
+        let mut rest = &self.pictures[..];
+        self.columns.iter().map(move |&room| {
+            let (row, more) = rest.split_at(room.min(rest.len()));
+            rest = more;
+            (room, row)
+        })
     }
 }
 
@@ -1896,14 +1907,8 @@ impl P<'_> {
             (pic.src, pic.missing) = self.image(url);
             b.pictures.push(pic);
         }
-        b.columns = imgs.len().min(3);
-        if let Some(cols) = kv
-            .get("columns")
-            .and_then(|c| c.trim().parse::<usize>().ok())
-            .filter(|&c| c > 0)
-        {
-            b.columns = cols.min(imgs.len());
-        }
+        let cols = blocks::grid_columns(kv.get("columns").map_or("", String::as_str));
+        b.columns = blocks::grid_rows(&cols, imgs.len());
         figure_layout(&mut b, &kv);
         Some(b)
     }
@@ -2738,6 +2743,10 @@ mod tests {
                             "pictures={} columns={}",
                             x.pictures.len(),
                             x.columns
+                                .iter()
+                                .map(usize::to_string)
+                                .collect::<Vec<_>>()
+                                .join(",")
                         ));
                     }
                     if x.width > 0.0 {
