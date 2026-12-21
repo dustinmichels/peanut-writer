@@ -231,9 +231,10 @@ static PROTECTED: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 // A word: letters and digits with their accents, joined by apostrophes and
-// dots (don't, Node.js, U.S).
+// dots (don't, Node.js, U.S) or symbols (H+T, R&D, x=y; kept as they are).
 static WORD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’.][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*").unwrap()
+    Regex::new(r"[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’.+&=^~|][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*")
+        .unwrap()
 });
 
 fn trim_eol(line: &str) -> &str {
@@ -523,11 +524,11 @@ fn capitalize(w: &str) -> String {
         .map_or_else(String::new, |c| c.to_uppercase().chain(cs).collect())
 }
 
-/// Whether w has a digit, or a capital after its first letter.
+/// Whether w has a digit, a symbol (H+T), or a capital after its first letter.
 fn keep_as_is(w: &str) -> bool {
-    w.chars()
-        .enumerate()
-        .any(|(i, c)| c.is_numeric() || (i > 0 && c.is_uppercase()))
+    w.chars().enumerate().any(|(i, c)| {
+        c.is_numeric() || "+&=^~|".contains(c) || (i > 0 && c.is_uppercase())
+    })
 }
 
 /// Whether the word after `before` begins a phrase (after a colon, a dash,
@@ -577,6 +578,7 @@ mod tests {
                 "Getting Started With Node.js",
             ),
             ("e.g. the config.yaml file", "E.g. the Config.yaml File"),
+            ("modeling h+t and r&d", "Modeling h+t and r&d"),
         ] {
             assert_eq!(title_case(inp), want, "{inp:?}");
         }
@@ -599,6 +601,8 @@ mod tests {
             ("See @fig:The-Chart For More", "See @fig:The-Chart for more"),
             ("*What* Is *The* Point", "*What* is *the* point"),
             ("The U.S. Economy", "The U.S. economy"),
+            ("Modeling H+T", "Modeling H+T"),
+            ("Q&A With The Team", "Q&A with the team"),
             (
                 "week 4: fight and build in Boston (Sep 29)",
                 "Week 4: Fight and build in Boston (Sep 29)",
