@@ -77,7 +77,7 @@ impl TemplatesDialog {
                 TextFieldEvent::Changed => {
                     // Typing searches All: a tag picked earlier would hide matches.
                     this.tag.clear();
-                    cx.notify();
+                    this.step(0, cx);
                 }
             }),
             cx.observe_global::<super::Thumbnails>(|_, cx| cx.notify()),
@@ -136,7 +136,8 @@ impl TemplatesDialog {
                     return true;
                 }
                 let text =
-                    format!("{} {} {}", t.name, t.description, t.tags.join(" ")).to_lowercase();
+                    format!("{} {} {} {}", t.name, t.id, t.description, t.tags.join(" "))
+                        .to_lowercase();
                 q.split_whitespace().all(|w| text.contains(w))
             })
             .collect()
@@ -153,6 +154,7 @@ impl TemplatesDialog {
     fn step(&mut self, by: isize, cx: &mut Context<Self>) {
         let shown = self.shown(cx);
         if shown.is_empty() {
+            cx.notify();
             return;
         }
         let at = shown.iter().position(|t| t.id == self.picked);

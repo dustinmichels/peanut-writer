@@ -6171,6 +6171,21 @@ mod pipeline_tests {
     }
 
     #[gpui::test]
+    fn template_search_applies_the_visible_match(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        let (ws, cx) = cx
+            .add_window_view(|window, cx| Workspace::new("Text.\n", None, None, "Doc", window, cx));
+        cx.run_until_parked();
+        cx.dispatch_action(ChangeTemplate);
+        cx.simulate_keystrokes("c o m m o n space g r o u n d enter");
+        cx.run_until_parked();
+        ws.read_with(cx, |ws, cx| {
+            assert!(ws.editor.read(cx).text().contains("template: common-ground"));
+            assert_eq!(ws.preview.read(cx).template, "common-ground");
+        });
+    }
+
+    #[gpui::test]
     fn edits_mark_dirty_and_retypeset(cx: &mut gpui::TestAppContext) {
         cx.update(crate::init);
         let (ws, cx) = cx.add_window_view(|window, cx| {
