@@ -2,6 +2,7 @@
 //! markers, table columns, trailing spaces), and headings can be put in title
 //! or sentence case. Port of the Go app's `internal/mdfmt`.
 
+use std::collections::HashSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -34,7 +35,10 @@ pub fn format(md: &str, opts: &Options) -> Result<String, String> {
     let mut out = Oxfmt::find()?.format(md)?;
     match opts.heading_case {
         HeadingCase::Title => out = case_headings(&out, title_case),
-        HeadingCase::Sentence => out = case_headings(&out, sentence_case),
+        HeadingCase::Sentence => {
+            let names = body_names(&out);
+            out = case_headings(&out, |t| sentence_case(t, &names));
+        }
         HeadingCase::AsWritten => {}
     }
     if opts.top_level_h2 {
@@ -333,6 +337,12 @@ fn put_equation_attrs(src: &str, attrs: &[String]) -> Option<String> {
 /// Replaces each ATX heading line outside front matter and code blocks with
 /// what `edit` gives (the line without its break, and its heading captures).
 fn each_heading(src: &str, mut edit: impl FnMut(&str, &Captures) -> String) -> String {
+    each_line(src, |body| ATX_HEADING.captures(body).map(|c| edit(body, &c)))
+}
+
+/// Replaces each line outside front matter and code blocks with what `edit`
+/// gives for it (the line without its break), if anything.
+fn each_line(src: &str, mut edit: impl FnMut(&str) -> Option<String>) -> String {
     let mut lines: Vec<String> = src.split_inclusive('\n').map(String::from).collect();
     let mut i = 0;
     // A `---` first line that's never closed is a rule, not front matter.
@@ -347,8 +357,8 @@ fn each_heading(src: &str, mut edit: impl FnMut(&str, &Captures) -> String) -> S
         if fence_line(body, &mut open) || !open.is_empty() {
             continue;
         }
-        if let Some(c) = ATX_HEADING.captures(body) {
-            *line = edit(body, &c) + &line[body.len()..];
+        if let Some(new) = edit(body) {
+            *line = new + &line[body.len()..];
         }
     }
     lines.concat()
@@ -359,7 +369,7 @@ fn level(c: &Captures) -> usize {
 }
 
 /// Recases each heading with `recase` ([`title_case`] or [`sentence_case`]).
-pub fn case_headings(src: &str, recase: fn(&str) -> String) -> String {
+pub fn case_headings(src: &str, recase: impl Fn(&str) -> String) -> String {
     each_heading(src, |body, c| {
         let t = c.get(2).unwrap();
         format!(
@@ -456,10 +466,10 @@ pub fn title_case(text: &str) -> String {
 }
 
 /// Capitalizes a heading's first word, any word starting a phrase, and "I";
-/// the rest are lowercased, unless the heading isn't in Title Case, when its
-/// capitals are taken as names and kept.
-pub fn sentence_case(text: &str) -> String {
-    let names = has_lower_major(text);
+/// the rest are lowercased, except `names`, and all capitals are kept as
+/// names if the heading isn't in Title Case.
+pub fn sentence_case(text: &str, names: &HashSet<String>) -> String {
+    let keep = has_lower_major(text);
     each_word(text, |w, first, _, before| {
         let lower = w.to_lowercase();
         if first
@@ -469,12 +479,45 @@ pub fn sentence_case(text: &str) -> String {
             || lower.starts_with("i’")
         {
             capitalize(w)
-        } else if names {
+        } else if keep || names.contains(w) {
             w.to_string()
         } else {
             lower
         }
     })
+}
+
+/// Capitalized words the body's prose has mid-sentence (after a letter,
+/// digit, comma or semicolon), taken as names: "lives in Massachusetts".
+fn body_names(src: &str) -> HashSet<String> {
+    let mut names = HashSet::new();
+    each_line(src, |body| {
+        if ATX_HEADING.is_match(body) {
+            return None;
+        }
+        let mut at = 0;
+        for (from, to) in PROTECTED
+            .find_iter(body)
+            .map(|m| (m.start(), m.end()))
+            .chain([(body.len(), body.len())])
+        {
+            for w in WORD.find_iter(&body[at..from]) {
+                let (s, word) = (at + w.start(), w.as_str());
+                if word.chars().next().is_some_and(char::is_uppercase)
+                    && body[..s]
+                        .trim_end_matches(|c: char| c.is_whitespace() || "*_\"“‘([".contains(c))
+                        .chars()
+                        .next_back()
+                        .is_some_and(|c| c.is_alphanumeric() || ",;".contains(c))
+                {
+                    names.insert(word.to_string());
+                }
+            }
+            at = to;
+        }
+        None
+    });
+    names
 }
 
 /// Whether text has a lowercase word after its first that title case would
@@ -614,8 +657,18 @@ mod tests {
                 "Fight and build in boston (sep 29)",
             ),
         ] {
-            assert_eq!(sentence_case(inp), want, "{inp:?}");
+            assert_eq!(sentence_case(inp, &HashSet::new()), want, "{inp:?}");
         }
+    }
+
+    #[test]
+    fn sentence_case_keeps_body_names() {
+        let inp = "# Application To Massachusetts And Boston\n\nWe moved to *Massachusetts*. Boston is big.\n\n```\nin Fenced\n```\n";
+        let names = body_names(inp);
+        assert_eq!(
+            case_headings(inp, |t| sentence_case(t, &names)).lines().next(),
+            Some("# Application to Massachusetts and boston")
+        );
     }
 
     #[test]
