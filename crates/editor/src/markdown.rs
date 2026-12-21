@@ -677,7 +677,7 @@ impl Inline<'_> {
 
 /// Whether `[…]` is a citation as the document reads it: Pandoc keys (`[@a, p. 4; @b]`),
 /// none a cross-reference's label (`[@fig:a]`).
-fn is_citation(s: &str) -> bool {
+pub(crate) fn is_citation(s: &str) -> bool {
     const KEY: &str = r"[\p{L}\p{N}_](?:[\p{L}\p{N}_]|[:.#$%&\-+?<>~/][\p{L}\p{N}_])*";
     static CITE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(&format!(

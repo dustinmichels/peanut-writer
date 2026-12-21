@@ -2460,7 +2460,7 @@ impl Editor {
 
         let menu = self.popup_menu(window);
         self.view.menu = menu.as_ref().map(|(m, first)| (m.bounds, m.row_h, *first));
-        let (mut overlay, overlay_text) = self.overlay(window);
+        let (mut overlay, overlay_text, overlay_images) = self.overlay(window);
         // Where dragged text would drop.
         if let Some((_, Some(p))) = self.text_drag {
             let (x, y, lh) = self.caret_at(p, window);
@@ -2483,6 +2483,7 @@ impl Editor {
             menu: menu.map(|m| m.0),
             overlay,
             overlay_text,
+            overlay_images,
         }
     }
 }

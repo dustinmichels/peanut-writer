@@ -26,6 +26,8 @@ pub struct Frame {
     /// Widget buttons, drop marks and tooltips, over everything.
     pub overlay: Vec<PaintQuad>,
     pub overlay_text: Vec<(Point<Pixels>, f32, ShapedLine)>,
+    /// A hovered reference's figure, over the overlay's card.
+    pub overlay_images: Vec<(Bounds<Pixels>, std::sync::Arc<gpui::RenderImage>)>,
 }
 
 /// The `/` menu: its box, its rows' labels and height, and the highlighted row.
@@ -150,6 +152,11 @@ impl Element for EditorElement {
             }
             for (p, lh, line) in &frame.overlay_text {
                 line.paint(*p, px(*lh), TextAlign::Left, None, window, cx)
+                    .ok();
+            }
+            for (b, img) in frame.overlay_images.drain(..) {
+                window
+                    .paint_image(b, b, Corners::all(px(4.)), img, 0, false)
                     .ok();
             }
             if let Some(b) = frame.scrollbar {

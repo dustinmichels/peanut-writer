@@ -12,6 +12,7 @@ use std::sync::Arc;
 /// Typesets TeX (display or inline) as a picture; the app supplies it.
 /// Text over the page: where, its line height, and the text.
 type OverlayText = (Point<Pixels>, f32, ShapedLine);
+type OverlayImage = (Bounds<Pixels>, Arc<gpui::RenderImage>);
 
 pub type MathRenderer = Box<dyn Fn(&str, bool) -> Option<Arc<Image>>>;
 
@@ -305,16 +306,14 @@ impl Editor {
                     .find(|i| i.kind == kind && i.lines == b.lines)
             };
             let caption = |kind: ItemKind| {
-                number(kind).map_or(String::new(), |i| {
+                number(kind).map_or_else(layout::Cell::default, |i| {
                     if i.caption.is_empty() {
-                        format!("{} {}", kind.name(), i.number)
+                        layout::plain(format!("{} {}", kind.name(), i.number))
                     } else {
-                        format!(
-                            "{} {}: {}",
-                            kind.name(),
-                            i.number,
-                            self.caption_text(&i.caption)
-                        )
+                        let prefix = format!("{} {}: ", kind.name(), i.number);
+                        let (text, mut runs) = self.caption_text(&i.caption);
+                        runs.insert(0, (prefix.len(), 0));
+                        (prefix + &text, runs)
                     }
                 })
             };
@@ -1651,10 +1650,14 @@ impl Editor {
 
     /// Widget buttons for the block under the mouse, the drag's mark, and a tooltip; records
     /// the buttons for clicks.
-    pub(crate) fn overlay(&mut self, window: &Window) -> (Vec<PaintQuad>, Vec<OverlayText>) {
+    pub(crate) fn overlay(
+        &mut self,
+        window: &Window,
+    ) -> (Vec<PaintQuad>, Vec<OverlayText>, Vec<OverlayImage>) {
         let t = theme::theme();
         let mut quads = Vec::new();
         let mut texts = Vec::new();
+        let mut images = Vec::new();
         let mut hot = Vec::new();
         let b = self.view.bounds;
         let (tx, width) = (self.view.text_x, self.view.width);
@@ -1935,11 +1938,62 @@ impl Editor {
                 }
                 self.sub_tip(src)
             });
+        // A reference to a figure shows its pictures under the tooltip.
+        let on_button = hot.iter().any(|(r, _)| r.contains(&m));
+        let preview = if tip.is_some() && !on_button && !in_card && self.drag.is_none() {
+            self.figure_preview(m, window)
+        } else {
+            Vec::new()
+        };
         if let Some(tip) = tip {
             let lines: Vec<ShapedLine> = tip.lines().map(|s| label(s, 12., t.surface)).collect();
             let w = lines.iter().map(|g| g.width().as_f32()).fold(0., f32::max) + 16.;
             let x = (m.x.as_f32() + 12.).min(b.right().as_f32() - w - 4.);
             let y = m.y.as_f32() + 18.;
+            if !preview.is_empty() {
+                const H: f32 = 160.;
+                const MAX_W: f32 = 380.;
+                const PAD: f32 = 6.;
+                const GAP: f32 = 6.;
+                // Each picture at height H, side by side, shrunk together to fit MAX_W.
+                let widths: Vec<f32> = preview
+                    .iter()
+                    .map(|img| {
+                        let s = img.size(0);
+                        H * s.width.0 as f32 / (s.height.0 as f32).max(1.)
+                    })
+                    .collect();
+                let gaps = GAP * (widths.len() - 1) as f32;
+                let scale = ((MAX_W - gaps) / widths.iter().sum::<f32>()).min(1.);
+                let (cw, ch) = (
+                    widths.iter().sum::<f32>() * scale + gaps + 2. * PAD,
+                    H * scale + 2. * PAD,
+                );
+                let cx = (m.x.as_f32() + 12.)
+                    .min(b.right().as_f32() - cw - 4.)
+                    .max(b.left().as_f32() + 4.);
+                let below = y + 2. + 20. * lines.len() as f32 + 4.;
+                // Above the pointer when it doesn't fit below.
+                let cy = if below + ch <= b.bottom().as_f32() {
+                    below
+                } else {
+                    (m.y.as_f32() - 8. - ch).max(b.top().as_f32())
+                };
+                quads.push(gpui::quad(
+                    bounds(cx, cy, cw, ch),
+                    gpui::Corners::all(gpui::px(8.)),
+                    t.surface,
+                    gpui::Edges::all(gpui::px(1.)),
+                    t.border_strong,
+                    gpui::BorderStyle::Solid,
+                ));
+                let mut ix = cx + PAD;
+                for (img, w) in preview.into_iter().zip(widths) {
+                    let w = w * scale;
+                    images.push((bounds(ix, cy + PAD, w, H * scale), img));
+                    ix += w + GAP;
+                }
+            }
             quads.push(gpui::quad(
                 bounds(x, y, w, 2. + 20. * lines.len() as f32),
                 gpui::Corners::all(gpui::px(5.)),
@@ -1954,7 +2008,33 @@ impl Editor {
             }
         }
         self.view.hot = hot;
-        (quads, texts)
+        (quads, texts, images)
+    }
+
+    /// The loaded pictures of the figure a reference under `m` points to.
+    fn figure_preview(&mut self, m: Point<Pixels>, window: &Window) -> Vec<Arc<gpui::RenderImage>> {
+        let Some((l, sub)) = self.sub_at(m, window) else {
+            return Vec::new();
+        };
+        let Some(label) = self.line_text(l)[sub.range].strip_prefix('@') else {
+            return Vec::new();
+        };
+        let Some(item) = self
+            .doc
+            .items
+            .iter()
+            .find(|i| i.kind == ItemKind::Figure && i.label == label)
+        else {
+            return Vec::new();
+        };
+        item.lines
+            .clone()
+            .flat_map(|l| self.picture_urls(l))
+            .filter_map(|u| match self.pictures.get(&*u) {
+                Some(Picture::Ready(img)) => Some(img.clone()),
+                _ => None,
+            })
+            .collect()
     }
 
     /// The link under a window point on a line drawn with its marks hidden: its range and URL.
@@ -1971,13 +2051,26 @@ impl Editor {
         Some((range, url))
     }
 
-    /// A caption as it reads: citations as who and when, footnote marks as their numbers.
-    fn caption_text(&self, raw: &str) -> String {
-        self.caption_pieces(raw).0
+    /// A caption as it reads: citations as who and when, footnote marks as their numbers,
+    /// styled as in table cells.
+    fn caption_text(&self, raw: &str) -> layout::Cell {
+        let (text, pieces) = self.caption_pieces(raw);
+        let (mut runs, mut at) = (Vec::new(), 0);
+        for (shown, _, flags) in pieces {
+            if shown.start > at {
+                runs.push((shown.start - at, 0));
+            }
+            runs.push((shown.len(), flags));
+            at = shown.end;
+        }
+        if text.len() > at {
+            runs.push((text.len() - at, 0));
+        }
+        (text, runs)
     }
 
     /// A caption as it reads, and where each citation and footnote mark is in it: (where it
-    /// shows, where it is in `raw`).
+    /// shows, where it is in `raw`, its `md` flags or `BROKEN`).
     fn caption_pieces(&self, raw: &str) -> (String, Vec<CaptionPiece>) {
         let mut out = String::new();
         let mut pieces = Vec::new();
@@ -1988,22 +2081,32 @@ impl Editor {
             };
             let src = &raw[p..end];
             let shown = match src.strip_prefix("[^").and_then(|s| s.strip_suffix(']')) {
-                Some(label) => Some(
-                    self.doc
-                        .notes
-                        .numbers
-                        .get(label)
-                        .map_or("?".into(), |n| n.to_string()),
-                ),
-                None => self.cite_texts.get(src).cloned(),
+                Some(label) => Some(match self.doc.notes.numbers.get(label) {
+                    Some(n) => (n.to_string(), md::FOOTNOTE | md::BOLD),
+                    None => ("?".into(), md::REF | layout::BROKEN),
+                }),
+                None if md::is_citation(src) => {
+                    let broken = items::cite_keys(src)
+                        .iter()
+                        .any(|k| self.cite_missing.contains(*k));
+                    match self.cite_texts.get(src) {
+                        Some(t) if !broken => Some((t.clone(), md::REF)),
+                        t if broken => Some((
+                            t.cloned().unwrap_or_else(|| src.to_string()),
+                            md::REF | layout::BROKEN,
+                        )),
+                        _ => None,
+                    }
+                }
+                None => None,
             };
-            let Some(shown) = shown else {
+            let Some((shown, flags)) = shown else {
                 out.push_str(&raw[at..=p]);
                 at = p + 1;
                 continue;
             };
             out.push_str(&raw[at..p]);
-            pieces.push((out.len()..out.len() + shown.len(), p..end));
+            pieces.push((out.len()..out.len() + shown.len(), p..end, flags));
             out.push_str(&shown);
             at = end;
         }
@@ -2094,7 +2197,7 @@ impl Editor {
             .index_for_x(gpui::px(a + p.x.as_f32() - x0))?
             .checked_sub(prefix.len())?;
         let (_, pieces) = self.caption_pieces(&raw);
-        let (_, r) = pieces.into_iter().find(|(shown, _)| shown.contains(&i))?;
+        let (_, r, _) = pieces.into_iter().find(|(shown, ..)| shown.contains(&i))?;
         Some(at + r.start..at + r.end)
     }
 
@@ -2338,5 +2441,6 @@ impl Editor {
     }
 }
 
-/// A citation or footnote mark in a caption: (where it shows, where it is in the source).
-type CaptionPiece = (Range<usize>, Range<usize>);
+/// A citation or footnote mark in a caption: (where it shows, where it is in the source, its
+/// `md` flags or `BROKEN`).
+type CaptionPiece = (Range<usize>, Range<usize>, u16);

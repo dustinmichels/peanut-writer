@@ -58,6 +58,8 @@ impl CrossRefDialog {
             .unwrap_or(0);
         let focus = cx.focus_handle();
         focus.focus(window, cx);
+        let scroll = ScrollHandle::new();
+        scroll.scroll_to_item(picked);
         Self {
             focus,
             markdown,
@@ -66,7 +68,7 @@ impl CrossRefDialog {
             items: scan.items,
             kind: None,
             picked,
-            scroll: ScrollHandle::new(),
+            scroll,
             pointer: Point::default(),
         }
     }
@@ -139,6 +141,14 @@ impl Render for CrossRefDialog {
                 .py(px(6.))
                 .rounded(px(8.))
                 .cursor_pointer()
+                // The current target keeps an accent outline while the pointer picks others.
+                .border_1()
+                .border_color(if is_current {
+                    t.accent
+                } else {
+                    gpui::transparent_black()
+                })
+                .when(is_current, |d| d.bg(t.accent.opacity(0.1)))
                 .when(i == self.picked, |d| d.bg(t.active))
                 .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, _, cx| {
                     let moved = std::mem::replace(&mut this.pointer, e.position) != e.position;

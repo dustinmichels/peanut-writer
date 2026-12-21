@@ -60,20 +60,20 @@ pub enum BlockInput {
     /// as it reads.
     Picture {
         align: f32,
-        caption: String,
+        caption: Cell,
     },
     /// A figure's pictures (with their width fraction), in columns, and the caption.
     Grid {
         pictures: Vec<Picture>,
         columns: usize,
-        caption: String,
+        caption: Cell,
     },
     /// A table's rows (the first the header), column alignments (see `items::table_rows`),
     /// and the caption.
     Table {
         rows: Vec<Vec<Cell>>,
         aligns: Vec<i8>,
-        caption: String,
+        caption: Cell,
     },
     /// A display equation, typeset: its badge ("Equation 2"), its label ("@eq:x" or "Not
     /// numbered") and its number, if it has one.
@@ -93,8 +93,34 @@ pub enum BlockInput {
 /// A table cell as it reads: its text, and its runs (byte length, `md` flags or `BROKEN`).
 pub type Cell = (String, Vec<(usize, u16)>);
 
-/// A table cell's run that's a broken reference or citation (red).
+/// Text as one plain run.
+pub fn plain(text: String) -> Cell {
+    let runs = vec![(text.len(), 0)];
+    (text, runs)
+}
+
+/// A table cell's (or caption's) run that's a broken reference or citation (red).
 pub const BROKEN: u16 = 1 << 15;
+
+/// A cell's runs in `st`; one empty run if it has none.
+fn cell_runs(parts: &[(usize, u16)], st: &Style) -> Vec<TextRun> {
+    let t = theme();
+    let mut runs: Vec<TextRun> = parts
+        .iter()
+        .map(|&(len, flags)| {
+            let mut r = run(len, st, flags & !BROKEN);
+            if flags & BROKEN != 0 {
+                r.color = t.danger;
+                r.background_color = Some(t.danger.opacity(0.12));
+            }
+            r
+        })
+        .collect();
+    if runs.is_empty() {
+        runs.push(run(0, st, 0));
+    }
+    runs
+}
 
 /// An inline piece (line-relative source range) shown as other text.
 #[derive(Clone)]
@@ -469,16 +495,21 @@ pub const CAPTION_LH: f32 = 18.;
 
 /// A widget's caption, wrapped to the widget's inner width (`width - 24`), and the height its
 /// rows past the first add.
-fn shape_caption(ts: &WindowTextSystem, text: String, width: f32) -> (WrappedLine, f32) {
-    let run = TextRun {
-        len: text.len(),
-        font: font(UI_FONT),
+fn shape_caption(ts: &WindowTextSystem, (text, parts): Cell, width: f32) -> (WrappedLine, f32) {
+    let st = Style {
+        family: UI_FONT,
+        weight: FontWeight::NORMAL,
+        italic: false,
+        size: 12.,
+        lh: CAPTION_LH,
         color: theme().muted,
-        background_color: None,
-        underline: None,
-        strikethrough: None,
+        pad_top: 0.,
+        inset: 0.,
+        band: None,
+        rule: None,
     };
-    let c = shape_one(ts, text, 12., &[run], Some((width - 24.).max(20.)));
+    let runs = cell_runs(&parts, &st);
+    let c = shape_one(ts, text, 12., &runs, Some((width - 24.).max(20.)));
     let extra = CAPTION_LH * c.wrap_boundaries().len() as f32;
     (c, extra)
 }
@@ -508,7 +539,7 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
     // Lines drawn whole as something else while their Markdown is hidden.
     if hidden {
         let avail = inp.width - 24.;
-        let caption_line = |text: &str| shape_caption(ts, text.to_string(), inp.width);
+        let caption_line = |c: &Cell| shape_caption(ts, c.clone(), inp.width);
         match &inp.block {
             BlockInput::Collapsed => return self::hidden(),
             BlockInput::Grid {
@@ -574,20 +605,7 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                         rule: None,
                     };
                     for (c, (text, parts)) in row.iter().enumerate() {
-                        let mut runs: Vec<TextRun> = parts
-                            .iter()
-                            .map(|&(len, flags)| {
-                                let mut r = run(len, &cell_st, flags & !BROKEN);
-                                if flags & BROKEN != 0 {
-                                    r.color = t.danger;
-                                    r.background_color = Some(t.danger.opacity(0.12));
-                                }
-                                r
-                            })
-                            .collect();
-                        if runs.is_empty() {
-                            runs.push(run(0, &cell_st, 0));
-                        }
+                        let runs = cell_runs(parts, &cell_st);
                         let line = ts.shape_line(text.clone().into(), px(size), &runs, None);
                         natural[c] = natural[c].max(line.width().as_f32() + 20.);
                         cells.push((r, c, line));
@@ -743,9 +761,11 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                         Picture::Failed => (avail, 0.),
                     };
                     let caption = match (&picture, &inp.block) {
-                        (Picture::Failed, _) => format!("Picture not found: {}", &text[path]),
+                        (Picture::Failed, _) => {
+                            plain(format!("Picture not found: {}", &text[path]))
+                        }
                         (_, BlockInput::Picture { caption, .. }) => caption.clone(),
-                        _ => text[cap].to_string(),
+                        _ => plain(text[cap].to_string()),
                     };
                     let (caption, extra) = shape_caption(ts, caption, inp.width);
                     out.height = 6. + 12. + h + 8. + 18. + 12. + 10. + extra;
