@@ -17,12 +17,12 @@ use render::notes::Excerpt;
 use theme::{UI_FONT, theme};
 
 use super::picture::{add_files, choose};
-use super::table::caption_row;
+use super::table::{add_event, caption_row};
 use super::{
     DialogEvent, apply, btn, card, caret, check, disabled, excerpt, field, files, footer, icon_btn,
     input, seg, segs,
 };
-use crate::text_field::{TextField, TextFieldEvent};
+use crate::text_field::{TagClicked, TextField, TextFieldEvent};
 use crate::ui::{icon, modal, tooltip};
 
 /// The part of a picture to keep, as fractions of its width and height.
@@ -157,7 +157,9 @@ impl FigureDialog {
             ));
         }
         let caption = cx.new(|cx| {
-            let mut f = TextField::new("Describe the picture", cx).multiline(false);
+            let mut f = TextField::new("Describe the picture", cx)
+                .multiline(false)
+                .tags(super::caption_tags);
             f.set_text(&item.caption, cx);
             f
         });
@@ -184,6 +186,9 @@ impl FigureDialog {
                 TextFieldEvent::Submit { .. } => this.submit(cx),
                 TextFieldEvent::Cancel => cx.emit(DialogEvent::Close),
                 _ => {}
+            }),
+            cx.subscribe(&caption, |this, _, _: &TagClicked, cx| {
+                this.open_in_caption(DialogEvent::EditCitation, cx)
             }),
             cx.subscribe(&label, |this, _, e: &TextFieldEvent, cx| match e {
                 TextFieldEvent::Changed => this.label_touched = true,
@@ -462,9 +467,9 @@ impl FigureDialog {
         }
     }
 
-    /// Writes the figure, the cursor in its caption where it is in the field, then opens the
-    /// Footnote (or Citation) dialog there.
-    fn add_in_caption(&mut self, citation: bool, cx: &mut Context<Self>) {
+    /// Writes the figure, the cursor in its caption where it is in the field, then sends `then`
+    /// (to open the Footnote or Citation dialog there).
+    fn open_in_caption(&mut self, then: DialogEvent, cx: &mut Context<Self>) {
         if self.caption.read(cx).text().trim().is_empty() {
             return;
         }
@@ -480,11 +485,7 @@ impl FigureDialog {
             text,
             cursor,
         });
-        cx.emit(if citation {
-            DialogEvent::NewCitation
-        } else {
-            DialogEvent::NewFootnote
-        });
+        cx.emit(then);
         cx.emit(DialogEvent::Close);
     }
 
@@ -936,7 +937,7 @@ impl Render for FigureDialog {
         let empty_caption = self.caption.read(cx).text().trim().is_empty();
         let this = cx.entity().downgrade();
         let on_add = move |citation: bool, _: &mut Window, cx: &mut gpui::App| {
-            this.update(cx, |this, cx| this.add_in_caption(citation, cx))
+            this.update(cx, |this, cx| this.open_in_caption(add_event(citation), cx))
                 .ok();
         };
         let main = div()

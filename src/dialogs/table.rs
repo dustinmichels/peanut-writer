@@ -10,7 +10,7 @@ use render::tables::{Align, Table};
 use theme::{UI_FONT, theme};
 
 use super::{DialogEvent, apply, btn, caret, disabled, field, footer, icon_btn, input, segs};
-use crate::text_field::{TextField, TextFieldEvent};
+use crate::text_field::{TagClicked, TextField, TextFieldEvent};
 use crate::ui::{icon, modal, tooltip};
 
 /// Insert → Table's grid: hover to size the table, click to pick it.
@@ -140,7 +140,9 @@ impl TableDialog {
             |x| x.number,
         );
         let caption = cx.new(|cx| {
-            let mut f = TextField::new("What the table shows", cx).multiline(false);
+            let mut f = TextField::new("What the table shows", cx)
+                .multiline(false)
+                .tags(super::caption_tags);
             f.set_text(item.as_ref().map_or("", |x| &x.caption), cx);
             f
         });
@@ -167,6 +169,9 @@ impl TableDialog {
                 TextFieldEvent::Submit { .. } => this.submit(cx),
                 TextFieldEvent::Cancel => cx.emit(DialogEvent::Close),
                 _ => {}
+            }),
+            cx.subscribe(&caption, |this, _, _: &TagClicked, cx| {
+                this.open_in_caption(DialogEvent::EditCitation, cx)
             }),
             cx.subscribe(&label, |this, _, e: &TextFieldEvent, cx| match e {
                 TextFieldEvent::Changed => this.label_touched = true,
@@ -292,9 +297,9 @@ impl TableDialog {
         cx.emit(DialogEvent::Close);
     }
 
-    /// Writes the table, the cursor in its caption where it is in the field, then opens the
-    /// Footnote (or Citation) dialog there.
-    fn add_in_caption(&mut self, citation: bool, cx: &mut Context<Self>) {
+    /// Writes the table, the cursor in its caption where it is in the field, then sends `then`
+    /// (to open the Footnote or Citation dialog there).
+    fn open_in_caption(&mut self, then: DialogEvent, cx: &mut Context<Self>) {
         if self.caption.read(cx).text().trim().is_empty() {
             return;
         }
@@ -330,11 +335,7 @@ impl TableDialog {
             e => e,
         };
         cx.emit(e);
-        cx.emit(if citation {
-            DialogEvent::NewCitation
-        } else {
-            DialogEvent::NewFootnote
-        });
+        cx.emit(then);
         cx.emit(DialogEvent::Close);
     }
 
@@ -370,6 +371,15 @@ fn tool(
         .when(off, |d| d.opacity(0.35).cursor_default())
         .child(icon(icon_name).size(px(15.)))
         .tooltip(tooltip(tip))
+}
+
+/// What the caption's Citation… (`citation`) or Footnote… button sends.
+pub(super) fn add_event(citation: bool) -> DialogEvent {
+    if citation {
+        DialogEvent::NewCitation
+    } else {
+        DialogEvent::NewFootnote
+    }
 }
 
 /// The caption field with Footnote… and Citation… buttons.
@@ -615,7 +625,7 @@ impl Render for TableDialog {
         let empty = self.caption.read(cx).text().trim().is_empty();
         let this = cx.entity().downgrade();
         let on_add = move |citation: bool, _: &mut Window, cx: &mut gpui::App| {
-            this.update(cx, |this, cx| this.add_in_caption(citation, cx))
+            this.update(cx, |this, cx| this.open_in_caption(add_event(citation), cx))
                 .ok();
         };
         modal(

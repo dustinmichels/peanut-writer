@@ -5578,6 +5578,10 @@ impl Workspace {
             }
             DialogEvent::NewFootnote => self.open_footnote_dialog(window, cx),
             DialogEvent::NewCitation => self.open_citation_dialog(window, cx),
+            DialogEvent::EditCitation => {
+                let at = self.editor.read(cx).selection().start;
+                self.edit_citation(at..at, window, cx)
+            }
             DialogEvent::EditNote(label) => self.open_note_dialog(label.clone(), window, cx),
             DialogEvent::EditTable(table) => self.open_table_dialog(table.clone(), window, cx),
             // A dialog that opened another (Footnote… in a caption) closes after: keep the new one.

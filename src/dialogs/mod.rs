@@ -49,6 +49,8 @@ pub enum DialogEvent {
     NewFootnote,
     /// Open the Citation dialog at the cursor (likewise).
     NewCitation,
+    /// Open the Citation dialog on the citation at the cursor (likewise).
+    EditCitation,
     /// Open the Footnote dialog on this mark's note.
     EditNote(String),
     /// Open the Table dialog on these cells (pasted ones), to insert them.
@@ -264,6 +266,14 @@ fn card(id: impl Into<ElementId>) -> Stateful<Div> {
         .bg(t.field)
         .cursor_pointer()
         .hover(|s| s.border_color(t.shell))
+}
+
+/// A caption's citations, which its field shows as tags.
+fn caption_tags(text: &str) -> Vec<Range<usize>> {
+    crate::citations::refs::citations(text)
+        .into_iter()
+        .map(|c| c.from..c.to)
+        .collect()
 }
 
 /// Where the cursor is in a caption field's trimmed text.

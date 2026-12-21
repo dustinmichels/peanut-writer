@@ -104,6 +104,9 @@ pub enum TextFieldEvent {
     Down,
 }
 
+/// A click put the cursor in one of the field's tags ([`TextField::tags`]).
+pub struct TagClicked;
+
 /// How many lines a multiline field shows at least.
 const MIN_ROWS: f32 = 3.;
 
@@ -127,9 +130,15 @@ pub struct TextField {
     redo: Vec<(SharedString, Range<usize>)>,
     /// The last edit was typing, which the next one joins in one undo step.
     typing: bool,
+    /// Where the text shows tags one can click (citations in a caption).
+    tags: Option<Tags>,
 }
 
+/// Finds a field's tags in its text.
+type Tags = fn(&str) -> Vec<Range<usize>>;
+
 impl EventEmitter<TextFieldEvent> for TextField {}
+impl EventEmitter<TagClicked> for TextField {}
 
 impl TextField {
     pub fn new(placeholder: &str, cx: &mut Context<Self>) -> Self {
@@ -149,7 +158,14 @@ impl TextField {
             undo: Vec::new(),
             redo: Vec::new(),
             typing: false,
+            tags: None,
         }
+    }
+
+    /// Shows the ranges `tags` finds in the text as tags; clicking one sends `TagClicked`.
+    pub fn tags(mut self, tags: Tags) -> Self {
+        self.tags = Some(tags);
+        self
     }
 
     /// Several lines, wrapped to the field's width: ⇧↩ starts a new line, and so does ↩ when
@@ -433,7 +449,14 @@ impl TextField {
             self.select_to(word.end, cx);
             self.is_selecting = false;
         } else {
-            self.move_to(ix, cx)
+            self.move_to(ix, cx);
+            if self
+                .tags
+                .is_some_and(|f| f(&self.content).iter().any(|r| r.start <= ix && ix < r.end))
+            {
+                self.is_selecting = false;
+                cx.emit(TagClicked);
+            }
         }
     }
 
@@ -892,7 +915,35 @@ impl Element for TextElement {
             .into_iter()
             .filter(|r| r.len > 0)
             .collect(),
-            None => vec![run],
+            None => match input.tags {
+                Some(tags) if !input.content.is_empty() => {
+                    let t = theme();
+                    let (mut runs, mut at) = (Vec::new(), 0);
+                    for r in tags(&text) {
+                        if r.start > at {
+                            runs.push(TextRun {
+                                len: r.start - at,
+                                ..run.clone()
+                            });
+                        }
+                        runs.push(TextRun {
+                            len: r.len(),
+                            color: t.accent_ink,
+                            background_color: Some(t.hover),
+                            ..run.clone()
+                        });
+                        at = r.end;
+                    }
+                    if text.len() > at {
+                        runs.push(TextRun {
+                            len: text.len() - at,
+                            ..run
+                        });
+                    }
+                    runs
+                }
+                _ => vec![run],
+            },
         };
         let font_size = style.font_size.to_pixels(window.rem_size());
         let wrap = input.multiline.map(|_| bounds.size.width);
