@@ -167,8 +167,12 @@ impl Workspace {
     pub(super) fn peanut_strip(&self) -> Option<AnyElement> {
         let (p, _) = self.extras.peanut.as_ref()?;
         let right = (self.width - TABS_PAD - self.extras.commands_x.get()).max(0.);
-        // Drawn over everything (his legs over the ribbon panel), except a dialog's backdrop.
+        // Drawn over everything (his legs over the ribbon panel), except a dialog's backdrop:
+        // keep this list in step with the overlays at the end of the workspace's render.
         let dimmed = self.start
+            || self.palette.is_some()
+            || self.recent.is_some()
+            || self.help.is_some()
             || self.settings.is_some()
             || self.stats.is_some()
             || self
