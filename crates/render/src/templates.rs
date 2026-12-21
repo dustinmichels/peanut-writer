@@ -56,6 +56,7 @@ static BUILTIN: &[(&str, &str, &str)] = builtin!(
     "perigee",
     "wayfinder",
     "bicycle",
+    "common-ground",
 );
 
 /// Draws a template that has a [`Theme`], reading it as theme.json.
@@ -67,6 +68,7 @@ const SAMPLES: &[(&str, &str)] = &[
     ("bicycle", include_str!("../samples/bicycle.md")),
     ("broadsheet", include_str!("../samples/broadsheet.md")),
     ("classic", include_str!("../samples/classic.md")),
+    ("common-ground", include_str!("../samples/common-ground.md")),
     (
         "concert-program",
         include_str!("../samples/concert-program.md"),

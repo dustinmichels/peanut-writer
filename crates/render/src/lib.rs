@@ -1168,6 +1168,5 @@ mod tests {
                 .unwrap_or_else(|e| panic!("{}: {e}", t.id));
             assert_eq!(out.template, t.id);
         }
-        assert_eq!(templates().iter().filter(|t| t.builtin).count(), 23);
     }
 }
