@@ -38,8 +38,9 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("down", OutlineNext, c),
         KeyBinding::new("k", OutlinePrevious, c),
         KeyBinding::new("up", OutlinePrevious, c),
-        KeyBinding::new("cmd-shift-]", OutlineNextTop, c),
-        KeyBinding::new("cmd-shift-[", OutlinePreviousTop, c),
+        // macOS reports ⇧⌘] as cmd-} (shift folded into the character for non-letters).
+        KeyBinding::new("cmd-}", OutlineNextTop, c),
+        KeyBinding::new("cmd-{", OutlinePreviousTop, c),
         KeyBinding::new("left", OutlineFewer, c),
         KeyBinding::new("right", OutlineMore, c),
         KeyBinding::new("cmd-left", OutlineFewer, c),
