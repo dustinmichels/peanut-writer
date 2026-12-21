@@ -957,7 +957,7 @@ mod tests {
         .unwrap();
         let mut engine = Engine::new();
         let req = Request {
-            markdown: "As shown [@smith, p. 4].\n".into(),
+            markdown: "As shown [@smith, p. 4]. @smith [p. 5] agreed [-@smith].\n".into(),
             bibliography: Some(bib),
             ..Default::default()
         };

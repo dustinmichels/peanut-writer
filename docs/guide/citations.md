@@ -52,10 +52,16 @@ bibliography) aren't offered.
 You can also type citations: `[@smith2021dna]`, `[@smith2021dna, p. 4]`, or several together,
 `[@lee2019; @smith2021dna]` (see [the syntax](../reference/syntax#citations)).
 
+When the author's name is part of the sentence, as in "Smith and Doe (2021) found…" or a figure's
+"Adapted from Smith and Doe (2021)", write the key without brackets: `@smith2021dna`, or `@smith2021dna [p. 4]` with a
+page. `[-@smith2021dna]` gives the year alone, "(2021)", for a sentence that already names the authors. Clicking one of
+these in the editor changes it like any other citation, and it keeps its form.
+
 ### In the editor
 
-In the editor a citation reads as who and when it cites, "(Smith & Doe 2021, p. 4)", whatever the style (the
-preview has it as the style writes it); one of a key the document doesn't have shows red, as its key. Click it to
+In the editor a citation reads as who and when it cites, "(Smith & Doe 2021, p. 4)", or "Smith & Doe (2021, p. 4)"
+for one in a sentence, whatever the style (the preview has it as the style writes it); one of a key the document
+doesn't have shows red, as its key. Click it to
 change it: the Citation dialog opens with its sources picked and its page filled in, to pick others, change the page,
 and **Change**, or **Remove** the citation. **View → Markdown** shows it as typed.
 

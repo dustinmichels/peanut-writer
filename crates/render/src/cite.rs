@@ -91,11 +91,22 @@ impl Engine {
                 }
                 formatted.push(i);
                 for c in g.iter().filter(|c| !c.missing) {
+                    // Typst's year form is bare ("2019"); Pandoc's `[-@key]` reads "(2019)".
+                    let year = c.form == "year";
+                    if year {
+                        src.push('(');
+                    }
                     src.push_str(&format!("#cite(label({})", typst_string(&c.key)));
+                    if !c.form.is_empty() {
+                        src.push_str(&format!(", form: {}", typst_string(c.form)));
+                    }
                     if !c.locator.is_empty() {
                         src.push_str(&format!(", supplement: {}", typst_string(&c.locator)));
                     }
                     src.push(')');
+                    if year {
+                        src.push(')');
+                    }
                 }
                 src.push_str("\n\n");
             }

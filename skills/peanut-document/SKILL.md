@@ -143,9 +143,12 @@ Both effects are well documented [@lee2019drought; @smith2021dna, ch. 3].
 ```
 
 - Locator after a comma (`p. 14`, `pp. 3--5`, `ch. 3`, `sec. 2`, `fig. 7`); sources separated by `;`.
-- Always in brackets, also in figure/table captions (`Source: [@smith2021dna, fig. 2].`; footnotes work there too).
-  A bare `@` is only for cross-references.
-- Write `[@key]` for every style; never hand-format "(Smith, 2021)" or "[1]".
+- Author in the sentence: drop the brackets. `@smith2021dna` reads "Smith & Doe (2021)", `@smith2021dna [p. 4]`
+  "Smith & Doe (2021, p. 4)"; `[-@smith2021dna]` is the year alone, "(2021)". Use the narrative form where the name
+  is grammatically part of the text: "@lee2019drought found…", "Adapted from @smith2021dna [fig. 2]." in a caption.
+- The same syntax works in figure/table captions (APA-style notes: `Adapted from @smith2021dna.`,
+  `Data from @lee2019drought.`); footnotes work there too. `@fig:`, `@tbl:`, `@eq:` stay cross-references.
+- Use these forms for every style; never hand-format "(Smith, 2021)", "Smith (2021)" or "[1]".
 - The reference list (cited sources only) is appended under a **References** heading. To place it elsewhere, put
   `[References]` alone on a line under a heading you write.
 - A key missing from `Name.bib` prints as bold `[key?]`.
@@ -189,5 +192,6 @@ BibLaTeX, one entry per source, in the fields the app's citation form uses:
 1. Flat front matter; no title duplicated as a heading; an existing `zotero:` line kept.
 2. Every image file exists under the document folder; figures alone in their paragraph.
 3. Every `@fig:`/`@tbl:`/`@eq:` reference matches an id defined exactly once.
-4. Every `[@key]` is bracketed and exists in `Name.bib`; entries are real and parse; ranges use `--`.
+4. Every cited key (`[@key]`, `@key`, `[-@key]`) exists in `Name.bib`; parenthetical vs narrative form fits the
+   sentence; entries are real and parse; ranges use `--`.
 5. No HTML, task lists, heading ids, or hand-typed figure/table/citation numbers.

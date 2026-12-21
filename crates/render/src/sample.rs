@@ -37,4 +37,16 @@ mod tests {
         let apa = e.style_sample("apa").unwrap();
         assert_eq!(doc::plain_text(&apa.cites[0]), "(Smith & Doe, 2020, p. 4)");
     }
+
+    #[test]
+    fn narrative_and_year_citations() {
+        let mut e = Engine::new();
+        e.world.set_file("refs.bib", SAMPLE_BIB.as_bytes().to_vec());
+        let md = "---\ncitation-style: apa\n---\n\n@smith2020 found it; @lee2019 [p. 4] agreed [-@lee2019]. Mail a@lee2019.org, see @fig:a.\n";
+        let mut d = doc::parse(md, None);
+        doc::use_bibliography(&mut d, Some(SAMPLE_BIB.as_bytes()));
+        let c = e.citations(&d).unwrap();
+        let cites: Vec<String> = c.cites.iter().map(|x| doc::plain_text(x)).collect();
+        assert_eq!(cites, ["Smith & Doe (2020)", "Lee (2019, p. 4)", "(2019)"]);
+    }
 }

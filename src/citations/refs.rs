@@ -44,31 +44,38 @@ static WHOLE_KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!("^{CITE
 static REF_KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:fig|tbl|eq):").unwrap());
 static CITE_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"\[(@{CITE_KEY}[^\[\]@;]*(?:;\s*@{CITE_KEY}[^\[\]@;]*)*)\]"
+        r"\[(-?@{CITE_KEY}[^\[\]@;]*(?:;\s*-?@{CITE_KEY}[^\[\]@;]*)*)\]"
     ))
     .unwrap()
 });
-static ITEM_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!("^@({CITE_KEY})")).unwrap());
+static ITEM_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(&format!("^(-?)@({CITE_KEY})")).unwrap());
+static NARRATIVE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(&format!(r"@({CITE_KEY})(?: ?\[([^\[\]@]*)\])?")).unwrap());
 
 /// Whether `s` can be a citation key (`[@s]`), as the document's parser reads them.
 pub fn is_cite_key(s: &str) -> bool {
     WHOLE_KEY.is_match(s) && !REF_KEY.is_match(s)
 }
 
-/// A citation in a document's text: `[@a; @b, p. 4]`.
+/// A citation in a document's text: `[@a; -@b, p. 4]`, or `@a [p. 4]` in a sentence.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Citation {
-    /// Byte offsets of the brackets.
+    /// Byte offsets of the brackets (or of the `@` and the end).
     pub from: usize,
     pub to: usize,
     pub keys: Vec<String>,
     /// Each key's ("p. 4"), "" for none.
     pub locators: Vec<String>,
+    /// Each key's `-`: the year only, "(2019)".
+    pub year_only: Vec<bool>,
+    /// In a sentence, `@a`: "Lee (2019)".
+    pub narrative: bool,
 }
 
-/// The citations in `text`.
+/// The citations in `text`, in order.
 pub fn citations(text: &str) -> Vec<Citation> {
-    if !text.contains("[@") {
+    if !text.contains('@') {
         return Vec::new();
     }
     let mut out = Vec::new();
@@ -83,31 +90,74 @@ pub fn citations(text: &str) -> Vec<Citation> {
             let Some(k) = ITEM_RE.captures(item) else {
                 continue 'm;
             };
-            let key = &k[1];
+            let key = &k[2];
             if REF_KEY.is_match(key) {
                 continue 'm;
             }
-            let rest = item[key.len() + 1..].trim_start();
+            let rest = item[k[0].len()..].trim_start();
             c.locators
                 .push(rest.strip_prefix(',').unwrap_or(rest).trim_start().into());
             c.keys.push(key.into());
+            c.year_only.push(!k[1].is_empty());
         }
         out.push(c);
     }
+    let bracketed = out.len();
+    for m in NARRATIVE_RE.captures_iter(text) {
+        let whole = m.get(0).unwrap();
+        // Not in a bracketed citation, a word (an email address), a URL or a cross-reference.
+        let word = text[..whole.start()]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '/');
+        if word
+            || REF_KEY.is_match(&m[1])
+            || out[..bracketed]
+                .iter()
+                .any(|c| c.from < whole.start() && whole.start() < c.to)
+        {
+            continue;
+        }
+        out.push(Citation {
+            from: whole.start(),
+            to: whole.end(),
+            keys: vec![m[1].into()],
+            locators: vec![m.get(2).map_or("", |l| l.as_str().trim()).into()],
+            year_only: vec![false],
+            narrative: true,
+        });
+    }
+    out.sort_by_key(|c| c.from);
     out
 }
 
-/// A citation of `keys`, each with its locator ("p. 4"): `[@a; @b, p. 4]`.
-pub fn citation_markdown(keys: &[String], locators: &[String]) -> String {
+/// A citation of `keys`, each with its locator ("p. 4") and whether it's the year only:
+/// `[@a; -@b, p. 4]`.
+pub fn citation_markdown(keys: &[String], locators: &[String], year_only: &[bool]) -> String {
     let items: Vec<String> = keys
         .iter()
         .enumerate()
-        .map(|(i, k)| match locators.get(i).map(|l| l.trim()) {
-            Some(l) if !l.is_empty() => format!("@{k}, {l}"),
-            _ => format!("@{k}"),
+        .map(|(i, k)| {
+            let dash = if year_only.get(i) == Some(&true) {
+                "-"
+            } else {
+                ""
+            };
+            match locators.get(i).map(|l| l.trim()) {
+                Some(l) if !l.is_empty() => format!("{dash}@{k}, {l}"),
+                _ => format!("{dash}@{k}"),
+            }
         })
         .collect();
     format!("[{}]", items.join("; "))
+}
+
+/// A citation of `key` in a sentence: `@a`, or `@a [p. 4]`.
+pub fn narrative_markdown(key: &str, locator: &str) -> String {
+    match locator.trim() {
+        "" => format!("@{key}"),
+        l => format!("@{key} [{l}]"),
+    }
 }
 
 /// How many times `text` cites each key.
@@ -871,9 +921,21 @@ TY  - BOOK\nAU  - Lee, Kim\nTI  - Shells\nPB  - Acorn\nPY  - 2001\nER  -\n";
         assert_eq!(cs[1].locators, ["", "ch. 2"]);
         assert_eq!(&t[cs[0].from..cs[0].to], "[@a, p. 4]");
         assert_eq!(
-            citation_markdown(&cs[1].keys, &cs[1].locators),
+            citation_markdown(&cs[1].keys, &cs[1].locators, &cs[1].year_only),
             "[@b; @c-d, ch. 2]"
         );
+        let u = "@a [p. 4] said [-@b; @c], mail x@y.org, medium.com/@e, @fig:z, @d.";
+        let us = citations(u);
+        let spans: Vec<&str> = us.iter().map(|c| &u[c.from..c.to]).collect();
+        assert_eq!(spans, ["@a [p. 4]", "[-@b; @c]", "@d"]);
+        assert!(us[0].narrative && !us[1].narrative);
+        assert_eq!(us[0].locators, ["p. 4"]);
+        assert_eq!(us[1].year_only, [true, false]);
+        assert_eq!(
+            citation_markdown(&us[1].keys, &us[1].locators, &us[1].year_only),
+            "[-@b; @c]"
+        );
+        assert_eq!(narrative_markdown("a", " p. 4"), "@a [p. 4]");
         assert_eq!(cite_counts("[@a] [@a; @b]")["a"], 2);
         assert_eq!(next_citation(t, "b", 0), Some(cs[1].from));
         assert_eq!(next_citation(t, "a", 10), Some(cs[0].from));

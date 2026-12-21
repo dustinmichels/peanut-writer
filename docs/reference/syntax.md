@@ -89,12 +89,22 @@ and several sources go together, apart by semicolons:
 Peanuts are legumes [@smith2020, p. 4], not nuts [@lee2019; @smith2020].
 ```
 
+When the author is part of the sentence, leave out the brackets: `@key` reads "Smith (2020)" in APA, and a page goes
+in brackets after it, `@key [p. 4]` for "Smith (2020, p. 4)". `[-@key]` leaves the author out, "(2020)", for when the
+sentence has already named them. These forms are Pandoc's:
+
+```markdown
+@smith2020 [p. 4] found that peanuts are legumes. Lee agreed [-@lee2019].
+Figure: Peanut yields by region. Adapted from @smith2020.
+```
+
 - Keys are those of the document's references, kept in `Name.bib` beside it: add them with **References →
   Citation**, by importing BibTeX or RIS, or from Zotero (Better BibTeX's keys). See [Citations](../guide/citations).
 - The reference list goes at the end under a **References** heading, or where a line holds just `[References]` (then
   under whatever heading you write above it).
 - A key `Name.bib` doesn't have shows as `[key?]` in bold, and is listed in the status bar's notes.
-- `[@fig:a]` is a cross-reference in brackets, not a citation.
+- `@fig:a`, `@tbl:a` and `@eq:a` are cross-references, not citations. An `@` inside a word (an email address) or
+  after `/` (a URL) is plain text.
 
 ## Math
 

@@ -52,19 +52,36 @@ fn property(text: &str, key: &str) -> String {
 /// references lack it), with its locator, in parentheses, whatever the style (the preview has
 /// it as the style writes it).
 fn cite_text(c: &Citation, by_key: &HashMap<&str, &Reference>) -> String {
+    let with = |s: String, l: &str| if l.is_empty() { s } else { format!("{s}, {l}") };
+    if c.narrative {
+        // "Smith & Doe (2021, p. 4)".
+        let (k, l) = (&c.keys[0], &c.locators[0]);
+        return match by_key.get(k.as_str()) {
+            Some(r) => format!(
+                "{} ({})",
+                refs::authors_short(&r.authors),
+                with(r.year.clone(), l)
+            ),
+            None => format!("@{k}"),
+        };
+    }
     let parts: Vec<String> = c
         .keys
         .iter()
         .zip(&c.locators)
-        .map(|(k, l)| {
-            let who = by_key
-                .get(k.as_str())
-                .map_or_else(|| format!("@{k}"), |r| refs::who_when(r));
-            if l.is_empty() {
-                who
-            } else {
-                format!("{who}, {l}")
-            }
+        .zip(&c.year_only)
+        .map(|((k, l), &year)| {
+            let who = by_key.get(k.as_str()).map_or_else(
+                || format!("@{k}"),
+                |r| {
+                    if year {
+                        r.year.clone()
+                    } else {
+                        refs::who_when(r)
+                    }
+                },
+            );
+            with(who, l)
         })
         .collect();
     format!("({})", parts.join("; "))
@@ -791,6 +808,9 @@ mod tests {
         let by_key = HashMap::from([("smith2021", &r)]);
         let c = &refs::citations("See [@smith2021, p. 4; @lost].")[0];
         assert_eq!(cite_text(c, &by_key), "(Smith & Doe 2021, p. 4; @lost)");
+        let cs = refs::citations("@smith2021 [p. 4] agreed [-@smith2021].");
+        assert_eq!(cite_text(&cs[0], &by_key), "Smith & Doe (2021, p. 4)");
+        assert_eq!(cite_text(&cs[1], &by_key), "(2021)");
         assert_eq!(
             describe(&r),
             "Smith & Doe 2021. The DNA of Peanuts. Nut Science 7."

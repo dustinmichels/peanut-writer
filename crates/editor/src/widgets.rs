@@ -2075,9 +2075,23 @@ impl Editor {
         let mut out = String::new();
         let mut pieces = Vec::new();
         let mut at = 0;
-        while let Some(p) = raw[at..].find('[').map(|p| at + p) {
-            let Some(end) = raw[p..].find(']').map(|e| p + e + 1) else {
-                break;
+        while let Some(p) = raw[at..].find(['[', '@']).map(|p| at + p) {
+            let end = if raw[p..].starts_with('@') {
+                let word = raw[..p]
+                    .chars()
+                    .next_back()
+                    .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '/');
+                (!word)
+                    .then(|| md::narrative_len(&raw[p..]))
+                    .flatten()
+                    .map(|n| p + n)
+            } else {
+                raw[p..].find(']').map(|e| p + e + 1)
+            };
+            let Some(end) = end else {
+                out.push_str(&raw[at..=p]);
+                at = p + 1;
+                continue;
             };
             let src = &raw[p..end];
             let shown = match src.strip_prefix("[^").and_then(|s| s.strip_suffix(']')) {
@@ -2085,7 +2099,7 @@ impl Editor {
                     Some(n) => (n.to_string(), md::FOOTNOTE | md::BOLD),
                     None => ("?".into(), md::REF | layout::BROKEN),
                 }),
-                None if md::is_citation(src) => {
+                None if src.starts_with('@') || md::is_citation(src) => {
                     let broken = items::cite_keys(src)
                         .iter()
                         .any(|k| self.cite_missing.contains(*k));

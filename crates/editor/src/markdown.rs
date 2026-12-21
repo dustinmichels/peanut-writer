@@ -548,7 +548,7 @@ impl Inline<'_> {
                 self.push(i..close + open, flags | MATH);
                 Some(close + open)
             }
-            b'[' if s[i + 1..end].starts_with(b"@") => {
+            b'[' if s[i + 1..end].starts_with(b"@") || s[i + 1..end].starts_with(b"-@") => {
                 let j = i + s[i..end].iter().position(|&b| b == b']')?;
                 if s.get(j + 1) == Some(&b'(') {
                     return self.link(i, end, flags, plain);
@@ -562,12 +562,19 @@ impl Inline<'_> {
                 Some(j + 1)
             }
             b'[' | b'!' => self.link(i, end, flags, plain),
-            b'@' if !word(prev) => {
+            b'@' if !word(prev) && !matches!(prev, Some(b'_' | b'/')) => {
                 let rest = &s[i + 1..end];
-                let colon = rest.iter().position(|&b| b == b':')?;
-                if !matches!(&rest[..colon], b"fig" | b"tbl" | b"eq" | b"sec" | b"lst") {
-                    return None;
+                let colon = rest.iter().position(|&b| b == b':');
+                if !colon.is_some_and(|c| {
+                    matches!(&rest[..c], b"fig" | b"tbl" | b"eq" | b"sec" | b"lst")
+                }) {
+                    // `@` starts at a character, and `end` ends one.
+                    let j = i + narrative_len(std::str::from_utf8(&s[i..end]).ok()?)?;
+                    self.push(plain..i, flags);
+                    self.push(i..j, flags | CITE);
+                    return Some(j);
                 }
+                let colon = colon?;
                 let n = rest[colon + 1..]
                     .iter()
                     .take_while(|&&b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
@@ -675,21 +682,34 @@ impl Inline<'_> {
     }
 }
 
-/// Whether `[…]` is a citation as the document reads it: Pandoc keys (`[@a, p. 4; @b]`),
+const KEY: &str = r"[\p{L}\p{N}_](?:[\p{L}\p{N}_]|[:.#$%&\-+?<>~/][\p{L}\p{N}_])*";
+
+fn ref_label(key: &str) -> bool {
+    ["fig:", "tbl:", "eq:"].iter().any(|p| key.starts_with(p))
+}
+
+/// Whether `[…]` is a citation as the document reads it: Pandoc keys (`[@a, p. 4; -@b]`),
 /// none a cross-reference's label (`[@fig:a]`).
 pub(crate) fn is_citation(s: &str) -> bool {
-    const KEY: &str = r"[\p{L}\p{N}_](?:[\p{L}\p{N}_]|[:.#$%&\-+?<>~/][\p{L}\p{N}_])*";
     static CITE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(&format!(
-            r"^\[(@{KEY}[^\[\]@;]*(?:;\s*@{KEY}[^\[\]@;]*)*)\]$"
+            r"^\[(-?@{KEY}[^\[\]@;]*(?:;\s*-?@{KEY}[^\[\]@;]*)*)\]$"
         ))
         .unwrap()
     });
     CITE.is_match(s)
-        && s[1..s.len() - 1].split(';').all(|item| {
-            let key = item.trim_start().trim_start_matches('@');
-            !["fig:", "tbl:", "eq:"].iter().any(|p| key.starts_with(p))
-        })
+        && s[1..s.len() - 1]
+            .split(';')
+            .all(|item| !ref_label(item.trim_start().trim_start_matches(['-', '@'])))
+}
+
+/// The length of the citation in the text that `s` starts with, `@key` or `@key [p. 4]` (one
+/// that reads "Lee (2019, p. 4)"), as the document reads it; none for a cross-reference.
+pub(crate) fn narrative_len(s: &str) -> Option<usize> {
+    static CITE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(&format!(r"^@({KEY})(?: ?\[[^\[\]@]*\])?")).unwrap());
+    let m = CITE.captures(s)?;
+    (!ref_label(&m[1])).then(|| m[0].len())
 }
 
 /// Where an ATX heading's text ends: before its closing `#`s and the space before them.
@@ -881,6 +901,10 @@ mod tests {
         assert_eq!(
             flagged("See [@smith, p. 4] and [@fig:a].", CITE),
             ["[@smith, p. 4]"]
+        );
+        assert_eq!(
+            flagged("@smith [p. 4] said, @lee. [-@kim] a@b.org @fig:a", CITE),
+            ["@smith [p. 4]", "@lee", "[-@kim]"]
         );
         assert_eq!(flagged("[@fig:a]", REF), ["@fig:a"]);
         assert_eq!(heading_end("## Title ##"), 8);

@@ -238,8 +238,12 @@
     // source the references lack is its key, as LaTeX shows one.
     for c in n.cites {
       if c.at("missing", default: false) { text(weight: "bold", "[" + c.key + "?]") }
-      else if c.at("locator", default: "") != "" { cite(label(c.key), supplement: c.locator) }
-      else { cite(label(c.key)) }
+      else {
+        let args = (form: c.at("form", default: "normal"))
+        if c.at("locator", default: "") != "" { args.insert("supplement", c.locator) }
+        // Typst's year form is bare ("2019"); Pandoc's `[-@key]` reads "(2019)".
+        if args.form == "year" [(#cite(label(c.key), ..args))] else { cite(label(c.key), ..args) }
+      }
     }
   }
   else if t == "footnote" {

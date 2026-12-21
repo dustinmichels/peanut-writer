@@ -171,7 +171,7 @@ re!(NEWLINE_SPACE, r"\s*\n\s*");
 // Kept in a caption as written: code, math, footnote marks, citations; group 1 is escaped.
 re!(
     CAPTION_KEEP,
-    r"`[^`]*`|\$\$[^$]*\$\$|\$[^$\s][^$]*\$|\[\^[^\[\]\s\\]+\]|\[@[^\[\]\\]*\]|([\]\[\\])"
+    r"`[^`]*`|\$\$[^$]*\$\$|\$[^$\s][^$]*\$|\[\^[^\[\]\s\\]+\]|\[-?@[^\[\]\\]*\]|\B@[\w.:\-]+ ?\[[^\[\]@\\]*\]|([\]\[\\])"
 );
 
 // --- Scanning --------------------------------------------------------------------
@@ -1205,7 +1205,7 @@ mod tests {
                 src: "images/a b.png".into(),
                 alt: String::new(),
             }],
-            caption: "A [big] cat[^1] and $x_[1]$".into(),
+            caption: "A [big] cat[^1] and $x_[1]$ after @lee [p. 4] [-@kim]".into(),
             label: "fig:a".into(),
             width: 49.6,
             position: "right".into(),
@@ -1216,10 +1216,13 @@ mod tests {
         let md = figure_markdown(&f);
         assert_eq!(
             md,
-            r"![A \[big\] cat[^1] and $x_[1]$](<images/a b.png>){#fig:a width=50% align=right wrap=true border=shadow}"
+            r"![A \[big\] cat[^1] and $x_[1]$ after @lee [p. 4] [-@kim]](<images/a b.png>){#fig:a width=50% align=right wrap=true border=shadow}"
         );
         let back = &scan(&md).items[0];
-        assert_eq!(back.caption, "A [big] cat[^1] and $x_[1]$");
+        assert_eq!(
+            back.caption,
+            "A [big] cat[^1] and $x_[1]$ after @lee [p. 4] [-@kim]"
+        );
         assert_eq!(back.pictures[0].src, "images/a b.png");
         let grid = FigureSpec {
             pictures: vec![

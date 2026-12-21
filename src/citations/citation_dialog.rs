@@ -513,7 +513,23 @@ impl CitationDialog {
                     .unwrap_or_default()
             })
             .collect();
-        let md = refs::citation_markdown(&self.picked, &locators);
+        // A key kept keeps its `-`; a citation in a sentence stays one while it cites one source.
+        let year_only: Vec<bool> = self
+            .picked
+            .iter()
+            .map(|k| {
+                self.changing.as_ref().is_some_and(|c| {
+                    c.keys
+                        .iter()
+                        .position(|x| x == k)
+                        .is_some_and(|j| c.year_only[j])
+                })
+            })
+            .collect();
+        let md = match &self.changing {
+            Some(c) if c.narrative && n == 1 => refs::narrative_markdown(&self.picked[0], &locator),
+            _ => refs::citation_markdown(&self.picked, &locators, &year_only),
+        };
         let event = match &self.changing {
             Some(c) => CitationEvent::Replace(c.clone(), md),
             None => CitationEvent::Insert(md),

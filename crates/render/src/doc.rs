@@ -226,6 +226,10 @@ pub struct Cite {
     pub locator: String,
     #[serde(skip_serializing_if = "is_default")]
     pub missing: bool,
+    /// Typst's citation form: "" (normal, "(Lee, 2019)"), "prose" (`@key`, "Lee (2019)") or
+    /// "year" (`[-@key]`, "(2019)").
+    #[serde(skip_serializing_if = "is_default")]
+    pub form: &'static str,
 }
 
 pub const KIND_FIGURE: &str = "figure";
@@ -405,12 +409,23 @@ pub fn heading_ids(bs: &[Block]) -> Vec<String> {
 /// Citation x as written: `[@a, p. 4; @b]`, for Word and the web page when
 /// Typst hasn't written the citation.
 pub fn cite_source(x: &Inline) -> String {
+    if let [c] = x.cites.as_slice()
+        && c.form == "prose"
+    {
+        return match c.locator.as_str() {
+            "" => format!("@{}", c.key),
+            loc => format!("@{} [{loc}]", c.key),
+        };
+    }
     let parts: Vec<String> = x
         .cites
         .iter()
-        .map(|c| match c.locator.as_str() {
-            "" => format!("@{}", c.key),
-            loc => format!("@{}, {loc}", c.key),
+        .map(|c| {
+            let dash = if c.form == "year" { "-" } else { "" };
+            match c.locator.as_str() {
+                "" => format!("{dash}@{}", c.key),
+                loc => format!("{dash}@{}, {loc}", c.key),
+            }
         })
         .collect();
     format!("[{}]", parts.join("; "))
@@ -468,12 +483,15 @@ re!(DANGLING, r"\[\^([^\]\s]+)\]");
 const CITE_KEY: &str = r"[\p{L}\p{N}_](?:[\p{L}\p{N}_]|[:.#$%&\-+?<>~/][\p{L}\p{N}_])*";
 static CITE_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"\[(@{CITE_KEY}[^\[\]@;]*(?:;\s*@{CITE_KEY}[^\[\]@;]*)*)\]"
+        r"\[(-?@{CITE_KEY}[^\[\]@;]*(?:;\s*-?@{CITE_KEY}[^\[\]@;]*)*)\]"
     ))
     .unwrap()
 });
 static CITE_ITEM: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(&format!(r"^@({CITE_KEY})\s*((?s).*)$")).unwrap());
+    LazyLock::new(|| Regex::new(&format!(r"^(-?)@({CITE_KEY})\s*((?s).*)$")).unwrap());
+/// A citation in the text, `@key` or `@key [p. 4]`: "Lee (2019, p. 4)".
+static NARRATIVE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(&format!(r"@({CITE_KEY})(?: ?\[([^\[\]@]*)\])?")).unwrap());
 re!(REF_KEY, r"^(?:fig|tbl|eq):");
 re!(
     LINKIFY,
@@ -2252,9 +2270,10 @@ fn merge_text(xs: Vec<Inline>) -> Vec<Inline> {
     out
 }
 
-/// Turns `[@a]`, `[@a, p. 4]` and `[@a; @b]` in text into citations.
+/// Turns `[@a]`, `[@a, p. 4]`, `[@a; @b]`, `[-@a]`, `@a` and `@a [p. 4]` in text into
+/// citations; `@fig:a` and the like are left for `split_refs`.
 fn split_cites(xs: Vec<Inline>) -> Vec<Inline> {
-    split_text(xs, "[@", |t, out| {
+    let xs = split_text(xs, "@", |t, out| {
         let mut last = 0;
         for m in CITE_RE.captures_iter(t) {
             let Some(cites) = parse_cites(&m[1]) else {
@@ -2272,6 +2291,35 @@ fn split_cites(xs: Vec<Inline>) -> Vec<Inline> {
             last = whole.end();
         }
         last
+    });
+    split_text(xs, "@", |t, out| {
+        let mut last = 0;
+        for m in NARRATIVE.captures_iter(t) {
+            let whole = m.get(0).unwrap();
+            // Not inside a word (an email address) or a URL, nor a cross-reference.
+            if whole.start() > 0 && {
+                let c = t.as_bytes()[whole.start() - 1];
+                c == b'_' || c == b'/' || c.is_ascii_alphanumeric()
+            } || REF_KEY.is_match(&m[1])
+            {
+                continue;
+            }
+            if whole.start() > last {
+                out.push(Inline::text(&t[last..whole.start()]));
+            }
+            out.push(Inline {
+                ty: CITE,
+                cites: vec![Cite {
+                    key: m[1].to_string(),
+                    locator: m.get(2).map_or("", |l| l.as_str().trim()).to_string(),
+                    missing: false,
+                    form: "prose",
+                }],
+                ..Default::default()
+            });
+            last = whole.end();
+        }
+        last
     })
 }
 
@@ -2279,14 +2327,15 @@ fn parse_cites(s: &str) -> Option<Vec<Cite>> {
     s.split(';')
         .map(|item| {
             let m = CITE_ITEM.captures(item.trim())?;
-            if REF_KEY.is_match(&m[1]) {
+            if REF_KEY.is_match(&m[2]) {
                 return None;
             }
-            let loc = m[2].strip_prefix(',').unwrap_or(&m[2]).trim();
+            let loc = m[3].strip_prefix(',').unwrap_or(&m[3]).trim();
             Some(Cite {
-                key: m[1].to_string(),
+                key: m[2].to_string(),
                 locator: loc.to_string(),
                 missing: false,
+                form: if m[1].is_empty() { "" } else { "year" },
             })
         })
         .collect()
