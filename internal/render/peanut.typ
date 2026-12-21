@@ -489,6 +489,13 @@
   // A table taller than what's left of the page continues on the next one
   // (its header repeats) rather than running off the bottom.
   show figure.where(kind: table): set block(breakable: true)
+  // Its caption stays on the page with it: a caption on top sticks to the
+  // table, a table sticks to the caption under it. (Pictures can't break, so
+  // their captions stay put.) In `context`, to see the template's position.
+  show figure.where(kind: table): it => context {
+    if figure.caption.position == top { show figure.caption: set block(sticky: true); it }
+    else { show table: set block(sticky: true); it }
+  }
   // A display equation too wide for its line (Typst doesn't break one, and
   // its number would be drawn over it) is drawn smaller, to fit.
   show math.equation.where(block: true): it => layout(size => {

@@ -21,6 +21,8 @@
 - **Long documents settle sooner and count words in the background**: the editor finishes measuring a 1 MB document
   in under 4 seconds instead of 11 (the scrollbar stops resizing sooner), and the word count no longer pauses
   typing.
+- **Table captions stay with their table** in the preview and PDF: a caption is no longer left alone at the foot of a
+  page or carried over to the next one.
 - `mise run perf` times opening, typing and scrolling long documents in WebKit (see Development → Performance).
 
 ## 2026-12-19
