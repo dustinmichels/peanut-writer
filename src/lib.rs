@@ -494,19 +494,19 @@ fn set_menus(cx: &mut App) {
     }
     open_recent.push(MenuItem::action("Clear Menu", ClearRecent).disabled(recent.is_empty()));
     cx.set_menus([
-        Menu::new("PW").items([
-            MenuItem::action("About PW", About),
+        Menu::new("Peanut Writer").items([
+            MenuItem::action("About Peanut Writer", About),
             MenuItem::action("Check for Updates…", CheckForUpdates),
             MenuItem::separator(),
             MenuItem::action("Settings…", OpenSettings),
             MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),
-            MenuItem::action("Hide PW", Hide),
+            MenuItem::action("Hide Peanut Writer", Hide),
             MenuItem::action("Hide Others", HideOthers),
             MenuItem::action("Show All", ShowAll),
             MenuItem::separator(),
-            MenuItem::action("Quit PW", Quit),
+            MenuItem::action("Quit Peanut Writer", Quit),
         ]),
         Menu::new("File").items([
             MenuItem::action("New", NewDocument),
@@ -645,7 +645,7 @@ fn set_menus(cx: &mut App) {
             MenuItem::action("Documentation", Documentation),
             MenuItem::action("Start Screen", StartScreen),
             MenuItem::separator(),
-            MenuItem::action("About PW", About),
+            MenuItem::action("About Peanut Writer", About),
         ]),
     ]);
 }

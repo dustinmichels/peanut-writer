@@ -1,27 +1,35 @@
-# PW for macOS
+# Peanut Writer for macOS
 
-A native rewrite of [Peanut Writer](https://github.com/dustinmichels/peanut-writer) in Rust on
-[GPUI](https://gpui.rs), Zed's GPU-accelerated UI framework. Same look, same documents, same Typst templates. There's no
+A Markdown word processor in Rust on [GPUI](https://gpui.rs), Zed's GPU-accelerated UI framework. It replaces the
+original Go + Wails app (archived in [`legacy/go`](legacy/README.md)): same look, same documents, same Typst templates. There's no
 web view and no `typst` subprocess: the editor is a custom GPUI text element, and Typst is compiled in-process with
 its incremental caches kept warm between keystrokes.
 
 ```sh
-mise install        # Rust and native oxfmt
+mise install        # Rust, native oxfmt, Bun (docs)
 mise run dev        # cargo run
 mise run build      # target/release/pw
 mise run install    # puts `pw` in ~/.cargo/bin (on PATH); `mise run uninstall` removes it
-mise run install-app # installs /Applications/PW.app alongside Peanut Writer
-mise run dmg         # creates target/release/bundle/PW.dmg locally
+mise run install-app # installs /Applications/Peanut Writer.app, replacing an installed one
+mise run dmg         # creates target/release/bundle/Peanut-Writer.dmg locally
 mise run test       # cargo test --workspace
 mise run check      # clippy, warnings as errors
 cargo run --example screenshot --features screenshot -- out.png [ToggleOutline|NextTab|CommandPalette|Find|ToggleMarkdown…]
 ```
 
-Open PW from Applications, or use `open -a PW file.md`. The optional `pw` command also
-opens `.md` files and `.peanut` packages. With no document, PW shows the Start dialog.
+Open Peanut Writer from Applications, or use `open -a "Peanut Writer" file.md`. The `pw` command (installed by the
+Homebrew cask, or `mise run install`) also opens `.md` files and `.peanut` packages. With no document, Peanut Writer
+shows the Start dialog.
 
 Local builds are ad hoc signed unless `CODESIGN_IDENTITY` is set. Neither local install
-nor DMG creation submits anything for notarization. See [the checklist](todo.md) for release status.
+nor DMG creation submits anything for notarization.
+
+## Releasing
+
+`mise run release` (`-- minor`, `-- major` or `-- X.Y.Z` to choose the version) tests, builds a universal app signed
+with the Developer ID identity in the Keychain, notarizes it, tags, publishes `Peanut-Writer.dmg`, `Peanut-Writer.zip`
+and `checksums.txt` as a GitHub release, and updates the `peanut-writer` cask in `dustinmichels/homebrew-tap`. Installed
+copies, including Go-era ones, offer the update. `packaging/release.sh` documents the details.
 
 ## Layout
 

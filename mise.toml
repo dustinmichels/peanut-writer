@@ -1,6 +1,8 @@
 [tools]
 rust = "1.100.1"
 "aqua:oxc-project/oxc/oxfmt" = "0.78.0"
+# Documentation site (docs/)
+bun = "1.4.4"
 
 [tasks.dev]
 description = "Run the app (debug build)"
@@ -33,19 +35,35 @@ run = "cargo fmt"
 # ─── Distribution (macOS) ─────────────────────────────────────────────────────
 
 [tasks.bundle]
-description = "Build target/release/bundle/PW.app (icon, .peanut and .md document types); signed with $CODESIGN_IDENTITY if set, else ad hoc"
+description = "Build target/release/bundle/Peanut Writer.app for this Mac's arch (`-- --universal` for arm64 + x86_64); signed with $CODESIGN_IDENTITY if set, else ad hoc"
 run = "packaging/bundle.sh"
 
 [tasks.install-app]
-description = "Install PW.app in Applications without replacing Peanut Writer or the pw CLI"
+description = "Install Peanut Writer.app in Applications, replacing an installed Peanut Writer"
 depends = ["bundle"]
 run = "bash packaging/install.sh"
 
 [tasks.dmg]
-description = "Bundle, then pack the app into target/release/bundle/PW.dmg"
+description = "Bundle, then pack the app into target/release/bundle/Peanut-Writer.dmg"
 depends = ["bundle"]
 run = "packaging/dmg.sh"
 
 [tasks.release]
-description = "Build the signed, notarized PW.dmg and checksums.txt and fill the Homebrew cask (packaging/release.sh documents the signing env vars); `-- --publish` also publishes a GitHub release"
+description = "Check the tree is clean and level with origin/main, check signing and notarization, test, build the universal app, notarize, tag, publish a GitHub release (Cargo.toml's version if unreleased, else patch; or minor, major, X.Y.Z), and update the Homebrew cask"
 run = "packaging/release.sh"
+
+[tasks.cask]
+description = "Point the Homebrew cask in dustinmichels/homebrew-tap at a release (default: the latest)"
+run = "packaging/update-cask.sh"
+
+# ─── Docs ─────────────────────────────────────────────────────────────────────
+
+[tasks.docs]
+description = "Run the documentation site (VitePress) with hot reload"
+dir = "docs"
+run = ["bun install", "bun run dev"]
+
+[tasks."docs:build"]
+description = "Build the documentation site into docs/.vitepress/dist"
+dir = "docs"
+run = ["bun install", "bun run build"]

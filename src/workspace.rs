@@ -443,7 +443,7 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
         w.show_start(cx)
     }),
     ("Documentation", "", |_, _, cx| cx.open_url(help::DOCS)),
-    ("About PW", "", |w, win, cx| {
+    ("About Peanut Writer", "", |w, win, cx| {
         w.show_help(Help::About, win, cx)
     }),
     ("New Version", "", |w, win, cx| w.start_new_version(win, cx)),
@@ -3798,7 +3798,7 @@ impl Workspace {
         Some(
             modal(
                 "start",
-                "Welcome to PW",
+                "Welcome to Peanut Writer",
                 cx.listener(|this, _: &(), w, cx| this.close_start(w, cx)),
                 div()
                     .flex()
@@ -5831,7 +5831,7 @@ fn command_group(label: &str) -> &'static str {
         | "Welcome Guide"
         | "Start Screen (New, Open, Recent)"
         | "Documentation"
-        | "About PW" => "Help",
+        | "About Peanut Writer" => "Help",
         l if l.starts_with("Insert ") => "Insert",
         l if l.starts_with("Show ") && !matches!(l, "Show in Finder" | "Show Package Contents") => {
             "View"

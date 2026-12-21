@@ -100,7 +100,7 @@ const NAVIGATION: &[Section] = &[
             ("⌥⌘/", "Keyboard shortcuts"),
             ("⌃⇥  ⌃⇧⇥", "Next / previous ribbon tab"),
             ("Esc", "Close a dialog"),
-            ("⌘H  ⌥⌘H", "Hide PW / hide others"),
+            ("⌘H  ⌥⌘H", "Hide Peanut Writer / hide others"),
             ("⌘M", "Minimize"),
             ("⌃⌘F", "Full screen"),
             ("⌘Q", "Quit"),
@@ -343,7 +343,7 @@ impl Workspace {
             ),
             Help::About => (
                 "about",
-                "About PW",
+                "About Peanut Writer",
                 div()
                     .w(px(380.))
                     .flex()
@@ -356,7 +356,7 @@ impl Workspace {
                             .text_size(px(18.))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(t.roast)
-                            .child("PW"),
+                            .child("Peanut Writer"),
                     )
                     .child(
                         div()

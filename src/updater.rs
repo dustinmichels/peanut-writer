@@ -17,8 +17,8 @@ use std::{
 
 use gpui::{App, AppContext, Entity, Global};
 
-const RELEASE_REPO: &str = "dustinmichels/peanut-writer-gpui";
-const DMG: &str = "PW.dmg";
+const RELEASE_REPO: &str = "dustinmichels/peanut-writer";
+const DMG: &str = "Peanut-Writer.dmg";
 const CHECKSUMS: &str = "checksums.txt";
 const INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 /// Folders beside the app an update is staged in.
@@ -352,7 +352,7 @@ fn stage_in(rel: &Release, bundle: &Path, dir: &Path) -> Result<PathBuf, String>
         .arg(&mnt)
         .arg(&dmg))?;
     let copied = (|| {
-        let app = mnt.join("PW.app");
+        let app = mnt.join("Peanut Writer.app");
         let new = dir.join(bundle.file_name().unwrap_or(app.as_os_str()));
         run(Command::new("ditto").arg(&app).arg(&new))?;
         Ok::<_, String>(new)
@@ -362,7 +362,7 @@ fn stage_in(rel: &Release, bundle: &Path, dir: &Path) -> Result<PathBuf, String>
     std::fs::remove_file(&dmg).ok();
     run(Command::new("codesign").args([
         "--verify", "--deep", "--strict",
-        "-R=anchor apple generic and identifier \"com.dustinmichels.pw\" and certificate leaf[subject.OU] = \"LLM5F36KYW\"",
+        "-R=anchor apple generic and identifier \"com.dustinmichels.peanutwriter\" and certificate leaf[subject.OU] = \"LLM5F36KYW\"",
     ]).arg(&new))
         .map_err(|e| format!("the new app's signature is broken: {e}"))?;
     Ok(new)
