@@ -63,6 +63,9 @@ pub struct Settings {
     /// "busy" for a trick every few seconds; anything else (unset too) is chill.
     #[serde(default, deserialize_with = "setting")]
     pub peanut_activity: Option<String>,
+    /// "flat" for the drawn Peanut; anything else (unset too) is the original's 3D plush.
+    #[serde(default, deserialize_with = "setting")]
+    pub peanut_look: Option<String>,
 }
 
 /// What an unset setting comes to.
@@ -79,6 +82,10 @@ impl Settings {
 
     pub fn peanut_busy(&self) -> bool {
         self.peanut_activity.as_deref() == Some("busy")
+    }
+
+    pub fn peanut_flat(&self) -> bool {
+        self.peanut_look.as_deref() == Some("flat")
     }
 
     pub fn format_options(&self) -> render::mdfmt::Options {
@@ -106,7 +113,8 @@ impl Settings {
             sync_on_save,
             sync_on_quit,
             peanut,
-            peanut_activity
+            peanut_activity,
+            peanut_look
         );
         self
     }

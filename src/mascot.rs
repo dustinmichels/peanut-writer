@@ -6,12 +6,14 @@
 //! Busy (Settings), he's up to something every few seconds. He breathes and blinks, and says a
 //! word of encouragement when you click him (or ask from the controller).
 //!
-//! The original is a three.js model; here he's drawn flat ([`draw`]), every pose computed
-//! from the clock each frame.
+//! The original is a three.js model. He's that model's frames, pre-rendered ([`sprites`]),
+//! or (Settings' Peanut look: Flat) drawn flat ([`draw`]), every pose computed from the clock
+//! each frame.
 
 mod controller;
 mod draw;
 mod kraft;
+mod sprites;
 
 use std::{
     cell::Cell,
@@ -22,8 +24,8 @@ use std::{
 
 use anyhow::Result;
 use gpui::{
-    AsyncApp, Bounds, Context, EventEmitter, Pixels, SharedString, Task, WeakEntity, Window,
-    canvas, div, point, prelude::*, px,
+    AsyncApp, Bounds, Context, EventEmitter, Pixels, SharedString, Task, TextRun, WeakEntity,
+    Window, canvas, div, font, point, prelude::*, px,
 };
 use theme::{UI_FONT, theme};
 
@@ -60,6 +62,7 @@ const MIN_STROLL_PX: f32 = 40.;
 const REST_INSET: f32 = 0.2;
 const BUBBLE_GAP: f32 = 6.;
 const BUBBLE_BOTTOM: f32 = 2.;
+const BUBBLE_TEXT: f32 = 12.5;
 /// Kept clear between the bubble and the window's edge.
 const GAP: f32 = 10.;
 const JUMP_MS: f32 = 1000.;
@@ -286,6 +289,8 @@ pub struct Peanut {
     rng: Rng,
     phrases: Phrases,
     busy: bool,
+    /// Drawn flat rather than as the model's frames.
+    flat: bool,
     /// The strip, as last painted (window coordinates).
     strip: Rc<Cell<Bounds<Pixels>>>,
     placed: bool,
@@ -306,6 +311,8 @@ pub struct Peanut {
     pull_at: Option<f32>,
     party: gpui::Hsla,
     jamming: bool,
+    /// When he last started or stopped jamming.
+    jam_at: f32,
     jump: Option<(f32, bool)>,
     poke_at: Option<f32>,
     hang_at: Option<f32>,
@@ -334,8 +341,8 @@ pub struct Peanut {
 impl EventEmitter<PeanutEvent> for Peanut {}
 
 impl Peanut {
-    /// `busy`: Settings' activity level is "busy".
-    pub fn new(busy: bool, cx: &mut Context<Self>) -> Self {
+    /// `busy`: Settings' activity level is "busy"; `flat`: its Peanut look is "flat".
+    pub fn new(busy: bool, flat: bool, cx: &mut Context<Self>) -> Self {
         let mut rng = Rng::seeded();
         // Usually a deep navy party hat, now and then another dark festive hue.
         let party = if rng.unit() < 0.25 {
@@ -378,6 +385,7 @@ impl Peanut {
             rng,
             phrases: Phrases::new(CHEERS.len()),
             busy,
+            flat,
             strip: Rc::default(),
             placed: false,
             x: Tween::still(0.),
@@ -393,6 +401,7 @@ impl Peanut {
             pull_at: None,
             party,
             jamming: false,
+            jam_at: -10.,
             jump: None,
             poke_at: None,
             hang_at: None,
@@ -427,6 +436,20 @@ impl Peanut {
             if self.doing.is_none() {
                 self.schedule(cx);
             }
+        }
+    }
+
+    pub fn set_flat(&mut self, flat: bool, cx: &mut Context<Self>) {
+        if flat != self.flat {
+            self.flat = flat;
+            cx.notify();
+        }
+    }
+
+    fn set_jamming(&mut self, on: bool) {
+        if on != self.jamming {
+            self.jamming = on;
+            self.jam_at = self.now();
         }
     }
 
@@ -660,7 +683,7 @@ impl Peanut {
         self.x = Tween::still(self.x.get(now).clamp(min, max));
         self.away = false;
         self.walk(0.);
-        self.jamming = false;
+        self.set_jamming(false);
         self.set_hat(self.hat);
         if self.visiting {
             self.visiting = false;
@@ -924,9 +947,9 @@ async fn run(trick: Trick, this: &WeakEntity<Peanut>, cx: &mut AsyncApp) -> Resu
                 (jam, hat_ms)
             })?;
             pause(cx, 500.).await;
-            this.update(cx, |p, _| p.jamming = true)?;
+            this.update(cx, |p, _| p.set_jamming(true))?;
             pause(cx, jam).await;
-            this.update(cx, |p, _| p.jamming = false)?;
+            this.update(cx, |p, _| p.set_jamming(false))?;
             pause(cx, 500.).await;
             this.update(cx, |p, _| p.put_on(p.hat))?;
             pause(cx, hat_ms).await;
@@ -1067,7 +1090,11 @@ impl Render for Peanut {
         let x = self.x.get(now);
         let lift = self.lift.get(now);
         let pose = self.pose(now);
-        let (mx, my) = draw::mouth(&pose);
+        let shot = (!self.flat).then(|| sprites::shot(self, now));
+        let (mx, my) = match &shot {
+            Some(s) => s.mouth(),
+            None => draw::mouth(&pose),
+        };
 
         // The bubble goes on whichever side has more room to the window's edge, over the tabs
         // if need be: squeezed into the strip it wrapped tall and ran off the window's top.
@@ -1082,10 +1109,26 @@ impl Render for Peanut {
                 let left = left_room >= right_room;
                 let alpha =
                     (age / 0.15).min(1.) * (1. - ((age - 2.8) / (SAY_S - 2.8)).clamp(0., 1.));
+                // An absolute box anchored on one side only shrinks to its strip, not the
+                // window, so give it the text's one-line width (padding, border, 1px slack).
+                let run = TextRun {
+                    len: text.len(),
+                    font: font(UI_FONT),
+                    color: t.ink,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let natural = f32::from(
+                    window
+                        .text_system()
+                        .shape_line(text.clone(), px(BUBBLE_TEXT), &[run], None)
+                        .width,
+                ) + 2. * 9. + 2. + 1.;
                 (
                     text.clone(),
                     left,
-                    left_room.max(right_room).clamp(60., 300.),
+                    natural.min(left_room.max(right_room).clamp(60., 300.)),
                     alpha,
                 )
             })
@@ -1156,7 +1199,7 @@ impl Render for Peanut {
             let b = div()
                 .absolute()
                 .bottom(px(DROP + BUBBLE_BOTTOM))
-                .max_w(px(max_w))
+                .w(px(max_w))
                 .px(px(9.))
                 .py(px(4.))
                 .rounded(px(10.))
@@ -1164,7 +1207,7 @@ impl Render for Peanut {
                 .border_1()
                 .border_color(t.border_strong)
                 .shadow_sm()
-                .text_size(px(12.5))
+                .text_size(px(BUBBLE_TEXT))
                 .text_color(t.ink)
                 .opacity(alpha)
                 .child(text);
@@ -1185,7 +1228,11 @@ impl Render for Peanut {
                             w.paint_path(path, c);
                         }
                     }
-                    draw::paint(w, point(b.origin.x + px(x), b.origin.y - px(lift)), &pose);
+                    let origin = point(b.origin.x + px(x), b.origin.y - px(lift));
+                    match &shot {
+                        Some(s) => s.paint(w, origin, now),
+                        None => draw::paint(w, origin, &pose),
+                    }
                 },
             )
             .absolute()

@@ -50,6 +50,7 @@ fn main() -> anyhow::Result<()> {
                 "TemplateStudio" => Box::new(workspace::OpenTemplateStudio),
                 "ManageTemplates" => Box::new(workspace::ManageTemplatesOpen),
                 "Properties" => Box::new(workspace::DocumentProperties),
+                "Settings" => Box::new(workspace::OpenSettings),
                 other => anyhow::bail!("unknown action {other}"),
             }))
         })

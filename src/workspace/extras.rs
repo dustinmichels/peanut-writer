@@ -129,10 +129,13 @@ impl Workspace {
     pub(super) fn sync_peanut(&mut self, cx: &mut Context<Self>) {
         let s = crate::settings::effective(self.sidecar_md());
         match (&self.extras.peanut, s.peanut()) {
-            (Some((p, _)), true) => p.update(cx, |p, cx| p.set_busy(s.peanut_busy(), cx)),
+            (Some((p, _)), true) => p.update(cx, |p, cx| {
+                p.set_busy(s.peanut_busy(), cx);
+                p.set_flat(s.peanut_flat(), cx);
+            }),
             (None, true) => {
-                let busy = s.peanut_busy();
-                let p = cx.new(|cx| Peanut::new(busy, cx));
+                let (busy, flat) = (s.peanut_busy(), s.peanut_flat());
+                let p = cx.new(|cx| Peanut::new(busy, flat, cx));
                 let sub = cx.subscribe(&p, |this, _, e: &PeanutEvent, cx| match e {
                     PeanutEvent::PokeCommands { degrees } => {
                         this.extras.tilt = *degrees;

@@ -34,6 +34,7 @@ enum Key {
     Appearance,
     Peanut,
     PeanutActivity,
+    PeanutLook,
 }
 
 struct Field {
@@ -124,6 +125,15 @@ const FIELDS: &[Field] = &[
         needs: Some(Key::Peanut),
         global_only: false,
     },
+    Field {
+        key: Key::PeanutLook,
+        section: "Peanut",
+        label: "Peanut's look",
+        hint: "3D: the original app's three.js plush, pre-rendered. Flat: drawn with shapes, lighter.",
+        options: &[("3d", "3D"), ("flat", "Flat")],
+        needs: Some(Key::Peanut),
+        global_only: false,
+    },
 ];
 
 /// A setting's value: a checkbox's or a choice's.
@@ -144,6 +154,7 @@ fn get(s: &Settings, k: Key) -> Option<Value> {
         Key::Appearance => s.appearance.clone().map(Value::Choice),
         Key::Peanut => s.peanut.map(Value::Bool),
         Key::PeanutActivity => s.peanut_activity.clone().map(Value::Choice),
+        Key::PeanutLook => s.peanut_look.clone().map(Value::Choice),
     }
 }
 
@@ -157,6 +168,7 @@ fn key_name(k: Key) -> &'static str {
         Key::Appearance => "appearance",
         Key::Peanut => "peanut",
         Key::PeanutActivity => "peanutActivity",
+        Key::PeanutLook => "peanutLook",
     }
 }
 
@@ -167,6 +179,7 @@ fn default(k: Key) -> Value {
         Key::Appearance => Value::Choice("system".into()),
         Key::Peanut => Value::Bool(true),
         Key::PeanutActivity => Value::Choice("chill".into()),
+        Key::PeanutLook => Value::Choice("3d".into()),
         _ => Value::Bool(false),
     }
 }
@@ -396,14 +409,16 @@ impl Render for SettingsDialog {
                                 .flex()
                                 .flex_col()
                                 .flex_1()
+                                .min_w_0()
                                 .child(div().text_color(t.ink).child(f.label))
                                 .child(div().text_size(px(12.)).text_color(t.muted).child(f.hint)),
                         )
-                        .child(control)
+                        .child(div().flex_none().child(control))
                         .child(
                             div()
                                 .id(gpui::SharedString::from(format!("{}-reset", f.label)))
                                 .w(px(18.))
+                                .flex_none()
                                 .text_color(t.muted)
                                 .cursor_pointer()
                                 .when(own, |d| {
@@ -441,6 +456,7 @@ impl Render for SettingsDialog {
                                 .flex()
                                 .flex_col()
                                 .flex_1()
+                                .min_w_0()
                                 .child("Default author")
                                 .child(
                                     div().text_size(px(12.)).text_color(t.muted).child(
@@ -451,6 +467,7 @@ impl Render for SettingsDialog {
                         .child(
                             div()
                                 .w(px(200.))
+                                .flex_none()
                                 .h(px(28.))
                                 .px(px(8.))
                                 .flex()
