@@ -58,11 +58,6 @@ const tables = computed(() => previews.value.length - figures.value);
         title="Equation: insert one; selected text becomes inline math"
         @click="newEquation"
       />
-    </div>
-    <label>Insert</label>
-  </div>
-  <div class="group">
-    <div class="row">
       <RibbonButton
         big
         :icon="Link2"
@@ -71,7 +66,7 @@ const tables = computed(() => previews.value.length - figures.value);
         @click="state.dialog = { kind: 'crossref' }"
       />
     </div>
-    <label>Refer</label>
+    <label>Insert</label>
   </div>
   <div class="group">
     <div class="thumbs">

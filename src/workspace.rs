@@ -192,7 +192,7 @@ const TABS: [(Tab, &str); 9] = [
     (Tab::Home, "Home"),
     (Tab::Insert, "Insert"),
     (Tab::Figures, "Figures & Tables"),
-    (Tab::Notes, "Citations & Footnotes"),
+    (Tab::Notes, "References"),
     (Tab::Design, "Design"),
     (Tab::Versions, "Versions"),
     (Tab::Cleanup, "Cleanup"),
@@ -3857,34 +3857,48 @@ impl Workspace {
                                         .text_color(t.quote)
                                         .child("OPEN RECENT"),
                                 )
-                                .children(recent.into_iter().enumerate().map(
-                                    |(i, (label, path))| {
-                                        div()
-                                            .id(("start-recent", i))
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(8.))
-                                            .px(px(10.))
-                                            .py(px(6.))
-                                            .rounded(px(8.))
-                                            .cursor_pointer()
-                                            .when(i == row, |d| d.bg(t.hover))
-                                            .on_mouse_move(cx.listener(move |this, _, _, cx| {
-                                                if this.start_row != i {
-                                                    this.start_row = i;
-                                                    cx.notify();
-                                                }
-                                            }))
-                                            .child(
-                                                icon("file-text").size(px(15.)).text_color(t.muted),
-                                            )
-                                            .child(div().flex_1().truncate().child(label))
-                                            .on_click(cx.listener(move |this, _, w, cx| {
-                                                this.close_start(w, cx);
-                                                crate::open_path(&path, cx);
-                                            }))
-                                    },
-                                ))
+                                .children(recent.into_iter().enumerate().map(|(i, (_, path))| {
+                                    let folder = document::shown_path(&path)
+                                        .parent()
+                                        .map_or(String::new(), home_relative);
+                                    div()
+                                        .id(("start-recent", i))
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(8.))
+                                        .px(px(10.))
+                                        .py(px(6.))
+                                        .rounded(px(8.))
+                                        .cursor_pointer()
+                                        .when(i == row, |d| d.bg(t.hover))
+                                        .on_mouse_move(cx.listener(move |this, _, _, cx| {
+                                            if this.start_row != i {
+                                                this.start_row = i;
+                                                cx.notify();
+                                            }
+                                        }))
+                                        .child(icon("file-text").size(px(15.)).text_color(t.muted))
+                                        .child(
+                                            div()
+                                                .flex_none()
+                                                .max_w(px(260.))
+                                                .truncate()
+                                                .child(document::name(&path)),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .truncate()
+                                                .text_size(px(12.))
+                                                .text_color(t.muted)
+                                                .child(folder),
+                                        )
+                                        .on_click(cx.listener(move |this, _, w, cx| {
+                                            this.close_start(w, cx);
+                                            crate::open_path(&path, cx);
+                                        }))
+                                }))
                                 .when(all > crate::recent::SHOWN, |d| {
                                     d.child(
                                         div()
@@ -5215,37 +5229,6 @@ impl Render for Workspace {
                                         }
                                         cx.notify();
                                     }),
-                                )
-                                .child(
-                                    div()
-                                        .absolute()
-                                        .top(px(8.))
-                                        .left(px(-10.))
-                                        .child(
-                                            ribbon_button(
-                                                "scroll-link",
-                                                "link",
-                                                if sync {
-                                                    "Scroll sync is on: click to scroll the panes separately"
-                                                } else {
-                                                    "Scroll sync is off: click to link the panes again"
-                                                },
-                                                sync,
-                                                cx.listener(|this, _, _, cx| {
-                                                    cx.stop_propagation();
-                                                    this.sync_scroll = !this.sync_scroll;
-                                                    if this.sync_scroll {
-                                                        let line = this.editor.read(cx).top_line();
-                                                        this.preview.update(cx, |p, cx| p.scroll_to_line(line, cx));
-                                                    }
-                                                    cx.notify();
-                                                }),
-                                            )
-                                            .bg(t.surface)
-                                            .border_color(t.border)
-                                            .when(!sync, |d| d.opacity(0.6))
-                                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
-                                        ),
                                 ),
                         )
                         .child(
@@ -5273,16 +5256,44 @@ impl Render for Workspace {
                                                 .text_color(t.accent)
                                                 .child("Preview"),
                                         )
-                                        // Customizing needs the preview, so it can't be hidden then.
-                                        .when(!self.design.wants_preview(), |d| {
-                                            d.child(ribbon_button(
-                                                "hide-preview",
-                                                "panel-right-close",
-                                                "Hide Preview (⌘R)",
-                                                false,
-                                                cx.listener(|this, _, _, cx| this.toggle_preview(cx)),
-                                            ))
-                                        }),
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap(px(4.))
+                                                .child(
+                                                    ribbon_button(
+                                                        "scroll-link",
+                                                        "link",
+                                                        if sync {
+                                                            "Scroll sync is on: click to scroll the panes separately"
+                                                        } else {
+                                                            "Scroll sync is off: click to link the panes again"
+                                                        },
+                                                        sync,
+                                                        cx.listener(|this, _, _, cx| {
+                                                            this.sync_scroll = !this.sync_scroll;
+                                                            if this.sync_scroll {
+                                                                let line = this.editor.read(cx).top_line();
+                                                                this.preview
+                                                                    .update(cx, |p, cx| p.scroll_to_line(line, cx));
+                                                            }
+                                                            cx.notify();
+                                                        }),
+                                                    )
+                                                    .when(!sync, |d| d.opacity(0.6)),
+                                                )
+                                                // Customizing needs the preview, so it can't be hidden then.
+                                                .when(!self.design.wants_preview(), |d| {
+                                                    d.child(ribbon_button(
+                                                        "hide-preview",
+                                                        "panel-right-close",
+                                                        "Hide Preview (⌘R)",
+                                                        false,
+                                                        cx.listener(|this, _, _, cx| this.toggle_preview(cx)),
+                                                    ))
+                                                }),
+                                        ),
                                 )
                                 .child(div().flex_1().min_h_0().child(self.preview.clone())),
                         )

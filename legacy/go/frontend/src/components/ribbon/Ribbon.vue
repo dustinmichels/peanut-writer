@@ -21,7 +21,7 @@ const tabs = [
   { id: "home", label: "Home" },
   { id: "insert", label: "Insert" },
   { id: "figures", label: "Figures & Tables" },
-  { id: "notes", label: "Citations & Footnotes" },
+  { id: "notes", label: "References" },
   { id: "design", label: "Design" },
   { id: "versions", label: "Versions" },
   { id: "cleanup", label: "Cleanup" },

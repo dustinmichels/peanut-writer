@@ -6,7 +6,7 @@ enter them in the app, or, if you use [Zotero](https://www.zotero.org), cite str
 
 ## Adding references
 
-**Citations & Footnotes → Citation** lists the document's references. **New reference** opens a form: the type
+**References → Citation** lists the document's references. **New reference** opens a form: the type
 (journal article, book, chapter, conference paper, report, thesis, web page or other), the authors, one per line as
 "Last, First", the title, year, journal or book, publisher, volume, issue, pages, DOI and URL. Leave the key empty and
 one is made from the first author, the year and the title, such as `smith2021dna`. **Save** (⌘↩) and the new reference
@@ -24,7 +24,7 @@ author, year and title as usual.
 
 ## Importing
 
-**Import…** in the Citation dialog, or **Citations & Footnotes → Import**, brings in references you already have.
+**Import…** in the Citation dialog, or **References → Import**, brings in references you already have.
 Paste BibTeX or RIS, or **Choose file…** to open a `.bib`, `.ris` or `.txt` file: another document's `Name.bib`, say,
 or an export from Zotero, Mendeley, EndNote or Google Scholar.
 
@@ -34,7 +34,7 @@ one. BibTeX entries keep all their fields, even ones the form doesn't show.
 
 ## The References pane
 
-**Citations & Footnotes → All Sources** opens the References pane beside the editor, on the left like Versions, and
+**References → All Sources** opens the References pane beside the editor, on the left like Versions, and
 closes it again. It lists every reference, sorted by author, with how often it's cited: "Cited 3 times", or "Not
 cited", dimmed. Type in the box at the top to filter the list. **New** and **Import** add references from there too.
 
@@ -45,7 +45,7 @@ Click a reference to jump to its next citation in the text; click again for the 
 In the Citation dialog, search the references by author, title, year or key. Pick one or more (Enter, or a click),
 add a page or section if you like ("p. 4"), and **Insert** (⌘↩). The citation goes in the text as `[@key]`, and the
 preview shows it as the style writes it: "(Smith and Doe 2021, p. 4)" in Chicago author-date, "[1, p. 4]" in IEEE.
-**Citations & Footnotes → Style** sets the style for the whole document: APA, Chicago author-date, Harvard (Cite Them
+**References → Style** sets the style for the whole document: APA, Chicago author-date, Harvard (Cite Them
 Right), IEEE, MLA, Nature or Vancouver, each shown with how a citation reads in it. Footnote styles (Chicago notes and
 bibliography) aren't offered.
 
@@ -66,7 +66,7 @@ with that key filled in.
 
 ## The reference list
 
-The list of works cited goes at the end of the document, under a **References** heading. **Citations & Footnotes →
+The list of works cited goes at the end of the document, under a **References** heading. **References →
 Reference List** puts a `[References]` line at the cursor instead, to place the list before an appendix or under a
 heading of your own. **Style** moves the list too: to the end, or to the cursor. It lists the sources cited, not every
 reference the document keeps.
@@ -94,7 +94,7 @@ annotations. Opened from a citation with a page ("p. 245", "p. ix"), it goes to 
 ## Syncing with Zotero
 
 Every document keeps its own references in `Name.bib`; the question is whether they sync with
-[Zotero](https://www.zotero.org). **Citations & Footnotes → Zotero → Sync Zotero** asks which collection to sync with,
+[Zotero](https://www.zotero.org). **References → Zotero → Sync Zotero** asks which collection to sync with,
 or **All of Zotero**, and writes it in the front matter (`zotero: My Library / Thesis`). Then **Citation** searches that
 collection (with its subcollections; with nothing typed, it lists all of it), much as Zotero's plugin for Word does, and
 each source you cite is copied into `Name.bib`. **Update** fetches the cited ones again. **New reference** and **Import**
@@ -138,14 +138,14 @@ You do this once.
 
    [Better BibTeX's own install guide](https://retorque.re/zotero-better-bibtex/installation/) has more detail.
 
-3. **Turn it on** for the document: **Citations & Footnotes → Zotero → Sync Zotero**, and choose a collection.
+3. **Turn it on** for the document: **References → Zotero → Sync Zotero**, and choose a collection.
 
 Peanut Writer checks for Zotero and Better BibTeX whenever you come back to it. Until both answer, **Set Up** shows
 these steps, ticking off what's done, with a **Check again** button. Zotero needs to be open while you cite from it.
 
 ### Keeping sources up to date
 
-Changed a source in Zotero, say fixed a title? **Citations & Footnotes → Zotero → Update** fetches every cited source again. References
+Changed a source in Zotero, say fixed a title? **References → Zotero → Update** fetches every cited source again. References
 Zotero doesn't have (ones you entered yourself, or from a group library) and those not cited stay as they are.
 
 Citations and the reference list are text in Word, written by the same typesetter as the PDF. They aren't Zotero

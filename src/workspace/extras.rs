@@ -378,7 +378,9 @@ impl Workspace {
                 }
                 bar
             }
-            Status::Downloading(rel) => bar.child(format!("Downloading Peanut Writer {}…", rel.version)),
+            Status::Downloading(rel) => {
+                bar.child(format!("Downloading Peanut Writer {}…", rel.version))
+            }
             Status::Ready(rel) => bar
                 .child(format!("Peanut Writer {} is ready", rel.version))
                 .child(link(

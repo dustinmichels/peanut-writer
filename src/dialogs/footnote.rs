@@ -208,9 +208,11 @@ impl Render for FootnotesDialog {
             grid = grid.child(div().flex().gap(px(10.)).child(in_text).child(note));
         }
         if self.rows.is_empty() {
-            grid = grid.child(div().text_color(t.muted).child(
-                "No footnotes yet. Add one at the cursor with Citations & Footnotes → Footnote.",
-            ));
+            grid = grid.child(
+                div()
+                    .text_color(t.muted)
+                    .child("No footnotes yet. Add one at the cursor with References → Footnote."),
+            );
         }
         modal(
             "footnotes-dialog",

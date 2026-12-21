@@ -28,8 +28,7 @@ fn main() {
         .nth(1)
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../../assets/starter/welcome.md")
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/starter/welcome.md")
         });
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| format!("# Couldn't open {}\n\n{e}\n", path.display()));

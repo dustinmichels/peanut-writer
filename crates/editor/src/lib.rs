@@ -608,6 +608,12 @@ impl Editor {
                 self.focus_section(None, cx);
             }
         }
+        // Inside a folded quote (a find match): unfold it.
+        for p in [a, b] {
+            if let Some(r) = self.folded_run(self.line_of(p)) {
+                self.toggle_fold(r.start.saturating_sub(1), cx);
+            }
+        }
         self.select(a, b, cx);
     }
 
@@ -1063,6 +1069,10 @@ impl Editor {
     /// The lines drawn whole as something else that line l is in (the front matter's card, a
     /// widget, a rule or page break), while the Markdown's hidden: the cursor goes past them.
     fn whole(&self, l: usize) -> Option<Range<usize>> {
+        // A folded quote's hidden lines have no height: a cursor there can't be seen.
+        if let Some(r) = self.folded_run(l) {
+            return Some(r);
+        }
         if self.show_markdown {
             return None;
         }
@@ -1074,6 +1084,17 @@ impl Editor {
                 .filter(|b| widgets::widget(&b.block) || b.block == items::Block::PageBreak)
                 .map(|b| b.lines.clone()),
         }
+    }
+
+    /// The run of folded lines (a folded quote's, past its first line) that line l is in.
+    fn folded_run(&self, l: usize) -> Option<Range<usize>> {
+        let f = &self.doc.folded;
+        if !f.get(l).copied().unwrap_or(false) {
+            return None;
+        }
+        let start = (0..l).rev().find(|&i| !f[i]).map_or(0, |i| i + 1);
+        let end = (l..f.len()).find(|&i| !f[i]).unwrap_or(f.len());
+        Some(start..end)
     }
 
     /// p, or if it's in lines drawn whole, past them the way it went (at the document's
@@ -3783,6 +3804,26 @@ mod tests {
         editor.update(cx, |e, cx| e.select_range(0..2, cx));
         cx.simulate_keystrokes("alt-down");
         assert_eq!(state(&editor, cx), ("bb\na\nbb\nbb\ncc\nd".into(), 3, 5));
+    }
+
+    #[gpui::test]
+    fn cursor_skips_folded_lines(cx: &mut gpui::TestAppContext) {
+        let doc = "a\n> q\n> r\n> s\nb";
+        let (editor, cx) = open(cx, doc);
+        let at = |s: &str| doc.find(s).unwrap();
+        let head = |cx: &mut Tcx| editor.read_with(cx, |e, _| e.head);
+        editor.update(cx, |e, cx| e.toggle_fold(1, cx));
+        editor.update(cx, |e, cx| e.select_range(at("\n> r")..at("\n> r"), cx));
+        cx.simulate_keystrokes("right");
+        assert_eq!(head(cx), at("b"));
+        cx.simulate_keystrokes("left");
+        assert_eq!(head(cx), at("\n> r"));
+        // ⌦ at the fold's edge takes nothing hidden.
+        cx.simulate_keystrokes("delete");
+        assert_eq!(state(&editor, cx).0, doc);
+        // A find match inside the fold opens it.
+        editor.update(cx, |e, cx| e.select_range(at("r")..at("r") + 1, cx));
+        editor.read_with(cx, |e, _| assert!(e.doc.folded.iter().all(|f| !f)));
     }
 
     #[gpui::test]

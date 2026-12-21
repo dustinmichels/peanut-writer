@@ -69,7 +69,7 @@ function jump(pos: number) {
       </template>
     </div>
     <p v-else class="none">
-      No footnotes yet. Add one at the cursor with Citations &amp; Footnotes → Footnote.
+      No footnotes yet. Add one at the cursor with References → Footnote.
     </p>
     <template #footer>
       <button type="button" class="btn" title="Add a footnote at the cursor" @click="newFootnote">

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The citation manager's groups on the ribbon's Citations & Footnotes tab:
+// The citation manager's groups on the ribbon's References tab:
 // cite, see every reference, import, and set the style; and Zotero's:
 // whether the document's sources sync with a Zotero collection (asked which
 // on turning it on), and update them from it. Zotero's are greyed out until

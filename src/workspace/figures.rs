@@ -173,19 +173,16 @@ impl Workspace {
                         false,
                         |w, win, cx| w.new_equation(win, cx),
                         cx,
+                    ))
+                    .child(self.big(
+                        "fig-xref",
+                        "at-sign",
+                        "Cross-reference",
+                        "Cross-reference: refer to a figure, table or equation by its number",
+                        false,
+                        |w, win, cx| w.open_crossref_dialog(win, cx),
+                        cx,
                     )),
-            ))
-            .child(group(
-                "Refer",
-                row().child(self.big(
-                    "fig-xref",
-                    "at-sign",
-                    "Cross-reference",
-                    "Cross-reference: refer to a figure, table or equation by its number",
-                    false,
-                    |w, win, cx| w.open_crossref_dialog(win, cx),
-                    cx,
-                )),
             ))
             .child(group(
                 &format!(

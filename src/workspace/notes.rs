@@ -1,6 +1,5 @@
-//! Citations & Footnotes: the footnote, all notes, citation, reference, import and style dialogs,
-//! the References pane, Zotero sync, citations as the editor shows them, and the Citations &
-//! Footnotes ribbon tab.
+//! The References ribbon tab: the footnote, all notes, citation, reference, import and style
+//! dialogs, the References pane, Zotero sync, and citations as the editor shows them.
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;

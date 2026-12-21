@@ -116,7 +116,10 @@ impl Shot {
             });
             let s = self.clip.scale;
             let at = Bounds::new(
-                point(origin.x + px(sheet.x / s), origin.y + px(sheet.y / s - drop)),
+                point(
+                    origin.x + px(sheet.x / s),
+                    origin.y + px(sheet.y / s - drop),
+                ),
                 size(px(sheet.w as f32 / s), px(sheet.h as f32 / s)),
             );
             w.paint_image(at, at, Corners::default(), image, self.frame, false)
@@ -209,7 +212,10 @@ pub fn shot(p: &Peanut, now: f32) -> Shot {
         ("turn".into(), i / c.fps)
     } else if p.sit.moving(now) {
         let (_, c) = clip("sit");
-        ("sit".into(), (sit * (c.mouth.len() - 1) as f32).round() / c.fps)
+        (
+            "sit".into(),
+            (sit * (c.mouth.len() - 1) as f32).round() / c.fps,
+        )
     } else if since(p.bounce_at) < BOUNCE_S {
         (format!("bounce_{pose}"), since(p.bounce_at))
     } else {
@@ -263,7 +269,11 @@ mod tests {
             }
             if let Some(l) = c.repeat {
                 assert!(l < body.count, "{name}");
-                assert_eq!(frame_at(c, (body.count + 1) as f32 / c.fps), l + 1, "{name}");
+                assert_eq!(
+                    frame_at(c, (body.count + 1) as f32 / c.fps),
+                    l + 1,
+                    "{name}"
+                );
             }
         }
     }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The ribbon's Citations & Footnotes tab: the citation manager's group (see
+// The ribbon's References tab: the citation manager's group (see
 // features/citations), where the reference list goes, and footnotes.
 import { BookMarked, Footprints, NotebookText } from "lucide-vue-next";
 import RibbonButton from "./RibbonButton.vue";

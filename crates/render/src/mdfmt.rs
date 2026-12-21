@@ -526,9 +526,9 @@ fn capitalize(w: &str) -> String {
 
 /// Whether w has a digit, a symbol (H+T), or a capital after its first letter.
 fn keep_as_is(w: &str) -> bool {
-    w.chars().enumerate().any(|(i, c)| {
-        c.is_numeric() || "+&=^~|".contains(c) || (i > 0 && c.is_uppercase())
-    })
+    w.chars()
+        .enumerate()
+        .any(|(i, c)| c.is_numeric() || "+&=^~|".contains(c) || (i > 0 && c.is_uppercase()))
 }
 
 /// Whether the word after `before` begins a phrase (after a colon, a dash,

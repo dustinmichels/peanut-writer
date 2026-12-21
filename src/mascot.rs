@@ -1124,7 +1124,9 @@ impl Render for Peanut {
                         .text_system()
                         .shape_line(text.clone(), px(BUBBLE_TEXT), &[run], None)
                         .width,
-                ) + 2. * 9. + 2. + 1.;
+                ) + 2. * 9.
+                    + 2.
+                    + 1.;
                 (
                     text.clone(),
                     left,
