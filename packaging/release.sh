@@ -22,7 +22,7 @@ newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail 
 
 usage="usage: packaging/release.sh [patch|minor|major|X.Y.Z]"
 [ $# -le 1 ] || die "$usage"
-[[ "${1:-}" =~ ^(|patch|minor|major|[0-9]+\.[0-9]+\.[0-9]+)$ ]] || die "$usage"
+[[ -z "${1:-}" || "$1" =~ ^(patch|minor|major|[0-9]+\.[0-9]+\.[0-9]+)$ ]] || die "$usage"
 
 # --- Preflight: everything that can fail before anything is published ---
 
