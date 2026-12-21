@@ -20,6 +20,15 @@ brew install --cask dustinmichels/tap/peanut-writer
 
 To remove it, `brew uninstall --cask peanut-writer`; add `--zap` to delete your settings and templates too.
 
+## The `pw` command
+
+Homebrew installs a `pw` command. With the disk image, add it from the command palette: **Install ‘pw’ Command in
+PATH** links `/usr/local/bin/pw` to the app (macOS may ask for your password), and **Uninstall ‘pw’ Command** removes
+it. Then, in Terminal:
+
+- `pw Essay.peanut` or `pw notes.md` opens a document.
+- `pw .` (or any folder) lists the folder's documents to open, or creates a new one there: type its name and press ⌘↩.
+
 ## Updates
 
 Peanut Writer checks for a new version when it opens and daily after, and stays quiet unless there is one (**Peanut

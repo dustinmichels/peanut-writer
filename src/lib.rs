@@ -7,6 +7,7 @@ mod atomicfile;
 mod backup;
 mod citations;
 mod cleanup;
+mod cli;
 mod dialogs;
 mod document;
 mod mascot;
@@ -117,21 +118,22 @@ pub fn run() {
         cx.on_action(|_: &NewDocument, cx| new_document(cx));
         cx.on_action(|_: &NewWindow, cx| start_window(cx));
         cx.on_action(|_: &Open, cx| open_prompt(cx));
+        // Deferred: a key binding runs these while its window is leased, so updating it would fail.
         cx.on_action(|_: &OpenRecentDialog, cx| {
-            match cx.active_window().and_then(|w| w.downcast::<Workspace>()) {
+            cx.defer(|cx| match cx.active_window().and_then(|w| w.downcast::<Workspace>()) {
                 Some(ws) => {
                     ws.update(cx, |ws, w, cx| ws.open_recent_dialog(w, cx)).ok();
                 }
                 None => start_window(cx),
-            }
+            })
         });
         cx.on_action(|_: &BrowseRecent, cx| {
-            match cx.active_window().and_then(|w| w.downcast::<Workspace>()) {
+            cx.defer(|cx| match cx.active_window().and_then(|w| w.downcast::<Workspace>()) {
                 Some(ws) => {
                     ws.update(cx, |ws, w, cx| ws.open_browse_recent(w, cx)).ok();
                 }
                 None => start_window(cx),
-            }
+            })
         });
         cx.on_action(|_: &Hide, cx| cx.hide());
         cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
@@ -268,7 +270,7 @@ pub fn welcome() -> (String, Option<PathBuf>) {
 pub type Doc = (String, Option<PathBuf>, Option<PathBuf>, String);
 
 /// What runs once a new window is open.
-pub type Then = Box<dyn FnOnce(&mut App)>;
+pub type Then = Box<dyn FnOnce(WindowHandle<Workspace>, &mut App)>;
 
 /// Opens a window with `doc`, or a blank untitled document (with the Start dialog if `start`);
 /// `then` runs once it's open.
@@ -302,9 +304,9 @@ pub fn new_window(doc: Option<Doc>, start: bool, then: Option<Then>, cx: &mut Ap
         ws
     });
     cx.spawn(async move |cx| match opening.await {
-        Ok(_) => {
+        Ok(ws) => {
             if let Some(then) = then {
-                cx.update(then);
+                cx.update(|cx| then(ws, cx));
             }
         }
         Err(e) => eprintln!("pw: can't open a window: {e}"),
@@ -347,8 +349,17 @@ pub fn window_with(
 }
 
 /// Opens the document at `path` (a package or a Markdown file) in a window of its own, or brings
-/// forward the window it's open in. A blank untitled window it opens from goes away.
+/// forward the window it's open in. A blank untitled window it opens from goes away. A plain
+/// folder (`pw .`) shows its documents to pick from.
 pub fn open_path(path: &Path, cx: &mut App) {
+    if path.is_dir()
+        && !path
+            .extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case("peanut"))
+    {
+        open_folder(path, cx);
+        return;
+    }
     let known = path.extension().is_some_and(|x| {
         ["peanut", "md", "markdown", "txt"]
             .iter()
@@ -403,7 +414,7 @@ pub fn open_path(path: &Path, cx: &mut App) {
     }
     recent::remember(&md, cx);
     // The blank windows go once the document's is open, so the app never has none.
-    let close_blank = Box::new(move |cx: &mut App| {
+    let close_blank = Box::new(move |_, cx: &mut App| {
         for ws in blank {
             ws.update(cx, |ws, window, cx| {
                 if ws.is_blank(cx) {
@@ -421,11 +432,34 @@ pub fn open_path(path: &Path, cx: &mut App) {
     );
 }
 
-/// Runs `f` on the window in front, if there is one.
-fn in_active_window(cx: &mut App, f: impl FnOnce(&mut gpui::Window)) {
-    if let Some(w) = cx.active_window() {
-        w.update(cx, |_, w, _| f(w)).ok();
+/// The Open from Folder dialog for `dir`, in the blank window in front or a new one (creating a
+/// document there fills the window).
+fn open_folder(dir: &Path, cx: &mut App) {
+    let dir = match dir.canonicalize() {
+        Ok(d) => d,
+        Err(e) => return report(&format!("Couldn't open {}: {e}", dir.display()), cx),
+    };
+    let show = move |ws: WindowHandle<Workspace>, cx: &mut App| {
+        ws.update(cx, |ws, w, cx| ws.show_folder(dir, w, cx)).ok();
+    };
+    match cx
+        .active_window()
+        .and_then(|w| w.downcast::<Workspace>())
+        .filter(|ws| ws.read(cx).is_ok_and(|ws| ws.is_blank(cx)))
+    {
+        Some(ws) => show(ws, cx),
+        None => new_window(None, false, Some(Box::new(show)), cx),
     }
+}
+
+/// Runs `f` on the window in front, if there is one.
+fn in_active_window(cx: &mut App, f: impl FnOnce(&mut gpui::Window) + 'static) {
+    // Deferred for the same reason as OpenRecentDialog: key bindings run with the window leased.
+    cx.defer(|cx| {
+        if let Some(w) = cx.active_window() {
+            w.update(cx, |_, w, _| f(w)).ok();
+        }
+    });
 }
 
 /// Shows `message` in the active window's status bar (and on stderr, with no window).

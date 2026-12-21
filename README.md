@@ -18,8 +18,9 @@ cargo run --example screenshot --features screenshot -- out.png [ToggleOutline|N
 ```
 
 Open Peanut Writer from Applications, or use `open -a "Peanut Writer" file.md`. The `pw` command (installed by the
-Homebrew cask, or `mise run install`) also opens `.md` files and `.peanut` packages. With no document, Peanut Writer
-shows the Start dialog.
+Homebrew cask, the command palette's Install ‘pw’ Command in PATH, or `mise run install`) also opens `.md` files and
+`.peanut` packages; `pw .` lists a folder's documents, or creates one there. With no document, Peanut Writer shows the
+Start dialog.
 
 Local builds are ad hoc signed unless `CODESIGN_IDENTITY` is set. Neither local install
 nor DMG creation submits anything for notarization.

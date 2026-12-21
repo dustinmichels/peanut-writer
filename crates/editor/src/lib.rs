@@ -451,18 +451,10 @@ fn is_word(s: &str) -> bool {
 impl Editor {
     pub fn new(text: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
-        let subs = vec![
-            cx.on_focus(&focus, window, |e, _, cx| {
-                e.focused = true;
-                e.reset_blink(cx);
-            }),
-            cx.on_blur(&focus, window, |e, _, cx| {
-                e.focused = false;
-                e.blink_epoch += 1;
-                e.selecting = false;
-                cx.notify();
-            }),
-        ];
+        let subs = vec![cx.on_blur(&focus, window, |e, _, cx| {
+            e.selecting = false;
+            cx.notify();
+        })];
         let mut e = Editor {
             focus,
             text: String::new(),
@@ -2120,6 +2112,17 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> element::Frame {
+        // Read focus from the window on every draw rather than tracking focus/blur events: a
+        // missed event left a stale flag, and the cursor hidden while typing still worked.
+        let focused = self.focus.is_focused(window) && window.is_window_active();
+        if focused != self.focused {
+            self.focused = focused;
+            if focused {
+                self.reset_blink(cx);
+            } else {
+                self.blink_epoch += 1;
+            }
+        }
         let w = bounds.size.width.as_f32();
         let column = w.min(MAX_WIDTH);
         self.view.bounds = bounds;

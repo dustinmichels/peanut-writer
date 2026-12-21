@@ -235,6 +235,12 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
     ("Check for Updates…", "", |_, _, cx| {
         crate::updater::check(cx)
     }),
+    ("Install ‘pw’ Command in PATH", "", |w, _, cx| {
+        w.pw_command(crate::cli::install, cx)
+    }),
+    ("Uninstall ‘pw’ Command", "", |w, _, cx| {
+        w.pw_command(crate::cli::uninstall, cx)
+    }),
     ("Close Window", "⌘W", |w, win, cx| {
         if w.should_close(win, cx) {
             win.remove_window();
@@ -596,6 +602,8 @@ enum RecentSort {
 /// filtered and sorted).
 struct RecentDialog {
     browse: bool,
+    /// Open from Folder (`pw .`): the folder's documents instead, and New Document there.
+    folder: Option<PathBuf>,
     field: Entity<TextField>,
     rows: Vec<RecentRow>,
     /// How many documents are remembered.
@@ -899,13 +907,64 @@ impl Workspace {
                 }
             })
             .collect();
-        let field = cx.new(|cx| TextField::new("Filter by name or folder", cx));
+        self.show_rows(browse, None, rows, total, window, cx);
+    }
+
+    /// Open from Folder: the documents in `dir` (packages, Markdown and text files), filtered and
+    /// sorted like Browse Recent Documents, or a new one named what's typed, saved there.
+    pub fn show_folder(&mut self, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let rows: Vec<RecentRow> = std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let file = e.file_name().to_string_lossy().into_owned();
+                let p = e.path();
+                let ext = p.extension()?.to_string_lossy().to_lowercase();
+                let doc = if p.is_dir() {
+                    ext == "peanut"
+                } else {
+                    ["md", "markdown", "txt"].contains(&ext.as_str())
+                };
+                if file.starts_with('.') || !doc {
+                    return None;
+                }
+                let md = document::doc_file(&p).ok()?;
+                let meta = std::fs::metadata(&md).ok();
+                Some(RecentRow {
+                    name: document::name(&md),
+                    folder: file,
+                    modified: meta.as_ref().and_then(|m| m.modified().ok()),
+                    size: meta.map_or(0, |m| m.len()),
+                    path: md,
+                })
+            })
+            .collect();
+        let total = rows.len();
+        self.show_rows(true, Some(dir), rows, total, window, cx);
+    }
+
+    fn show_rows(
+        &mut self,
+        browse: bool,
+        folder: Option<PathBuf>,
+        rows: Vec<RecentRow>,
+        total: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let hint = if folder.is_some() {
+            "Filter, or name a new document"
+        } else {
+            "Filter by name or folder"
+        };
+        let field = cx.new(|cx| TextField::new(hint, cx));
         let sub = cx.subscribe_in(
             &field,
             window,
             |this, _, e: &TextFieldEvent, window, cx| match e {
                 TextFieldEvent::Cancel => this.close_recent(window, cx),
-                TextFieldEvent::Submit { .. } => this.open_recent_selected(window, cx),
+                TextFieldEvent::Submit { .. } => this.recent_submit(window, cx),
                 TextFieldEvent::Up => this.recent_step(-1, cx),
                 TextFieldEvent::Down => this.recent_step(1, cx),
                 TextFieldEvent::Changed => {
@@ -922,6 +981,7 @@ impl Workspace {
         self.start = false;
         self.recent = Some(RecentDialog {
             browse,
+            folder,
             field,
             rows,
             total,
@@ -943,6 +1003,43 @@ impl Workspace {
             d.scroll.scroll_to_item(d.selected);
         }
         cx.notify();
+    }
+
+    /// ↩ in Browse: the selected document; ⌘↩ is Open Other, or in a folder New Document there
+    /// (also ↩ when nothing matches).
+    fn recent_submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let folder = self.recent.as_ref().is_some_and(|d| d.folder.is_some());
+        let cmd = window.modifiers().platform;
+        if folder && (cmd || self.recent_shown(cx).is_empty()) {
+            self.create_in_folder(window, cx);
+        } else if cmd {
+            self.close_recent(window, cx);
+            crate::open_prompt(cx);
+        } else {
+            self.open_recent_selected(window, cx);
+        }
+    }
+
+    /// New Document in Open from Folder's folder, named what's typed (in this blank window).
+    fn create_in_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(d) = &self.recent else { return };
+        let Some(dir) = d.folder.clone() else { return };
+        let typed = d.field.read(cx).text().trim().to_string();
+        let name = if typed.is_empty() { "Untitled" } else { &typed };
+        let text = document::fill_properties(
+            "",
+            name,
+            &document::default_author(),
+            &document::today(),
+        );
+        self.close_recent(window, cx);
+        self.load_text(&text, cx);
+        self.save_into_package(
+            &dir.join(document::safe_file_name(name)),
+            AfterSave::Stay,
+            window,
+            cx,
+        );
     }
 
     /// Opens the recent dialog's selected document.
@@ -2153,6 +2250,19 @@ impl Workspace {
         {
             cx.reveal_path(path);
         }
+    }
+
+    /// Install/Uninstall ‘pw’ Command: `change` off the UI thread (it may wait on a password).
+    fn pw_command(&mut self, change: fn() -> Result<String, String>, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let done = cx.background_executor().spawn(async move { change() }).await;
+            this.update(cx, |this, cx| match done {
+                Ok(m) => this.toast(m, Tone::Success, Vec::new(), cx),
+                Err(e) => this.toast(e, Tone::Error, Vec::new(), cx),
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// A short note as a toast.
@@ -3935,6 +4045,11 @@ impl Workspace {
                                 "GitHub",
                                 "https://github.com/dustinmichels/peanut-writer",
                             ))
+                            .child(
+                                link("gpui", "rust", "Made with Rust", help::GPUI).tooltip(
+                                    tooltip("Built in Rust with GPUI, Zed's UI framework"),
+                                ),
+                            )
                             .child(div().flex_1())
                             .child(
                                 div()
@@ -4189,10 +4304,14 @@ impl Workspace {
                     cx.notify();
                 }))
         };
+        let folder = d.folder.is_some();
+        let title = d.folder.as_deref().map_or("Browse Recent Documents".into(), |dir| {
+            format!("Open from {}", home_relative(dir))
+        });
         Some(
             modal(
                 "recent",
-                "Browse Recent Documents",
+                &title,
                 cx.listener(|this, _: &(), w, cx| this.close_recent(w, cx)),
                 div()
                     .flex()
@@ -4227,7 +4346,12 @@ impl Workspace {
                             .px(px(10.))
                             .text_size(px(12.))
                             .child(header("h-name", "Name", RecentSort::Name, Some(190.)))
-                            .child(header("h-folder", "Folder", RecentSort::Folder, None))
+                            .child(header(
+                                "h-folder",
+                                if folder { "File" } else { "Folder" },
+                                RecentSort::Folder,
+                                None,
+                            ))
                             .child(header(
                                 "h-mod",
                                 "Last changed",
@@ -4246,7 +4370,11 @@ impl Workspace {
                             .overflow_y_scroll()
                             .track_scroll(&d.scroll)
                             .when(shown.is_empty(), |e| {
-                                e.child(div().p(px(10.)).text_color(t.muted).child("No documents"))
+                                e.child(div().p(px(10.)).text_color(t.muted).child(if folder {
+                                    "No documents here: type a name and press ↩ to create one"
+                                } else {
+                                    "No documents"
+                                }))
                             })
                             .children(shown.into_iter().enumerate().map(|(at, i)| {
                                 let r = &d.rows[i];
@@ -4302,39 +4430,56 @@ impl Workspace {
                                             .text_color(t.muted)
                                             .child(size_label(r.size)),
                                     )
-                                    .child(
-                                        ribbon_button(
-                                            ("recent-forget", i),
-                                            "x",
-                                            "Remove from Recent Documents",
-                                            false,
-                                            cx.listener(move |this, _, _, cx| {
-                                                cx.stop_propagation();
-                                                crate::recent::forget(&forget, cx);
-                                                if let Some(d) = &mut this.recent {
-                                                    d.rows.retain(|r| r.path != forget);
-                                                }
-                                                cx.notify();
-                                            }),
+                                    .when(!folder, |e| {
+                                        e.child(
+                                            ribbon_button(
+                                                ("recent-forget", i),
+                                                "x",
+                                                "Remove from Recent Documents",
+                                                false,
+                                                cx.listener(move |this, _, _, cx| {
+                                                    cx.stop_propagation();
+                                                    crate::recent::forget(&forget, cx);
+                                                    if let Some(d) = &mut this.recent {
+                                                        d.rows.retain(|r| r.path != forget);
+                                                    }
+                                                    cx.notify();
+                                                }),
+                                            )
+                                            .w(px(20.)),
                                         )
-                                        .w(px(20.)),
-                                    )
+                                    })
                                     .on_click(cx.listener(move |this, _, w, cx| {
                                         this.close_recent(w, cx);
                                         crate::open_path(&open, cx);
                                     }))
                             })),
-                    ),
+                    )
+                    .when(folder, |e| {
+                        e.child(
+                            div().flex().justify_end().pt(px(8.)).child(
+                                div()
+                                    .id("folder-new")
+                                    .px(px(14.))
+                                    .py(px(6.))
+                                    .rounded(px(8.))
+                                    .border_1()
+                                    .bg(t.accent)
+                                    .border_color(t.accent)
+                                    .text_color(gpui::white())
+                                    .cursor_pointer()
+                                    .child("New Document Here")
+                                    .tooltip(tooltip(
+                                        "New Document: named what's typed above, saved in this folder (⌘↩)",
+                                    ))
+                                    .on_click(
+                                        cx.listener(|this, _, w, cx| this.create_in_folder(w, cx)),
+                                    ),
+                            ),
+                        )
+                    }),
             )
-            // ↩ opens the selected document; ⌘↩ is Open Other.
-            .on_submit(cx.listener(|this, _: &(), w, cx| {
-                if w.modifiers().platform {
-                    this.close_recent(w, cx);
-                    crate::open_prompt(cx);
-                } else {
-                    this.open_recent_selected(w, cx)
-                }
-            }))
+            .on_submit(cx.listener(|this, _: &(), w, cx| this.recent_submit(w, cx)))
             .into_any_element(),
         )
     }

@@ -1096,8 +1096,9 @@ impl Render for Peanut {
             None => draw::mouth(&pose),
         };
 
-        // The bubble goes on whichever side has more room to the window's edge, over the tabs
-        // if need be: squeezed into the strip it wrapped tall and ran off the window's top.
+        // The bubble goes to his right, clear of the tabs, when it fits there on one line;
+        // else to whichever side has more room to the window's edge, over the tabs if need be:
+        // squeezed into the strip it wrapped tall and ran off the window's top.
         let bubble = self.said.as_ref().and_then(|(text, at)| {
             let age = now - at;
             (age < SAY_S).then(|| {
@@ -1106,7 +1107,6 @@ impl Render for Peanut {
                     - (f32::from(strip.origin.x) + x + STAGE_W)
                     - GAP
                     - BUBBLE_GAP;
-                let left = left_room >= right_room;
                 let alpha =
                     (age / 0.15).min(1.) * (1. - ((age - 2.8) / (SAY_S - 2.8)).clamp(0., 1.));
                 // An absolute box anchored on one side only shrinks to its strip, not the
@@ -1127,6 +1127,7 @@ impl Render for Peanut {
                 ) + 2. * 9.
                     + 2.
                     + 1.;
+                let left = natural.min(300.) > right_room && left_room > right_room;
                 (
                     text.clone(),
                     left,

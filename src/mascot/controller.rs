@@ -296,7 +296,7 @@ impl Render for PeanutController {
             .id("peanut-controller")
             .track_focus(&self.focus)
             .absolute()
-            .w(px(184.))
+            .w(px(240.))
             .pt(px(6.))
             .px(px(12.))
             .pb(px(14.))

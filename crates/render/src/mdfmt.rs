@@ -55,7 +55,9 @@ impl Oxfmt {
     pub fn find() -> Result<Oxfmt, String> {
         let name = if cfg!(windows) { "oxfmt.exe" } else { "oxfmt" };
         let mut candidates = Vec::new();
+        // Canonical: `pw` may be a link (Homebrew, /usr/local/bin) to the app's binary.
         if let Some(dir) = std::env::current_exe()
+            .and_then(|e| e.canonicalize())
             .ok()
             .and_then(|e| e.parent().map(Path::to_path_buf))
         {

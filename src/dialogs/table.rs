@@ -381,8 +381,9 @@ pub(super) fn caption_row(
     let add = on_add.clone();
     div()
         .flex()
+        .items_start()
         .gap(px(6.))
-        .child(input(caption).flex_1())
+        .child(super::area(caption).flex_1())
         .child(
             disabled(
                 super::icon_btn("caption-footnote", "footprints", "Footnote…"),

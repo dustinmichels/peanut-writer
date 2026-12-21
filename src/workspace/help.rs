@@ -4,7 +4,7 @@ use gpui::{Context, Focusable, KeyDownEvent, Window, div, prelude::*, px};
 use theme::{MONO_FONT, theme};
 
 use super::{NextTab, PreviousTab, Workspace, pill};
-use crate::ui::{modal, peanut};
+use crate::ui::{icon, modal, peanut};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Help {
@@ -195,6 +195,7 @@ const CHEAT: &[(&str, &str)] = &[
 
 pub(super) const DOCS: &str = "https://dustinmichels.github.io/peanut-writer/";
 const REPO: &str = "https://github.com/dustinmichels/peanut-writer";
+pub(super) const GPUI: &str = "https://www.gpui.rs";
 
 impl Workspace {
     /// Shows `help`, with the keyboard (Esc and ↩ close it; Tab switches the shortcuts' tabs).
@@ -365,6 +366,16 @@ impl Workspace {
                     )
                     .child("A friendly writer for documents with figures, tables and cross-references.")
                     .child("Made by Dustin Michels.")
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(5.))
+                            .text_color(t.muted)
+                            .child(icon("rust").size(px(16.)).text_color(t.roast))
+                            .child("Made with Rust, using")
+                            .child(link("about-gpui", "GPUI", GPUI)),
+                    )
                     .child(
                         div()
                             .flex()
