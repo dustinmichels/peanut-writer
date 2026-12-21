@@ -191,7 +191,8 @@ impl Render for PeanutController {
 
         let case = self.case.clone();
         let screen = div()
-            .h(px(104.))
+            // 6 top + 20 status + 4 rule + 5 × 17 lines + 4 bottom.
+            .h(px(119.))
             .flex()
             .flex_col()
             .pt(px(6.))
