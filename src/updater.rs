@@ -1,8 +1,8 @@
 //! Updates. Releases are published on GitHub (`mise run release`). Release builds running from an
 //! app bundle check there at launch and then daily, silently unless there is a newer release;
 //! Check for Updates… (`check`) also says when there is none or the check failed. Nothing is
-//! downloaded without asking: the parent shows `Status::Available` with Update, Later and Release
-//! Notes. Update (`update`) downloads the release's disk image, checks it against its
+//! downloaded without asking: an alert (`announce`) and the status bar offer `Status::Available`
+//! with Update, Later and Release Notes. Update (`update`) downloads the release's disk image, checks it against its
 //! `checksums.txt`, and copies the app out of it beside this one: `Status::Ready` offers Restart &
 //! Apply (`restart_and_apply`), which swaps the new app in for this one and reopens it. A copy that
 //! can't replace itself (opened from the disk image, or in a folder the user can't change) opens
@@ -15,7 +15,7 @@ use std::{
     time::Duration,
 };
 
-use gpui::{App, AppContext, Entity, Global};
+use gpui::{App, AppContext, Entity, Global, PromptLevel};
 
 const RELEASE_REPO: &str = "dustinmichels/peanut-writer";
 const DMG: &str = "Peanut-Writer.dmg";
@@ -94,11 +94,80 @@ pub fn status(cx: &App) -> Status {
 fn set(status: Status, staged: Option<PathBuf>, cx: &mut App) {
     if let Some(u) = updater(cx) {
         u.update(cx, |u, cx| {
-            u.status = status;
+            u.status = status.clone();
             u.staged = staged;
             cx.notify();
         });
     }
+    // Deferred: a click in the status bar sets this while its window is leased.
+    cx.defer(move |cx| announce(status, cx));
+}
+
+/// Puts a check's result, an offer or a staged update in front of the user as an alert in the
+/// front window; its buttons do what the status bar's do.
+fn announce(shown: Status, cx: &mut App) {
+    let (msg, detail, answers): (String, Option<String>, &[&str]) = match &shown {
+        Status::UpToDate { current } => (
+            format!("Peanut Writer {current} is the newest version."),
+            None,
+            &["OK"],
+        ),
+        Status::Failed(e) => (e.clone(), None, &["OK"]),
+        Status::Available(rel) => (
+            format!("Peanut Writer {} is available.", rel.version),
+            Some(format!(
+                "You have {}.{}",
+                env!("CARGO_PKG_VERSION"),
+                rel.cant_replace
+                    .as_deref()
+                    .map_or(String::new(), |why| format!(" {why}"))
+            )),
+            if rel.cant_replace.is_some() {
+                &["Download", "Release Notes", "Later"]
+            } else {
+                &["Update", "Release Notes", "Later"]
+            },
+        ),
+        Status::Ready(rel) => (
+            format!("Peanut Writer {} is ready.", rel.version),
+            Some("Restart Peanut Writer to finish updating.".into()),
+            &["Restart & Apply", "Later"],
+        ),
+        Status::Idle | Status::Checking | Status::Downloading(_) => return,
+    };
+    let Some(w) = cx
+        .active_window()
+        .or_else(|| cx.windows().into_iter().next())
+    else {
+        return;
+    };
+    cx.update_window(w, |_, window, cx| {
+        let level = if matches!(shown, Status::Failed(_)) {
+            PromptLevel::Warning
+        } else {
+            PromptLevel::Info
+        };
+        let rx = window.prompt(level, &msg, detail.as_deref(), answers, cx);
+        cx.spawn(async move |cx| {
+            let Ok(answer) = rx.await else { return };
+            cx.update(|cx| {
+                // Already answered in the status bar, or another window's alert.
+                if status(cx) != shown {
+                    return;
+                }
+                match (&shown, answer) {
+                    (Status::Available(_), 0) => update(cx),
+                    (Status::Available(_), 1) => release_notes(cx),
+                    (Status::Ready(_), 0) => restart_and_apply(cx),
+                    // Later on a staged update keeps Restart & Apply in the status bar.
+                    (Status::Ready(_), _) => {}
+                    _ => dismiss(cx),
+                }
+            });
+        })
+        .detach();
+    })
+    .ok();
 }
 
 /// Check for Updates…: asks GitHub for a newer release, saying also when there is none or the
