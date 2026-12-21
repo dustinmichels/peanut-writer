@@ -5,6 +5,7 @@ import (
 	"log"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -48,6 +49,9 @@ func main() {
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: docs.servePages},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		// Server mode (screenshots, mise run perf): the first preview of a
+		// 3 MB document takes longer than the default 30s to answer.
+		Server: application.ServerOptions{WriteTimeout: 5 * time.Minute},
 		// Documents opened from the file manager or the command line.
 		FileAssociations: []string{packageExt},
 		ShouldQuit:       docs.shouldQuit,

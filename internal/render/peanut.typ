@@ -525,20 +525,23 @@
   let prev = none
   let bs = doc.blocks
   let out = ()
-  let i = 0
-  while i < bs.len() {
-    let b = bs.at(i)
-    let at = i
+  let skip = 0 // the blocks before it went into a wrapped figure
+  // `for`, not `while`: Typst stops a while loop after 10 000 rounds, and a
+  // long document (3 MB) has more blocks than that.
+  for (at, b) in bs.enumerate() {
+    if at < skip { continue }
     let wrap = b.type == "figure" and b.at("wrap", default: false)
     let c = if wrap {
-      let j = i + 1
-      while j < bs.len() and bs.at(j).type == "paragraph" { j += 1 }
-      i = j - 1
+      let j = at + 1
+      for k in range(at + 1, bs.len()) {
+        if bs.at(k).type != "paragraph" { break }
+        j = k + 1
+      }
+      skip = j
       _wrapped(b, bs.slice(at + 1, j), prev, if prev == none { () } else { (out.pop(),) })
     } else { node(b) }
     out.push({ if not wrap { _placed(b) }; if format-block == none { c } else { format-block(doc, at, c) } })
     prev = if b.type == "paragraph" and format-block == none { b }
-    i += 1
   }
   out.join(parbreak())
 }

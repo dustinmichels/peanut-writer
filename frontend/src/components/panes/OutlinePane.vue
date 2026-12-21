@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useTemplateRef, watch } from "vue";
+import { computed, onMounted, onUpdated, useTemplateRef, watch } from "vue";
 import { Focus, PanelLeftClose } from "lucide-vue-next";
 import {
   outlineDepth,
@@ -73,14 +73,34 @@ const currentShown = computed(() => {
   return j === undefined ? current.value : state.outline[j].line;
 });
 
-// Keep the current heading in view in a long outline.
+// The current heading is lit here, not in the template: the highlight moves
+// with every heading scrolled past, and drawing the list again for it (its
+// memo checked row by row) took a fifth of a fast scroll's time with a long
+// document's thousands of headings.
 const list = useTemplateRef("list");
+let lit: Element | undefined;
+function light() {
+  const i = state.outline.findIndex((h) => h.line === currentShown.value);
+  const el = list.value?.children[i]?.firstElementChild ?? undefined;
+  nav.value?.classList.toggle("lost", !el);
+  if (el === lit && el?.classList.contains("current")) return;
+  lit?.classList.remove("current");
+  lit?.removeAttribute("aria-current");
+  lit = el;
+  el?.classList.add("current");
+  el?.setAttribute("aria-current", "location");
+}
+// A row drawn again gets its classes from the template, without the light.
+onMounted(light);
+onUpdated(light);
+// Keep the current heading in view in a long outline.
 watch(
   currentShown,
-  () => list.value?.querySelector(".current")?.scrollIntoView({ block: "nearest" }),
-  {
-    flush: "post",
+  () => {
+    light();
+    lit?.scrollIntoView({ block: "nearest" });
   },
+  { flush: "post" },
 );
 
 // Clicking the outline focuses it (jumping focuses the editor, so take it
@@ -143,7 +163,7 @@ function key(e: KeyboardEvent) {
   <nav
     id="outline"
     ref="nav"
-    :class="['outline', { lost: !state.outline.some((h) => h.line === currentShown) }]"
+    class="outline"
     aria-label="Outline"
     tabindex="-1"
     @keydown="key"
@@ -198,7 +218,6 @@ function key(e: KeyboardEvent) {
           top,
           depth,
           folded[i],
-          h.line === currentShown,
           inSection(i),
           !!section,
           i === boxEnds.first,
@@ -212,8 +231,7 @@ function key(e: KeyboardEvent) {
         }"
       >
         <button
-          :class="{ top: h.level === top, current: h.line === currentShown }"
-          :aria-current="h.line === currentShown ? 'location' : undefined"
+          :class="{ top: h.level === top }"
           :style="{ paddingLeft: `${10 + (h.level - top) * 12}px` }"
           :title="h.text"
           @click="show(h.line)"

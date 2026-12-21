@@ -108,6 +108,21 @@ type session struct {
 	untitledT *templates.Custom // ...and its own template
 	started   bool              // the editor has called Startup
 	pending   string            // a document to open on Startup
+	seen      fileStamp         // the open file as ReadOpen or a save last left it
+}
+
+// fileStamp tells a file's versions apart without reading it.
+type fileStamp struct {
+	size int64
+	mod  time.Time
+}
+
+func stampOf(p string) fileStamp {
+	fi, err := os.Stat(p)
+	if err != nil {
+		return fileStamp{}
+	}
+	return fileStamp{fi.Size(), fi.ModTime()}
 }
 
 // DocInfo describes the open document.
@@ -116,6 +131,9 @@ type DocInfo struct {
 	Name     string `json:"name"` // shown in the title bar
 	Content  string `json:"content"`
 	Canceled bool   `json:"canceled"` // the user canceled a dialog; nothing changed
+	// ReadOpen: the file is as last read or saved, and Content is left out
+	// (it's polled every second; a long document is megabytes).
+	Unchanged bool `json:"unchanged"`
 }
 
 // RenderResult is a preview: its pages, and the document's headings.
@@ -679,14 +697,25 @@ func (s *DocService) OpenPath(ctx context.Context, p string) (DocInfo, error) {
 // ReadOpen is the open document as its file now holds it, which another app
 // may have changed.
 func (s *DocService) ReadOpen(ctx context.Context) (DocInfo, error) {
-	p := s.openPath(s.doc(ctx))
+	d := s.doc(ctx)
+	p := s.openPath(d)
 	if p == "" {
 		return DocInfo{}, errors.New("the document has no file")
+	}
+	st := stampOf(p)
+	s.mu.Lock()
+	same := st != (fileStamp{}) && st == d.seen
+	s.mu.Unlock()
+	if same {
+		return DocInfo{Path: p, Name: docName(p), Unchanged: true}, nil
 	}
 	b, err := os.ReadFile(p)
 	if err != nil {
 		return DocInfo{}, err
 	}
+	s.mu.Lock()
+	d.seen = st
+	s.mu.Unlock()
 	if !utf8.Valid(b) {
 		return DocInfo{}, fmt.Errorf("%s isn't UTF-8 text", filepath.Base(p))
 	}
@@ -758,6 +787,9 @@ func (s *DocService) Save(ctx context.Context, content string) (DocInfo, error) 
 	if err := atomicfile.Write(p, []byte(content), 0o644); err != nil {
 		return DocInfo{}, err
 	}
+	s.mu.Lock()
+	d.seen = stampOf(p)
+	s.mu.Unlock()
 	s.setDirty(d, false)
 	return DocInfo{Path: p, Name: docName(p), Content: content}, nil
 }
@@ -901,6 +933,7 @@ func (s *DocService) setOpen(d *session, p, dir string) {
 	s.mu.Lock()
 	old := d.path
 	d.path, d.dir = p, dir
+	d.seen = stampOf(p) // as just read or written; none while untitled
 	if p == "" {
 		d.untitled, d.untitledT = Settings{}, nil
 	}
@@ -1390,6 +1423,8 @@ func (s *DocService) Equations(texs []string) []string {
 // older one still running. Its pages' SVG is served at /preview/<key>.svg
 // (see servePages), not sent with them. last > 0 draws only source lines
 // first..last (the section focused on); the outline stays the whole document's.
+// first 0 with last > 0 draws the document up to line last, title and all: a
+// quick first look at a long one, typeset in a fraction of the time.
 func (s *DocService) Render(ctx context.Context, content string, first, last int) RenderResult {
 	sd := s.doc(ctx)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1415,7 +1450,9 @@ func (s *DocService) Render(ctx context.Context, content string, first, last int
 	// whole document's (doc.Parse counts them), heading numbers restart.
 	if last > 0 {
 		d.Blocks = slices.DeleteFunc(d.Blocks, func(b doc.Block) bool { return b.Line < first || b.Line > last })
-		d.Meta.Hide = append(d.Meta.Hide, "title", "subtitle", "author", "topic", "date", "abstract")
+		if first > 0 {
+			d.Meta.Hide = append(d.Meta.Hide, "title", "subtitle", "author", "topic", "date", "abstract")
+		}
 	}
 	pages, warnings, err := s.typst.LivePreview(ctx, d, tpl)
 	if p := templates.Problem(d.Meta.Template); p != "" {

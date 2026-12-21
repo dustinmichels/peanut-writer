@@ -135,6 +135,9 @@ type parser struct {
 	labels   map[string]Inline
 	dangling map[string]bool // footnote markers with no note, warned about
 	warnings []string
+	// ImagePath by reference: resolving one stats every folder on its way
+	// (~20ms a parse for a document showing 600 pictures).
+	images map[string]string
 }
 
 func (p *parser) warn(format string, args ...any) {
@@ -357,7 +360,9 @@ func hexEscape(s string, i int) (rune, int) {
 // --- Blocks ---------------------------------------------------------------
 
 func (p *parser) blocks(parent ast.Node) []Block {
-	out := []Block{}
+	// Sized up front: grown by appends, the copies of blocks were a fifth of a
+	// parse's allocations.
+	out := make([]Block, 0, parent.ChildCount())
 	for n := parent.FirstChild(); n != nil; n = n.NextSibling() {
 		had := len(out)
 		switch n := n.(type) {
@@ -707,7 +712,15 @@ func (p *parser) image(dest string) (src, missing string) {
 		p.warn("online images aren't supported: %s", dest)
 		return "", dest
 	}
-	if src = ImagePath(p.baseDir, dest); src == "" {
+	src, ok := p.images[dest]
+	if !ok {
+		src = ImagePath(p.baseDir, dest)
+		if p.images == nil {
+			p.images = map[string]string{}
+		}
+		p.images[dest] = src
+	}
+	if src == "" {
 		if !filepath.IsLocal(filepath.FromSlash(dest)) {
 			p.warn("image outside the document's folder: %s", dest)
 		} else {
@@ -837,7 +850,7 @@ func stripCaption(in []Inline, prefix *regexp.Regexp) ([]Inline, string, map[str
 // --- Inlines ----------------------------------------------------------------
 
 func (p *parser) inlines(parent ast.Node) []Inline {
-	out := []Inline{}
+	out := make([]Inline, 0, parent.ChildCount())
 	for n := parent.FirstChild(); n != nil; n = n.NextSibling() {
 		out = p.inline(out, n)
 	}
@@ -971,7 +984,10 @@ var refRe = regexp.MustCompile(`@((?:fig|tbl|eq):[A-Za-z0-9_\-]*[A-Za-z0-9_])`)
 // splitRefs turns `@fig:a`, `@tbl:b` and `@eq:c` in text runs into
 // references.
 func splitRefs(in []Inline) []Inline {
-	var out []Inline
+	if !slices.ContainsFunc(in, func(x Inline) bool { return x.Type == InlineText && strings.Contains(x.Text, "@") }) {
+		return nonNil(in) // most runs: no copy
+	}
+	out := make([]Inline, 0, len(in)+2)
 	for _, x := range in {
 		if x.Type != InlineText || !strings.Contains(x.Text, "@") {
 			out = append(out, x)
@@ -998,6 +1014,13 @@ func splitRefs(in []Inline) []Inline {
 		out = []Inline{}
 	}
 	return out
+}
+
+func nonNil(xs []Inline) []Inline {
+	if xs == nil {
+		return []Inline{}
+	}
+	return xs
 }
 
 func isWordByte(c byte) bool {

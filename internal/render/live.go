@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"io"
 	"os"
 	"os/exec"
@@ -14,6 +15,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"peanut-writer/internal/doc"
@@ -35,13 +37,18 @@ import (
 // behind), and an edit's are those with its revision. Typst's output, its
 // diagnostics, goes to a file, all of it written before the deps.
 
-// liveTimeout is how long a compile may stay silent before the watch is
-// taken as stuck: started over, with the preview compiled the cold way.
-// Every liveNudge until then, rev.json is written again, for the rare edit
-// the watch didn't see (one made while it changed the files it watches, an
-// image added, say).
+// liveTimeout is how long a compile may stay silent, the watch not compiling,
+// before the watch is taken as stuck: started over, with the preview compiled
+// the cold way. One still compiling gets up to liveMax: a 3 MB document's
+// first compile takes 12s or more, and timed out into a cold compile, then a
+// new watch, at every edit. After liveNudge, then after twice as long each
+// time (and no sooner than the last edit took), rev.json is written again,
+// for the rare edit the watch didn't see (one made while it changed the files
+// it watches, an image added, say): a nudge during a compile makes the watch
+// compile again after it.
 const (
 	liveTimeout = 15 * time.Second
+	liveMax     = 5 * time.Minute
 	liveNudge   = 300 * time.Millisecond
 )
 
@@ -82,6 +89,7 @@ type live struct {
 	results chan compiled
 
 	rev     int
+	took    time.Duration     // the last edit's compile
 	written map[string][]byte // the workspace's files as last written
 	linked  map[string]linked // its images (by name in img/) as last placed
 	pages   map[string]readPageAt
@@ -100,6 +108,7 @@ type linked struct {
 type readPageAt struct {
 	size int64
 	mod  time.Time
+	file uint64 // the file's hash
 	page Page
 }
 
@@ -355,9 +364,11 @@ func (l *live) place(images map[string]string) (bool, error) {
 // taken as the current one's (which revision failed can't be read): at worst
 // the cold way compiles the edit once more.
 func (l *live) wait(ctx context.Context) ([]Page, string, error) {
+	start := time.Now()
 	timeout := time.NewTimer(liveTimeout)
 	defer timeout.Stop()
-	nudge := time.NewTicker(liveNudge)
+	every := max(liveNudge, l.took)
+	nudge := time.NewTimer(every)
 	defer nudge.Stop()
 	for {
 		select {
@@ -371,6 +382,7 @@ func (l *live) wait(ctx context.Context) ([]Page, string, error) {
 			}
 			for _, p := range pages {
 				if p.rev == l.rev {
+					l.took = time.Since(start)
 					return pages, c.log, nil
 				}
 			}
@@ -378,20 +390,51 @@ func (l *live) wait(ctx context.Context) ([]Page, string, error) {
 			if err := l.write("rev.json", []byte(strconv.Itoa(l.rev))); err != nil {
 				return nil, "", err
 			}
+			every *= 2
+			nudge.Reset(every)
 		case <-ctx.Done():
 			return nil, "", ctx.Err()
 		case <-l.exited:
 			return nil, "", errors.New("typst watch stopped")
 		case <-timeout.C:
+			if l.compiling() && time.Since(start) < liveMax {
+				timeout.Reset(liveTimeout)
+				continue
+			}
 			return nil, "", errors.New("typst watch stopped answering")
 		}
 	}
 }
 
-// read reads the pages at paths, again only those whose file changed.
+// compiling reports whether the watch is in a compile: the last status line
+// of its output is "compiling ...", not yet followed by how that went.
+func (l *live) compiling() bool {
+	f, err := os.Open(filepath.Join(l.dir, "typst.log"))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	tail := make([]byte, min(fi.Size(), 4096))
+	if _, err := f.ReadAt(tail, fi.Size()-int64(len(tail))); err != nil {
+		return false
+	}
+	s := string(tail)
+	i := strings.LastIndex(s, "] compiling")
+	return i >= 0 && !strings.Contains(s[i:], "] compiled")
+}
+
+// read reads the pages at paths, again only those whose file changed, side
+// by side: an edit that reflows the rest of a long document changes hundreds
+// (156ms one at a time for 224 pages, the whole of a 351-page preview's).
 func (l *live) read(paths []string) ([]Page, error) {
 	pages := make([]Page, len(paths))
 	seen := make(map[string]bool, len(paths))
+	var changed []int
+	stamps := make([]readPageAt, len(paths))
 	for i, p := range paths {
 		seen[p] = true
 		fi, err := os.Stat(filepath.Join(l.dir, p))
@@ -402,12 +445,42 @@ func (l *live) read(paths []string) ([]Page, error) {
 			pages[i] = r.page
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(l.dir, p))
-		if err != nil {
-			return nil, err
+		stamps[i] = readPageAt{size: fi.Size(), mod: fi.ModTime()}
+		changed = append(changed, i)
+	}
+	errs := make([]error, len(paths))
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for range min(runtime.NumCPU(), len(changed)) {
+		wg.Go(func() {
+			for i := range next {
+				b, err := os.ReadFile(filepath.Join(l.dir, paths[i]))
+				if err != nil {
+					errs[i] = err
+					continue
+				}
+				// Typst rewrites every page after an edit's, most of them
+				// unchanged: reading those again was most of the work.
+				stamps[i].file = maphash.Bytes(keySeed, b)
+				if r, ok := l.pages[paths[i]]; ok && r.file == stamps[i].file {
+					pages[i] = r.page
+				} else {
+					pages[i] = readPage(string(b))
+				}
+			}
+		})
+	}
+	for _, i := range changed {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+	for _, i := range changed {
+		if errs[i] != nil {
+			return nil, errs[i]
 		}
-		pages[i] = readPage(string(b))
-		l.pages[p] = readPageAt{fi.Size(), fi.ModTime(), pages[i]}
+		stamps[i].page = pages[i]
+		l.pages[paths[i]] = stamps[i]
 	}
 	for p := range l.pages {
 		if !seen[p] {

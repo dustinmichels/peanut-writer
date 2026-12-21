@@ -337,6 +337,8 @@ export function RenameTemplate(id: string, name: string, description: string): $
  * older one still running. Its pages' SVG is served at /preview/<key>.svg
  * (see servePages), not sent with them. last > 0 draws only source lines
  * first..last (the section focused on); the outline stays the whole document's.
+ * first 0 with last > 0 draws the document up to line last, title and all: a
+ * quick first look at a long one, typeset in a fraction of the time.
  */
 export function Render(content: string, first: number, last: number): $CancellablePromise<$models.RenderResult> {
     return $Call.ByID(740367447, content, first, last);

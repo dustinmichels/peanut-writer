@@ -27,6 +27,36 @@ import {
   scanItems,
 } from "@/lib/markdown";
 
+// topBlocks are the document's top-level blocks the decorations look for, in
+// one walk of the tree for all of them, made once per tree: walking it was a
+// third of building the decorations of a long document.
+export interface TopBlocks {
+  headings: SyntaxNode[]; // ATX headings of levels 1–3
+  bracketed: Span[]; // paragraphs starting `[` (a `[TOC]`?)
+  backslashed: Span[]; // paragraphs starting `\` (a page break?)
+}
+interface Span {
+  from: number;
+  to: number;
+}
+const tops = new WeakMap<Tree, { doc: Text; t: TopBlocks }>();
+export function topBlocks(state: EditorState): TopBlocks {
+  const tree = syntaxTree(state);
+  const had = tops.get(tree);
+  if (had?.doc === state.doc) return had.t;
+  const t: TopBlocks = { headings: [], bracketed: [], backslashed: [] };
+  const text = textOf(state.doc);
+  const c = tree.cursor();
+  for (let more = c.firstChild(); more; more = c.nextSibling()) {
+    if (c.name === "Paragraph") {
+      if (text[c.from] === "[") t.bracketed.push({ from: c.from, to: c.to });
+      else if (text[c.from] === "\\") t.backslashed.push({ from: c.from, to: c.to });
+    } else if (/^ATXHeading[123]$/.test(c.name)) t.headings.push(c.node);
+  }
+  tops.set(tree, { doc: state.doc, t });
+  return t;
+}
+
 // textOf is doc as a string, made once for all the fields and filters.
 const texts = new WeakMap<Text, string>();
 export function textOf(doc: Text): string {

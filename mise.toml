@@ -108,6 +108,13 @@ description = "Type-check the editor"
 dir = "frontend"
 run = "bunx vue-tsc --noEmit"
 
+[tasks.perf]
+description = "Measure opening, typing and scrolling long documents (the welcome guide ×10, ×40, ×100) in the server-mode app in WebKit; pass names to run only those, e.g. `-- guide100`"
+run = [
+  "wails3 task build:server",
+  "cd docs && bun install && bunx playwright install webkit && bun scripts/perf.ts",
+]
+
 [tasks.fmt]
 description = "Format our Go with gofmt (skips Wails' build/ scaffolding) and everything else with oxfmt (skips generated bindings and the numbering samples, whose odd Markdown is the point)"
 run = ["gofmt -w *.go internal", "oxfmt '!frontend/bindings/**' '!internal/doc/testdata/**'"]

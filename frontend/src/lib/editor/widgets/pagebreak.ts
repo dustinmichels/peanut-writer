@@ -1,9 +1,8 @@
 // Page breaks in the editor: `\pagebreak` shown as a tag, moved or deleted whole.
 
-import { syntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
-import { textOf } from "@/lib/editor/fields";
+import { textOf, topBlocks } from "@/lib/editor/fields";
 import { type Span, startMove } from "@/lib/editor/move";
 import type { Handlers } from "@/lib/editor/types";
 import { deleteButton, gripIcon } from "./icons";
@@ -14,10 +13,8 @@ export const pageBreakRe = /^\\(?:pagebreak|newpage)$/;
 export function pageBreaks(state: EditorState): Span[] {
   const out: Span[] = [];
   const text = textOf(state.doc);
-  for (let n = syntaxTree(state).topNode.firstChild; n; n = n.nextSibling) {
-    if (n.name !== "Paragraph" || text[n.from] !== "\\") continue;
-    if (pageBreakRe.test(text.slice(n.from, n.to).trim())) out.push({ from: n.from, to: n.to });
-  }
+  for (const p of topBlocks(state).backslashed)
+    if (pageBreakRe.test(text.slice(p.from, p.to).trim())) out.push(p);
   return out;
 }
 

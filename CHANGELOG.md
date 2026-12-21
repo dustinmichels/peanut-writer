@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-20
+
+- **Long documents show their first pages about three times sooner** (0.9s instead of 2.6s for 350 pages): the
+  preview typesets the start first, then the whole.
+- **Less background work while writing long documents**: the check for changes made in other apps no longer reads
+  the whole file every second, changed preview pages are read side by side, and the editor re-measures only what an
+  edit touched.
+- **The editor's scrollbar holds still on long documents**: offscreen paragraphs, references, equations and notes
+  are measured as shown, so scrolling no longer resizes the scrollbar (fixes a CodeMirror height bug, patched).
+- **Typing stays smooth while the preview updates**: new pages are drawn in pauses in typing, and the next render
+  starts without waiting for them.
+- **Typing in a footnote of a long document no longer lags** (about twice as fast on 1 MB), and long documents open
+  with a shorter first pause.
+- **Enter in a long document is quicker and keeps the scrollbar still**: tables are no longer re-read on each new
+  paragraph, and measured figure and table heights survive it.
+- **Very long documents preview again**: documents of more than 10,000 blocks (about 3 MB) failed to typeset, and a
+  compile longer than 15 seconds was mistaken for a stuck one; a 1 MB document's preview also catches up about twice
+  as fast.
+- **Long documents settle sooner and count words in the background**: the editor finishes measuring a 1 MB document
+  in under 4 seconds instead of 11 (the scrollbar stops resizing sooner), and the word count no longer pauses
+  typing.
+- `mise run perf` times opening, typing and scrolling long documents in WebKit (see Development → Performance).
+
 ## 2026-12-19
 
 - **Editor clicks** place the caret without selecting text when the pointer shifts slightly across a line break or

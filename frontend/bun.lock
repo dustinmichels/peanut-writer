@@ -30,6 +30,9 @@
       },
     },
   },
+  "patchedDependencies": {
+    "@codemirror/view@6.43.15": "patches/@codemirror%2Fview@6.43.15.patch",
+  },
   "packages": {
     "@babel/helper-string-parser": ["@babel/helper-string-parser@7.29.13", "", {}, "sha512-fWegr+WsEsiMVW4KUNdIIzzMTZSzNiqhy0//6+2MRi2d5NFNsL/AYwBQW8eBnRbTBVRnDVzjaJEUqKaCWjMMdQ=="],
 

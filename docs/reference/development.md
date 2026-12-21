@@ -14,6 +14,7 @@ mise run release:package # signed, notarized Peanut-Writer.dmg and .zip in bin/r
 mise run release   # tag and publish a release (see Releasing)
 mise run test      # Go tests, and the editor's (bun test)
 mise run check     # type-check the editor
+mise run perf      # time opening, typing and scrolling long documents (see Performance)
 mise run fmt       # gofmt + oxfmt
 mise run cleanup   # delete build output, unregister stale .app bundles
 mise run docs      # this site, with hot reload
@@ -77,6 +78,18 @@ add a scene to the `scenes` list.
 (`docs/scripts/demo-video-v2.ts`) and writes `demo/peanut-writer-demo-v2.mp4` with a generated soundtrack;
 `mise run docs:demo:v1` records the first tour, the basics from a blank page (`demo-video-v1.ts`), into
 `demo/peanut-writer-demo.mp4`. Both share `demo-kit.ts`. How it works is in `demo/README.md`.
+
+## Performance
+
+`mise run perf` (`docs/scripts/perf.ts`) opens the welcome guide repeated 10, 40 and 100 times (36, 141 and 351
+pages) in the server-mode app in headless WebKit and prints, for each: the time to show the text and to draw the first
+pages; the latency of each key typed (keydown to the frame after it) and of the preview (the last key typed to the
+preview's last page change, `finalMs`); and frame times while typing and while scrolling either pane at 4000 px/s, with how many heights the
+editor's content had (each change moves the scrollbar). `PEANUT_SERVER=path/to/peanut-writer-server` runs another
+build, to compare two. Headless WebKit is close to the app's WKWebView but not the same; the machine's load moves the
+numbers, so compare runs made back to back. `go test ./internal/render -bench Preview` times the backend part of an
+edit. Findings and what's left are in `todo/performance.md`; `report/2026-12-20-performance-overview.md` summarizes the performance work, how
+the app stays fast, and the stack's limits.
 
 ## How a document becomes pages
 

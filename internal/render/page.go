@@ -223,17 +223,18 @@ func linkBounds(body, transform string, parents []string) (x, y, w, h float64, o
 
 // tagEnd is where the tag starting at s[i] ends: past its '>', skipping any
 // in quoted attribute values.
+// Values are skipped by IndexByte: byte by byte through paths' long `d`, this
+// was half the time of reading a page.
 func tagEnd(s string, i int) int {
-	var quote byte
 	for j := i + 1; j < len(s); j++ {
-		switch c := s[j]; {
-		case quote != 0:
-			if c == quote {
-				quote = 0
+		switch c := s[j]; c {
+		case '"', '\'':
+			end := strings.IndexByte(s[j+1:], c)
+			if end < 0 {
+				return len(s)
 			}
-		case c == '"' || c == '\'':
-			quote = c
-		case c == '>':
+			j += end + 1
+		case '>':
 			return j + 1
 		}
 	}

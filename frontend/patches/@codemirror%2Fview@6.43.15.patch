@@ -1,0 +1,30 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index a75cdaf6caef51a98adee80a57536a9ca12a1e85..6e7524df0e6c87a13cedc3e72ccec6fb96eaffe0 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -5750,7 +5750,9 @@ class HeightMapText extends HeightMapBlock {
+     }
+     replace(_from, _to, nodes) {
+         let node = nodes[0];
+-        if (nodes.length == 1 && (node instanceof HeightMapText || node instanceof HeightMapGap && (node.flags & 4 /* Flag.SingleLine */)) &&
++        // Patched: a line whose inline widget height changed (an estimate
++        // arriving offscreen) must be re-estimated, not keep its old height.
++        if (nodes.length == 1 && (node instanceof HeightMapText && node.widgetHeight == this.widgetHeight || node instanceof HeightMapGap && (node.flags & 4 /* Flag.SingleLine */)) &&
+             Math.abs(this.length - node.length) < 10) {
+             if (node instanceof HeightMapGap)
+                 node = new HeightMapText(node.length, this.height, this.spaceAbove);
+diff --git a/dist/index.js b/dist/index.js
+index bda68ef32c8741c3c3f85bcf877953496ccf6e20..0838e4916a369efcae2ef8d6fe1cfc646498126f 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -5745,7 +5745,9 @@ class HeightMapText extends HeightMapBlock {
+     }
+     replace(_from, _to, nodes) {
+         let node = nodes[0];
+-        if (nodes.length == 1 && (node instanceof HeightMapText || node instanceof HeightMapGap && (node.flags & 4 /* Flag.SingleLine */)) &&
++        // Patched: a line whose inline widget height changed (an estimate
++        // arriving offscreen) must be re-estimated, not keep its old height.
++        if (nodes.length == 1 && (node instanceof HeightMapText && node.widgetHeight == this.widgetHeight || node instanceof HeightMapGap && (node.flags & 4 /* Flag.SingleLine */)) &&
+             Math.abs(this.length - node.length) < 10) {
+             if (node instanceof HeightMapGap)
+                 node = new HeightMapText(node.length, this.height, this.spaceAbove);

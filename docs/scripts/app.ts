@@ -10,7 +10,8 @@ import { join, resolve } from "node:path";
 import type { Page } from "playwright";
 
 export const root = resolve(import.meta.dirname, "../..");
-export const server = join(root, "bin/peanut-writer-server");
+// PEANUT_SERVER runs another build (perf.ts compares two).
+export const server = process.env.PEANUT_SERVER || join(root, "bin/peanut-writer-server");
 
 export type App = { url: string; home: string; stop: () => Promise<void> };
 

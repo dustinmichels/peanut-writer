@@ -41,6 +41,12 @@ export interface DocInfo {
      * the user canceled a dialog; nothing changed
      */
     "canceled": boolean;
+
+    /**
+     * ReadOpen: the file is as last read or saved, and Content is left out
+     * (it's polled every second; a long document is megabytes).
+     */
+    "unchanged": boolean;
 }
 
 /**

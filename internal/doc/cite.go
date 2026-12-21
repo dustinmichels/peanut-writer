@@ -35,7 +35,10 @@ func IsCiteKey(s string) bool { return wholeKeyRe.MatchString(s) && !refKeyRe.Ma
 // splitCites turns `[@a]`, `[@a, p. 4]` and `[@a; @b]` in text runs into
 // citations.
 func splitCites(in []Inline) []Inline {
-	var out []Inline
+	if !slices.ContainsFunc(in, func(x Inline) bool { return x.Type == InlineText && strings.Contains(x.Text, "[@") }) {
+		return nonNil(in) // most runs: no copy
+	}
+	out := make([]Inline, 0, len(in)+2)
 	for _, x := range in {
 		if x.Type != InlineText || !strings.Contains(x.Text, "[@") {
 			out = append(out, x)

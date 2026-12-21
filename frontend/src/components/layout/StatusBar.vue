@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, toRaw } from "vue";
 import {
   AlertTriangle,
   LoaderCircle,
@@ -22,12 +22,17 @@ const zoomPct = computed(() => Math.round((state.zoom || state.fitZoom) * 100));
 const pages = computed(() => state.pages.length);
 // Words in the section of the heading picked in the outline, its subsections'
 // included: from its line to the next heading of its level or above.
+// Counted again with the document's words, once typing pauses: read on every
+// key, the text (raw, untracked here) was split whole each time.
 const picked = computed(() => {
+  void state.words;
   const i = state.outline.findIndex((h) => h.line === state.pickedHeading);
   if (i < 0) return null;
   const h = state.outline[i];
   const end = state.outline.find((o, j) => j > i && o.level <= h.level)?.line;
-  const lines = state.content.split("\n").slice(h.line - 1, end && end - 1);
+  const lines = toRaw(state)
+    .content.split("\n")
+    .slice(h.line - 1, end && end - 1);
   return { title: h.text, words: wordCount(lines.join("\n")) };
 });
 // What auto format does to headings, e.g. "Title Case, ## top level".

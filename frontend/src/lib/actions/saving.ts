@@ -229,7 +229,8 @@ async function reload() {
   if (!v || !path || state.dialog) return; // a dialog holds places in the text
   await saving; // the app's own save in flight isn't another app's
   const disk = await DocService.ReadOpen().catch(() => undefined); // gone or unreadable: the next save rewrites it
-  if (!disk || disk.path !== path || state.path !== path || disk.content === state.saved) return;
+  if (!disk || disk.unchanged || disk.path !== path || state.path !== path) return;
+  if (disk.content === state.saved) return;
   if (state.dirty) {
     const useFile = await run("Backup", () => DocService.ConfirmReload(state.name));
     if (state.path !== path) return;

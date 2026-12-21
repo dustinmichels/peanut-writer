@@ -8,6 +8,10 @@ import { startMove } from "@/lib/editor/move";
 import type { Handlers } from "@/lib/editor/types";
 import { deleteButton, gripIcon, itemBlock } from "./icons";
 
+// Drawn equations' heights by TeX: the estimate of one built again, or of
+// the same equation elsewhere, so the editor's height doesn't jump.
+export const equationHeights = new Map<string, number>();
+
 export class EquationWidget extends WidgetType {
   constructor(
     readonly math: DisplayEquation,
@@ -17,14 +21,20 @@ export class EquationWidget extends WidgetType {
     super();
   }
   get estimatedHeight() {
-    return 24 + 42 + 36; // padding, bar and minimum equation body
+    // Padding, bar and minimum equation body.
+    return equationHeights.get(this.key) ?? 24 + 42 + 36;
+  }
+  // What its drawn height depends on (see wrapping).
+  get key() {
+    return `eq:${this.number ? 1 : 0}:${this.math.tex}`;
   }
   eq(o: EquationWidget) {
     return (
       o.math.tex === this.math.tex && o.math.label === this.math.label && o.number === this.number
     );
   }
-  toDOM(view: EditorView) {
+  // ready, if given, is called once the equation is drawn (or can't be).
+  toDOM(view: EditorView, ready?: () => void) {
     const root = document.createElement("div");
     root.className = "pw-equation";
     // The equation as the document has it now (this widget may be older).
@@ -82,15 +92,20 @@ export class EquationWidget extends WidgetType {
         if (!url) {
           body.classList.add("unreadable");
           body.title = "Invalid TeX: this equation can't be read";
+          ready?.();
           return;
         }
         const img = document.createElement("img");
         img.src = url;
         img.alt = this.math.tex;
         img.draggable = false;
+        img.onload = img.onerror = () => {
+          if (root.offsetHeight) equationHeights.set(this.key, root.offsetHeight);
+          ready?.();
+        };
         tex.replaceWith(img);
       });
-    }
+    } else if (ready) queueMicrotask(ready);
     if (this.number) {
       const no = document.createElement("span");
       no.className = "pw-equation-number";

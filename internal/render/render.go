@@ -580,16 +580,7 @@ func placeImage(dir, src, name string) error {
 // nothing outside it. The images' paths' names there are returned too.
 func docJSON(d *doc.Document, bad unreadable) ([]byte, map[string]string, error) {
 	// A deep copy, so d keeps its own paths (Word reads them).
-	b, err := json.Marshal(d)
-	if err != nil {
-		return nil, nil, err
-	}
-	var shown doc.Document
-	if err := json.Unmarshal(b, &shown); err != nil {
-		return nil, nil, err
-	}
-	shown.Meta = d.Meta.Shown()
-	shown.Blocks = capDepth(shown.Blocks, 0)
+	shown := doc.Document{Meta: d.Meta.Shown(), Blocks: capDepth(cloneBlocks(d.Blocks), 0), Warnings: d.Warnings}
 	skip := map[string]bool{}
 	for _, m := range bad.images {
 		skip[m.what] = true
@@ -660,6 +651,54 @@ func docJSON(d *doc.Document, bad unreadable) ([]byte, map[string]string, error)
 	})
 	data, err := json.Marshal(&shown)
 	return data, placed, err
+}
+
+// cloneBlocks is a deep copy of bs: by hand, as a JSON round trip took half
+// of docJSON's time (25 ms on 1 MB) at every preview.
+func cloneBlocks(bs []doc.Block) []doc.Block {
+	if bs == nil {
+		return nil
+	}
+	out := slices.Clone(bs)
+	for i := range out {
+		b := &out[i]
+		b.Inlines = cloneInlines(b.Inlines)
+		b.Caption = cloneInlines(b.Caption)
+		b.Children = cloneBlocks(b.Children)
+		b.Items = cloneEach(b.Items, cloneBlocks)
+		b.Header = cloneEach(b.Header, cloneInlines)
+		b.Rows = cloneEach(b.Rows, func(r [][]doc.Inline) [][]doc.Inline { return cloneEach(r, cloneInlines) })
+		b.Pictures = slices.Clone(b.Pictures)
+		for j := range b.Pictures {
+			b.Pictures[j].Alt = cloneInlines(b.Pictures[j].Alt)
+		}
+	}
+	return out
+}
+
+func cloneInlines(xs []doc.Inline) []doc.Inline {
+	if xs == nil {
+		return nil
+	}
+	out := slices.Clone(xs)
+	for i := range out {
+		x := &out[i]
+		x.Children = cloneInlines(x.Children)
+		x.Blocks = cloneBlocks(x.Blocks)
+		x.Cites = slices.Clone(x.Cites)
+	}
+	return out
+}
+
+func cloneEach[T any](xs []T, clone func(T) T) []T {
+	if xs == nil {
+		return nil
+	}
+	out := make([]T, len(xs))
+	for i, x := range xs {
+		out[i] = clone(x)
+	}
+	return out
 }
 
 // maxDepth caps how deeply quotes, lists, notes and styled or linked text

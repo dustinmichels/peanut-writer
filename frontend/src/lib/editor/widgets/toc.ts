@@ -1,10 +1,9 @@
 // The table of contents in the editor: `[TOC]` shown as a bar to move or
 // delete whole, with how many heading levels it lists.
 
-import { syntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
-import { textOf } from "@/lib/editor/fields";
+import { textOf, topBlocks } from "@/lib/editor/fields";
 import { type Span, startMove } from "@/lib/editor/move";
 import { block } from "./block";
 import type { Handlers } from "@/lib/editor/types";
@@ -34,13 +33,12 @@ function tocSource(depth: number, title: string): string {
 export function tocBlocks(state: EditorState): Toc[] {
   const out: Toc[] = [];
   const text = textOf(state.doc);
-  for (let n = syntaxTree(state).topNode.firstChild; n; n = n.nextSibling) {
-    if (n.name !== "Paragraph" || text[n.from] !== "[") continue;
-    const m = tocRe.exec(text.slice(n.from, n.to).trim());
+  for (const p of topBlocks(state).bracketed) {
+    const m = tocRe.exec(text.slice(p.from, p.to).trim());
     if (m)
       out.push({
-        from: n.from,
-        to: n.to,
+        from: p.from,
+        to: p.to,
         depth: m[1] ? Number(m[1]) : defaultDepth,
         title: m[2] ?? defaultTitle,
       });

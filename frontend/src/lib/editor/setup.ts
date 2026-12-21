@@ -60,6 +60,7 @@ import { math } from "./math";
 import { numbersExtension, numbersSlot, showExtension, showSlot, theme } from "./theme";
 import type { Handlers } from "./types";
 import { figureHeights, imageCache, pictureSizes } from "./widgets/figure";
+import { tableHeights } from "./widgets/table";
 import { codeHover } from "./widgets/marks";
 
 // selectedBlocks marks block widgets (figures, tables…) inside the selection
@@ -325,6 +326,7 @@ export function replaceDoc(view: EditorView, doc: string) {
   imageCache.clear();
   pictureSizes.clear();
   figureHeights.clear();
+  tableHeights.clear();
   const { extensions, handlers } = editorSetup.get(view)!;
   const show = showSlot.of(showExtension(view.state.facet(showMarkdown)));
   const numbers = numbersSlot.of(numbersSlot.get(view.state) ?? []);

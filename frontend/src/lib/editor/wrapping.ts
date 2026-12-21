@@ -7,12 +7,15 @@ import {
   type DecorationSet,
   EditorView,
   ViewPlugin,
+  type ViewUpdate,
   WidgetType,
 } from "@codemirror/view";
-import { plain } from "@/lib/markdown";
-import { showMarkdown } from "./fields";
+import { calloutAt, equationsField, showMarkdown } from "./fields";
 import { FigureWidget, figureHeights } from "./widgets/figure";
-import { TableBar } from "./widgets/table";
+import { TableBar, tableHeights } from "./widgets/table";
+import { EquationWidget, equationHeights } from "./widgets/equation";
+import { FootnoteMarkWidget } from "./widgets/footnotes";
+import { RefWidget } from "./widgets/refs";
 
 class WrapHeight extends WidgetType {
   constructor(readonly height: number) {
@@ -34,7 +37,7 @@ class WrapHeight extends WidgetType {
 // Keep the original widget's editing and drag handlers, replacing only its estimate.
 class SizedBlock extends WidgetType {
   constructor(
-    readonly block: FigureWidget | TableBar,
+    readonly block: FigureWidget | TableBar | EquationWidget,
     readonly height: number,
   ) {
     super();
@@ -42,9 +45,48 @@ class SizedBlock extends WidgetType {
   get estimatedHeight() {
     return this.height;
   }
+  // Built again, the same block of the same height is unchanged: otherwise
+  // every rebuild of the decorations (an Enter) changed every measured block,
+  // and CodeMirror redid the heights of the whole document (80ms on 1 MB).
+  eq(o: SizedBlock) {
+    return (
+      o.height === this.height &&
+      o.block.constructor === this.block.constructor &&
+      (this.block as WidgetType).eq(o.block)
+    );
+  }
   toDOM(view: EditorView) {
     return this.block.toDOM(view);
   }
+}
+
+// keepSized gives the blocks of fresh, decorations just built again, the
+// measured heights they had in old (mapped to the same document).
+export function keepSized(old: DecorationSet, fresh: DecorationSet): DecorationSet {
+  const add: Range<Decoration>[] = [];
+  old.between(0, 1e9, (from, to, d) => {
+    const s = d.spec.widget;
+    if (!(s instanceof SizedBlock)) return;
+    fresh.between(from, from, (f, t, n) => {
+      const w = n.spec.widget;
+      if (
+        f === from &&
+        t === to &&
+        n.spec.block &&
+        w?.constructor === s.block.constructor &&
+        w.eq(s.block)
+      )
+        add.push(
+          Decoration.replace({ block: true, widget: new SizedBlock(w, s.height) }).range(from, to),
+        );
+    });
+  });
+  if (!add.length) return fresh;
+  const at = new Set(add.map((a) => a.from));
+  return fresh.update({
+    filter: (from, _to, d) => !(d.spec.block && d.spec.widget && at.has(from)),
+    add,
+  });
 }
 
 type Batch = { from: number; to: number };
@@ -53,11 +95,15 @@ const measured = StateEffect.define<Batch & { add: Range<Decoration>[] }>();
 const heights = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(value, tr) {
+    // Measuring sends several batches at once (see run).
+    let got = false;
     for (const e of tr.effects)
       if (e.is(measured)) {
         const { from, to, add } = e.value;
-        return value.update({ filterFrom: from, filterTo: to, filter: () => false, add });
+        value = value.update({ filterFrom: from, filterTo: to, filter: () => false, add });
+        got = true;
       }
+    if (got) return value;
     if (tr.state.facet(showMarkdown) !== tr.startState.facet(showMarkdown)) return Decoration.none;
     if (!tr.docChanged || !value.size) return value;
     tr.changes.iterChangedRanges((from, to) => {
@@ -91,6 +137,47 @@ function loadCache(): Map<number, number> {
     return new Map();
   } // Storage can be disabled or cleared.
 }
+
+// sampleHTML is a line of prose as the editor shows it, near enough to wrap
+// where it does: marks hidden, bold bold, code and math mono, references and
+// footnote marks as their widgets show them (refs, marks: in order; "Figure
+// 100" wraps where "Figure 99" didn't). Plain text wrapped a row early or
+// late in about one paragraph in ten.
+const escapes: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;" };
+const escape = (s: string) => s.replace(/[&<>]/g, (c) => escapes[c]);
+const refNames: Record<string, string> = { fig: "Figure", tbl: "Table", eq: "Equation" };
+function sampleHTML(text: string, refs: string[] = [], marks: string[] = []): string {
+  let r = 0;
+  let m = 0;
+  return (
+    escape(text)
+      // Punctuation after a reference stays with it (see glued).
+      .replace(
+        /(^|[^\w])@(fig|tbl|eq):[\w-]*\w([.,;:!?)\]}”’»]*)/g,
+        (_, pre, kind, punct) =>
+          `${pre}<span class="pw-nowrap"><span class="pw-ref">${escape(refs[r++] ?? `${refNames[kind]} 00`)}</span>${punct}</span>`,
+      )
+      .replace(
+        /(?<!\\)\[\^[^\]\s]+\]/g,
+        () => `<span class="pw-footnote-ref pw-footnote-mark">${marks[m++] ?? "0"}</span>`,
+      )
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(
+        /`([^`]+)`|(?<![\\$])\$([^$\s](?:[^$]*[^$\s])?)\$/g,
+        // Inline math keeps its `$`s in the editor, in the text's font. Its
+        // backslashes stay (&#92; escapes the unescaping below).
+        (_, code, math) => {
+          const mono = `<span style="font-family:var(--mono);font-size:.92em">${(code ?? math).replace(/\\/g, "&#92;")}</span>`;
+          return code === undefined ? `$${mono}$` : mono;
+        },
+      )
+      .replace(/(\*\*|__)(\S(?:.*?\S)?)\1/g, "<b>$2</b>")
+      .replace(/(?<![\w"])[*_~]+|[*_~]+(?![\w"])|==/g, "")
+      .replace(/\\(.)/g, "$1")
+  );
+}
+
+const noteHead = /^\[\^[^\]\s]+\]:[ \t]*/;
 
 const batchLines = 40;
 export function wrapping(decorations: (state: EditorState) => DecorationSet) {
@@ -126,11 +213,11 @@ export function wrapping(decorations: (state: EditorState) => DecorationSet) {
                 (deadline) => {
                   idle = 0;
                   if (!deadline.didTimeout && deadline.timeRemaining() < 3) schedule();
-                  else run();
+                  else run(deadline.timeRemaining());
                 },
                 { timeout: 250 },
               );
-            } else run();
+            } else run(8);
           },
           Math.max(8, resumeAt - performance.now()),
         );
@@ -145,12 +232,32 @@ export function wrapping(decorations: (state: EditorState) => DecorationSet) {
         loading = undefined;
         pause();
       }
-      function run() {
+      // run measures batches for about ms, and puts what they measured in one
+      // transaction: each one costs a compare of all the document's
+      // decorations, which was most of measuring a long document (one batch
+      // a transaction took 44s to measure a 3 MB one).
+      let queued: StateEffect<unknown>[] = [];
+      function run(ms: number) {
+        const until = performance.now() + Math.max(4, ms - 2);
+        let next = false;
+        try {
+          while ((next = step()) && performance.now() < until);
+        } finally {
+          if (queued.length) {
+            const effects = queued;
+            queued = [];
+            view.dispatch({ effects });
+          }
+        }
+        if (next) schedule();
+      }
+      // step measures a batch; true if the next can follow at once.
+      function step(): boolean {
         // The compositor can move before the next scroll event arrives.
         if (lastTop !== scroller.scrollTop) {
           lastTop = scroller.scrollTop;
           pause();
-          return;
+          return false;
         }
         const { state, viewport } = view;
         const { doc } = state;
@@ -164,7 +271,7 @@ export function wrapping(decorations: (state: EditorState) => DecorationSet) {
             }
             dirty = false;
           }
-          return;
+          return false;
         }
         const at = Math.floor((doc.lineAt(viewport.from).number - 1) / batchLines);
         if (center !== at) {
@@ -189,7 +296,7 @@ export function wrapping(decorations: (state: EditorState) => DecorationSet) {
           forceParsing(view, doc.length, 3);
           distance = 0;
           schedule();
-          return;
+          return false;
         }
         cache ??= loadCache();
         const style = getComputedStyle(view.contentDOM);
@@ -206,7 +313,7 @@ export function wrapping(decorations: (state: EditorState) => DecorationSet) {
           key: number;
           height?: number;
           el?: HTMLElement;
-          block?: FigureWidget | TableBar;
+          block?: FigureWidget | TableBar | EquationWidget;
         }[] = [];
         const tree = syntaxTree(state).topNode;
         let more = false;
@@ -227,18 +334,25 @@ export function wrapping(decorations: (state: EditorState) => DecorationSet) {
             skip = range.to;
             const w = range.value.spec.widget;
             const block = w instanceof SizedBlock ? w.block : w;
-            if (block instanceof FigureWidget) {
+            // Figures and equations are drawn from images: measured once loaded.
+            if (block instanceof FigureWidget || block instanceof EquationWidget) {
               const key = block.key;
               const id = fingerprint(key, seed);
               const height = pictures.get(key);
               if (height) rows.push({ pos: range.from, end: range.to, key: id, height, block });
-              else if (loading?.key === key && loading.ready) {
+              else if (loading?.key === key) {
+                // The same picture or equation elsewhere, still loading: this
+                // batch waits for it (marked done, it was never measured).
+                if (!loading.ready) {
+                  more = true;
+                  break;
+                }
                 const el = loading.el;
                 loading = undefined;
                 sample.append(el);
                 rows.push({ pos: range.from, end: range.to, key: id, el, block });
-              } else if (loading?.key !== key) {
-                // Load one figure at a time. A late result must not touch a
+              } else {
+                // Load one at a time. A late result must not touch a
                 // different document, width, or a batch currently scrolling.
                 if (loading) {
                   more = true;
@@ -249,6 +363,11 @@ export function wrapping(decorations: (state: EditorState) => DecorationSet) {
                 const saved = cache.get(id);
                 if (saved)
                   rows.push({ pos: range.from, end: range.to, key: id, height: saved, block });
+                // Asked for together, the document's equations are drawn in one
+                // Typst run, not one each as they're measured (cached after).
+                if (block instanceof EquationWidget)
+                  for (const e of state.field(equationsField))
+                    if (e.tex) block.handlers.equationURL(e.tex);
                 const el = block.toDOM(view, () => {
                   if (loading?.el !== el) return;
                   loading.ready = true;
@@ -276,16 +395,62 @@ export function wrapping(decorations: (state: EditorState) => DecorationSet) {
               : 0;
           // A standard heading already has an estimate on its clickable prefix.
           if (heading && !source && line.length < minLength) continue;
-          if (!heading && (line.length < minLength || (!source && node?.name !== "Paragraph")))
+          // Quotes and callouts are styled as lineStyles styles them (a
+          // callout's first line holds its title widget: left to estimate).
+          const callout = !source && node?.name === "Blockquote" ? calloutAt(state, node) : null;
+          // A note's first line: smaller, its `[^label]: ` shown as a number
+          // (Markdown parses a one-line note as a link reference).
+          const note =
+            !source &&
+            (node?.name === "Paragraph" || node?.name === "LinkReference") &&
+            noteHead.exec(line.text);
+          const quote =
+            !source && node?.name === "Blockquote"
+              ? callout
+                ? line.from > node.from && `pw-callout-line pw-callout-${callout.kind}`
+                : "pw-quote-line"
+              : note
+                ? "pw-note-line"
+                : "";
+          if (
+            !heading &&
+            ((line.length < minLength && !note) ||
+              (!source && node?.name !== "Paragraph" && !quote))
+          )
             continue;
-          const key = fingerprint(line.text, seed ^ (heading + 2));
+          const refs: string[] = [];
+          const marks: string[] = [];
+          let cls = quote || "";
+          if (!source)
+            decos.between(line.from, line.to, (f, t, d) => {
+              const w = d.spec.widget;
+              if (w instanceof RefWidget) refs.push(w.text);
+              else if (w instanceof FootnoteMarkWidget)
+                marks.push(w.number > 0 ? `${w.number}` : "?");
+              // The first of a run of notes has the rule above it.
+              else if (note && f === t && !w && d.spec.class) cls = d.spec.class;
+            });
+          const key = fingerprint(
+            `${cls}\n${refs.join("\t")}\n${marks.join(" ")}\n${line.text}`,
+            seed ^ (heading + 2),
+          );
           const height = cache.get(key);
           if (height) rows.push({ pos: line.from, end: line.to, key, height });
           else {
             const el = document.createElement("div");
-            el.className = heading ? `cm-line pw-h pw-h${heading}` : "cm-line";
+            el.className = heading ? `cm-line pw-h pw-h${heading}` : `cm-line ${cls}`;
             if (heading) el.style.fontWeight = "700";
-            el.textContent = source ? line.text : plain(line.text);
+            if (source) el.textContent = line.text;
+            else if (note)
+              el.innerHTML =
+                '<span class="pw-note-head">00</span>' +
+                sampleHTML(line.text.slice(note[0].length), refs, marks);
+            else
+              el.innerHTML = sampleHTML(
+                quote ? line.text.replace(/^(?:[ \t]*>[ \t]?)+/, "") : line.text,
+                refs,
+                marks,
+              );
             sample.append(el);
             rows.push({ pos: line.from, end: line.to, key, el });
           }
@@ -300,6 +465,11 @@ export function wrapping(decorations: (state: EditorState) => DecorationSet) {
             pictures.set(block.key, height);
             figureHeights.set(block.key, height);
           }
+          if (block instanceof EquationWidget && row.el) {
+            pictures.set(block.key, height);
+            equationHeights.set(block.key, height);
+          }
+          if (block instanceof TableBar) tableHeights.set(block.key, height);
           if (!row.height && cache.get(key) !== height) {
             if (cache.size >= 4096) cache.delete(cache.keys().next().value!);
             cache.set(key, height);
@@ -331,8 +501,8 @@ export function wrapping(decorations: (state: EditorState) => DecorationSet) {
         if (replacements.size) effects.push(blockHeights.of({ from, to, add: replacements }));
         if (!more) done.add(index);
         else distance = 0;
-        if (effects.length) view.dispatch({ effects });
-        if (!more) schedule();
+        queued.push(...effects);
+        return !more;
       }
       const observer = new ResizeObserver(([entry]) => {
         const next = entry.contentRect.width;
@@ -349,14 +519,28 @@ export function wrapping(decorations: (state: EditorState) => DecorationSet) {
       }
       scroller.addEventListener("scroll", onScroll, { passive: true });
       scroller.addEventListener("wheel", pause, { passive: true });
+      // edited forgets the measured batches an edit touched. Measuring all
+      // again after every keystroke kept the page busy for seconds on a long
+      // document. Batches after an edit that adds or removes lines hold other
+      // lines than they did, but ones measured all the same (figures and
+      // tables built again keep theirs: see figureHeights, tableHeights).
+      function edited(u: ViewUpdate) {
+        const before = Math.ceil(u.startState.doc.lines / batchLines);
+        if (loading || done.size < before) return reset();
+        const { doc } = u.state;
+        const count = Math.ceil(doc.lines / batchLines);
+        for (let i = count; i < before; i++) done.delete(i);
+        u.changes.iterChangedRanges((_fa, _ta, from, to) => {
+          const last = Math.floor((doc.lineAt(to).number - 1) / batchLines);
+          for (let i = Math.floor((doc.lineAt(from).number - 1) / batchLines); i <= last; i++)
+            done.delete(i);
+        });
+        pause();
+      }
       return {
         update(u) {
-          if (
-            u.docChanged ||
-            u.state.facet(showMarkdown) !== u.startState.facet(showMarkdown) ||
-            (syntaxTree(u.state).length > syntaxTree(u.startState).length && done.size)
-          )
-            reset();
+          if (u.state.facet(showMarkdown) !== u.startState.facet(showMarkdown)) reset();
+          else if (u.docChanged) edited(u);
         },
         destroy() {
           loading = undefined;

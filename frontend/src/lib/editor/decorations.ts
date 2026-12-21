@@ -6,6 +6,7 @@ import { syntaxTree } from "@codemirror/language";
 import {
   EditorState,
   type Extension,
+  type Range,
   RangeSetBuilder,
   StateField,
   Transaction,
@@ -22,6 +23,7 @@ import {
   type Item,
   kindName,
   parseTable,
+  type Table,
   readFrontMatter,
 } from "@/lib/markdown";
 import {
@@ -38,11 +40,12 @@ import {
   touches,
   typedEquation,
   textOf,
+  topBlocks,
   redraw,
   calloutAt,
 } from "./fields";
 import { coverage } from "./hidden";
-import { blockHeights, wrapping } from "./wrapping";
+import { blockHeights, keepSized, wrapping } from "./wrapping";
 import type { Handlers } from "./types";
 import { EquationWidget } from "./widgets/equation";
 import { FigureWidget } from "./widgets/figure";
@@ -71,6 +74,19 @@ const dateFormat = new Intl.DateTimeFormat("en-US", {
 function shownDate(date: string | undefined): string | undefined {
   if (date?.trim().toLowerCase() !== "today") return date;
   return dateFormat.format(new Date());
+}
+
+// Tables read by their Markdown, shared by the builds (never changed in
+// place): every build read every table again, a quarter of an Enter's work
+// in a long document.
+const tables = new Map<string, Table>();
+function tableOf(src: string): Table {
+  let t = tables.get(src);
+  if (!t) {
+    if (tables.size > 5000) tables.clear();
+    tables.set(src, (t = parseTable(src)));
+  }
+  return t;
 }
 
 function buildDecorations(state: EditorState, handlers: Handlers): Decos {
@@ -133,7 +149,7 @@ function buildDecorations(state: EditorState, handlers: Handlers): Decos {
         atomic: true,
       });
     } else {
-      const table = parseTable(text.slice(it.tableFrom!, it.tableTo!));
+      const table = tableOf(text.slice(it.tableFrom!, it.tableTo!));
       ranges.push({
         from: it.from,
         to: it.to,
@@ -178,8 +194,8 @@ function buildDecorations(state: EditorState, handlers: Handlers): Decos {
   const out = coverage(state);
   // Only state decorations contribute to offscreen height. Give the taller
   // headings their mark here; hiddenMarks still handles cursor movement.
-  for (let n = syntaxTree(state).topNode.firstChild; n; n = n.nextSibling) {
-    if (!/^ATXHeading[123]$/.test(n.name) || out(n.from)) continue;
+  for (const n of topBlocks(state).headings) {
+    if (out(n.from)) continue;
     const mark = n.firstChild!;
     const level = mark.to - mark.from;
     const start = doc.lineAt(mark.from).from;
@@ -289,21 +305,60 @@ function moved(d: Decos, tr: Transaction): Decos | null {
     fa.notes.length !== fb.notes.length
   )
     return null;
-  // A note's text shows on its marks.
-  let inNote = false;
+  // A note's text shows on its marks: those of the notes edited are drawn
+  // again (building everything again took 30–50ms a key in a 1 MB document).
+  const edited = new Set<string>();
   tr.changes.iterChangedRanges((fromA, toA) => {
-    inNote ||= fa.notes.some((n) => n.from <= toA && n.to >= fromA);
+    for (const n of fa.notes) if (n.from <= toA && n.to >= fromA) edited.add(n.label);
   });
-  if (inNote) return null;
   // Typing the last letter of `\pagebreak` is plain text, but makes one.
   let pageBreak = false;
   tr.changes.iterChangedRanges((_fa, _ta, fromB) => {
     pageBreak ||= pageBreakRe.test(b.doc.lineAt(fromB).text.trim());
   });
   if (pageBreak) return null;
+  let deco = d.deco.map(tr.changes);
+  let atomic = d.atomic.map(tr.changes);
+  if (edited.size) {
+    const text = new Map<string, string>();
+    for (const n of fb.notes)
+      if (edited.has(n.label) && !text.has(n.label)) text.set(n.label, n.text);
+    const add: Range<Decoration>[] = [];
+    for (const m of fb.marks) {
+      if (!edited.has(m.label) || m.inNote) continue;
+      deco.between(m.from, m.to, (from, to, v) => {
+        const w = v.spec.widget;
+        if (from === m.from && to === m.to && w instanceof FootnoteMarkWidget)
+          add.push(
+            Decoration.replace({
+              widget: new FootnoteMarkWidget(
+                w.label,
+                w.number,
+                text.get(m.label) ?? null,
+                w.handlers,
+              ),
+            }).range(from, to),
+          );
+      });
+    }
+    if (add.length) {
+      const at = new Set(add.map((a) => a.from));
+      // In both sets: the marks are atomic.
+      const swap = {
+        filterFrom: Math.min(...at),
+        filterTo: Math.max(...add.map((a) => a.to)),
+        filter: (from: number, _to: number, v: Decoration) =>
+          !(v.spec.widget instanceof FootnoteMarkWidget && at.has(from)),
+        add,
+        sort: true,
+      };
+      deco = deco.update(swap);
+      atomic = atomic.update(swap);
+    }
+  }
   return {
-    deco: d.deco.map(tr.changes),
-    atomic: d.atomic.map(tr.changes),
+    deco,
+    atomic,
     parsedTo: tr.changes.mapPos(d.parsedTo, 1),
   };
 }
@@ -312,29 +367,36 @@ export function decorations(handlers: Handlers): Extension {
   const field = StateField.define<Decos>({
     create: (s) => buildDecorations(s, handlers),
     update(d, tr: Transaction) {
+      // Built again, keeping the heights measured offscreen (see keepSized).
+      const rebuild = () => {
+        const fresh = buildDecorations(tr.state, handlers);
+        const old = tr.docChanged ? d.deco.map(tr.changes) : d.deco;
+        return { ...fresh, deco: keepSized(old, fresh.deco) };
+      };
       if (
         tr.state.field(typedEquation) !== tr.startState.field(typedEquation) ||
         tr.state.facet(showMarkdown) !== tr.startState.facet(showMarkdown) ||
         tr.effects.some((e) => e.is(redraw))
       )
-        return buildDecorations(tr.state, handlers);
-      if (tr.docChanged) return moved(d, tr) ?? buildDecorations(tr.state, handlers);
+        return rebuild();
+      if (tr.docChanged) return moved(d, tr) ?? rebuild();
       // Parsed further: code there hides references.
-      if (parsedTo(tr.state) > d.parsedTo) return buildDecorations(tr.state, handlers);
+      if (parsedTo(tr.state) > d.parsedTo) return rebuild();
+      // Measuring sends several batches at once (see wrapping's run).
+      let deco = d.deco;
       for (const e of tr.effects) {
         if (e.is(blockHeights)) {
           const { from, to, add } = e.value;
-          const deco = d.deco.update({
+          deco = deco.update({
             filterFrom: from,
             filterTo: to,
             filter: (pos, end, deco) => pos === end || !deco.spec.block || !add.has(pos),
             add: [...add.values()],
             sort: true,
           });
-          return { ...d, deco };
         }
       }
-      return d;
+      return deco === d.deco ? d : { ...d, deco };
     },
     provide: (f) => [
       EditorView.decorations.from(f, (d) => d.deco),

@@ -65,10 +65,9 @@ export function contentChanged(content: string) {
   state.content = content;
   // Raw: replaced whole on every keystroke, never changed in place, so proxying it is wasted work.
   state.items = markRaw(editor.value ? editor.value.state.field(itemsField) : scan(content));
-  // Counted once typing pauses: in a long document, counting takes as long
-  // as the rest of a keystroke.
+  // Counted once typing pauses, longer the longer the document.
   clearTimeout(wordsTimer);
-  wordsTimer = setTimeout(countWords, 250);
+  wordsTimer = setTimeout(countWords, Math.max(250, content.length / 1000));
   const dirty = content !== state.saved;
   if (dirty !== state.dirty) {
     state.dirty = dirty;
@@ -80,9 +79,17 @@ export function contentChanged(content: string) {
 
 let wordsTimer: ReturnType<typeof setTimeout> | undefined;
 
+// Off the main thread: a count takes 23ms on 1 MB, 70ms on 3 MB, a pause
+// after opening and after every pause in typing. Answers come in order, so
+// the last is the latest text's.
+let words: Worker | undefined;
 function countWords() {
   clearTimeout(wordsTimer);
-  state.words = wordCount(state.content);
+  if (!words) {
+    words = new Worker(new URL("../markdown/words.worker.ts", import.meta.url), { type: "module" });
+    words.onmessage = (e: MessageEvent<number>) => (state.words = e.data);
+  }
+  words.postMessage(state.content);
 }
 
 let selectionTimer: ReturnType<typeof setTimeout> | undefined;

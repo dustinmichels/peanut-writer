@@ -257,9 +257,11 @@ export const citationWidgets = ViewPlugin.fromClass(
     constructor(view: EditorView) {
       this.decorations = citeDecorations(view.state);
       this.parsedTo = parsedTo(view.state);
+      // Redrawing builds every decoration again (25ms on a 1 MB document, as
+      // it opens and its references load): only for a document citing.
       this.stop = watch(
         () => [refs.list, refs.loaded],
-        () => view.dispatch({ effects: redraw.of(null) }),
+        () => textOf(view.state.doc).includes("[@") && view.dispatch({ effects: redraw.of(null) }),
       );
     }
     update(u: ViewUpdate) {

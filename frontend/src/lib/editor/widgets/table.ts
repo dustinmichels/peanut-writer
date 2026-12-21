@@ -8,9 +8,14 @@ import type { Handlers } from "@/lib/editor/types";
 import { type CaptionPart, captionNodes, captionParts } from "./caption";
 import { deleteButton, gripIcon, itemBlock } from "./icons";
 
+// Measured heights of tables by key (see wrapping): a table's widget built
+// again keeps its height, so the editor's height doesn't jump.
+export const tableHeights = new Map<string, number>();
+
 // TableBar stands in for a table's Markdown: it names the table, opens it
 // for editing and draws it below.
 export class TableBar extends WidgetType {
+  #key?: string;
   constructor(
     readonly item: Item,
     readonly handlers: Handlers,
@@ -19,9 +24,12 @@ export class TableBar extends WidgetType {
   ) {
     super();
   }
+  get key() {
+    return (this.#key ??= JSON.stringify([this.table, this.caption]));
+  }
   get estimatedHeight() {
     // Padding, bar, grid spacing, then a header and single-line rows.
-    return 72 + 26 * (1 + this.table.rows.length);
+    return tableHeights.get(this.key) ?? 72 + 26 * (1 + this.table.rows.length);
   }
   eq(o: TableBar) {
     // Not by JSON: every table's widget is compared on each keystroke.

@@ -80,6 +80,10 @@ interface Mark {
   y: number;
 }
 let marks = new Map<number, Mark>();
+// Each page's heading links, by line, for the rows' memo: worked out there,
+// every row's on every redraw (a page scrolled near), it was most of
+// redrawing a 2,600-page list.
+let linkLines: string[] = [];
 // The marked lines, ascending, whose blocks go down the pages in that order.
 let ordered: number[] = [];
 
@@ -102,6 +106,7 @@ watch(
           height: p.height,
         },
     );
+    linkLines = next.map((p) => p.links?.map((l) => l.line).join() ?? "");
     marks = new Map();
     next.forEach((p, page) => {
       for (const { line, x, y } of p.marks ?? [])
@@ -292,9 +297,21 @@ defineExpose({ scroller, blocks });
         </div>
       </div>
       <div class="pages" :class="{ pickable }">
+        <!-- Memoized: scrolling changes nearPages, a render a page or two;
+             redrawing all of a long document's rows each time stalled frames. -->
         <div
           v-for="(p, i) in pages"
           :key="i"
+          v-memo="[
+            p,
+            zoom,
+            nearPages.has(i),
+            linkLines[i],
+            inspectorTheme,
+            selection,
+            guides,
+            regions[i],
+          ]"
           :ref="observePage"
           :data-page="i"
           class="page"
