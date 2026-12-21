@@ -31,8 +31,8 @@ the case to move it; Esc or × puts it away.
 ## Turning him down or off
 
 Set **Peanut's activity level** in [Settings](./settings) to **Busy** and he's up to something every few seconds;
-**Chill** (the default) keeps him calmer. Turn off **Show Peanut** to hide him. Both apply to every document or just
-this one.
+**Chill** (the default) keeps him calmer. **Peanut's look** switches him from the 3D plush to a **Flat** drawing, which
+is lighter on the computer. Turn off **Show Peanut** to hide him. Each applies to every document or just this one.
 
 ## Where he comes from
 

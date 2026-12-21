@@ -25,8 +25,8 @@ move, and the table of contents writes itself.
 recent documents, and links to these docs and GitHub. Closing it leaves a blank, untitled document; opening a document
 from Finder skips it.
 
-The sample (also **Help → Welcome Guide**) is a short guide written in Peanut Writer. Move its picture below the table
-and watch both numbers change.
+The sample (also **Help → Welcome Guide**) is a short guide written in Peanut Writer. Move its first picture below the
+table and watch the figure numbers change.
 
 **Create New**, or **New** (⌘N) any time, asks for a name and a place and makes a `.peanut` package there for the
 document, its pictures and its backups. See [Documents, saving and export](./documents).

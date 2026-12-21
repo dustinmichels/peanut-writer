@@ -19,15 +19,18 @@
 | ⇧⌘Y          | Sync files                                                                         |
 | ⌘,           | Settings                                                                           |
 | ⌘Z / ⇧⌘Z     | Undo / redo                                                                        |
-| ⌘F           | Find                                                                               |
+| ⌘F           | Find and replace                                                                   |
 | ⌘G / ⇧⌘G     | Find next / previous                                                               |
+| ⌥⌘G          | Go to line                                                                         |
 | ⌘L           | Select the line; again, add the next line                                          |
+| ⌘D           | Select the next occurrence                                                         |
+| ⌘↑ / ⌘↓      | Previous / next heading (⇧ selects)                                                |
 | ⌥↑ / ⌥↓      | Move the line up / down                                                            |
 | ⇧⌥↑ / ⇧⌥↓    | Copy the line up / down                                                            |
 | ⇧⌘K          | Delete the line                                                                    |
 | ⌘⌫           | In a code block, quote or callout: delete it (asks first)                          |
-| ⌘/           | Show or hide the Markdown                                                          |
-| ⌘= / ⌘- / ⌘0 | Zoom in / out / actual size                                                        |
+| ⌃⌘M          | Show or hide the Markdown                                                          |
+| ⌘= / ⌘- / ⌘0 | Preview: zoom in / out / to fit                                                    |
 | ⌘B           | Bold                                                                               |
 | ⌘I           | Italic                                                                             |
 | ⇧⌘X          | Strikethrough                                                                      |
@@ -42,6 +45,7 @@
 | ⌘K           | Add or edit a link                                                                 |
 | ⌥⌘F          | Footnote                                                                           |
 | ⌘↩           | Page break                                                                         |
+| ⌃⌘Space      | Emoji and symbols                                                                  |
 | `@`          | Suggest a cross-reference                                                          |
 | Tab / ⇧Tab   | Nest / un-nest a list item (also ⌘] / ⌘[)                                          |
 | ⌃Tab / ⌃⇧Tab | Next / previous ribbon tab                                                         |
@@ -55,3 +59,6 @@
 Click a heading in the outline, or press ⌥⌘O (or **Esc** in the editor), to give the outline focus: then **j** and **k** move to the next and
 previous heading, **⇧⌘]** and **⇧⌘[** move to the next and previous top-level section, **←** and **→** show fewer or more heading
 levels, and **Return** goes back to the editor.
+
+The editor also knows the usual macOS text keys: ⌃A / ⌃E (start / end of line), ⌃B / ⌃F / ⌃P / ⌃N (move), ⌃H / ⌃D (delete a
+character), ⌃K (delete to end of line), ⌃T (swap characters), ⌃O (split the line), ⌥⌫ / ⌥⌦ (delete a word).

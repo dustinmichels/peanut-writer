@@ -68,8 +68,7 @@ with that key filled in.
 
 The list of works cited goes at the end of the document, under a **References** heading. **References →
 Reference List** puts a `[References]` line at the cursor instead, to place the list before an appendix or under a
-heading of your own. **Style** moves the list too: to the end, or to the cursor. It lists the sources cited, not every
-reference the document keeps.
+heading of your own. It lists the sources cited, not every reference the document keeps.
 
 A citation of a key the references don't have shows as `[key?]` in bold, and is listed in the status bar's notes.
 

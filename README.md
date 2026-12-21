@@ -34,8 +34,10 @@ copies, including Go-era ones, offer the update. `packaging/release.sh` document
 
 ## Layout
 
+More in [Architecture](docs/reference/architecture.md) and [Development](docs/reference/development.md).
+
 - `crates/render`: Markdown → the original's document model (`doc.json`) → Typst, in-process. It uses the original's
-  `peanut.typ`, `style.typ`, mitex and all 23 built-in templates unchanged. It produces pages with scroll-sync marks
+  `peanut.typ`, `style.typ`, mitex and all 24 built-in templates unchanged. It produces pages with scroll-sync marks
   and content hashes, rasterizes them (typst-render) and exports PDF, Word and HTML. The numbering samples in `testdata/numbering`
   are the original's.
 - `crates/editor`: the writing pane. It's a GPUI element that shapes each source line separately, caches the result,

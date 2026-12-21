@@ -54,7 +54,7 @@ hide: subtitle, date
 - `citation-style`: `apa` (default), `chicago-author-date`, `harvard-cite-them-right`, `ieee`, `mla`, `nature`,
   `vancouver`. No footnote styles.
 - Set only if asked: `template` (`classic` default, `field-guide`, `broadsheet`, `academic`, `concert-program`,
-  `studio-resume`, `pelagic`, `perigee`, `wayfinder`, `bicycle`, `wordy`, `basic`, `minimal`, `memo`, `report`,
+  `studio-resume`, `pelagic`, `perigee`, `wayfinder`, `bicycle`, `common-ground`, `wordy`, `basic`, `minimal`, `memo`, `report`,
   `technical`, `journal`, `manuscript`, `book`, `elegant`, `editorial`, `peanut`, `peanut-lite`, `custom`, or a user
   template's name); `paragraphs` (`spaced` or `indented`, overriding the template's paragraph style).
 - `zotero`: the Zotero collection the sources sync with (`My Library / Thesis`, or `all`). The app sets it; keep it if
@@ -96,6 +96,10 @@ text is the caption; the brace block names, sizes and places it:
   matplotlib `savefig(..., format="svg")`). PNG for screenshots.
 - `width` is a percentage of the text width. `align=left|right`; omit to center. Ids start `fig:`; a captioned figure
   is numbered "Figure N".
+- `wrap=true` (only with `align=left|right`) runs the following paragraphs beside the figure; without a `width` it
+  takes at most half the text width. Use it for small pictures, not charts that need the full width.
+- `border=line|rounded|shadow` frames the picture (in a grid, each picture); a template may add its own (Classic:
+  `matted`). Set only if asked.
 
 Picture grid: two or more images in one paragraph, one per line, ending with a `Figure:` line for the shared caption.
 `columns` defaults to the image count (max 3); `width` is the whole grid's; each bracket text is alt text.

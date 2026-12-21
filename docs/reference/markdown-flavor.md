@@ -7,16 +7,16 @@ elsewhere, these are the differences.
 ## Differences
 
 - **Punctuation is typeset.** Straight quotes become curly, `--` an en dash (–), `---` in a sentence an em dash (—),
-  `...` an ellipsis (…) and `<<` `>>` « ». The file keeps what you typed. A backslash keeps one as typed: `\"`, `\-\-`.
+  and `...` an ellipsis (…). The file keeps what you typed. A backslash keeps one as typed: `\"`, `\-\-`.
 - **One tilde is strikethrough**, as on GitHub: `~one~` and `~~two~~` both strike through. There's no subscript or
   superscript; use math: `$\mathrm{H_2O}$`, `$x^2$`.
 - **HTML isn't drawn.** A block of HTML is dropped; an inline tag is dropped but its text stays. `<br>` breaks the line,
   and `<!-- … -->` makes a note to yourself that never prints.
-- **Bare web addresses aren't links.** Write `<https://example.com>` or `[text](https://example.com)`; email addresses
-  work in angle brackets too.
+- **Bare web addresses are links.** `https://example.com`, `www.example.com` and email addresses become links as
+  typed, as on GitHub; `[text](https://example.com)` gives a link its own text.
 - **A single newline is a space**, as in CommonMark (Obsidian breaks the line). Leave a blank line for a new paragraph;
   end a line with a backslash, two spaces or `<br>` to break it.
-- **`{…}` attributes work only on figures, table captions and equations.** Elsewhere they're text:
+- **`{…}` attributes work only on figures, table captions, equations and `[TOC]`.** Elsewhere they're text:
   `## Introduction {#sec:intro}` prints the braces, and headings can't be cross-referenced. A picture inside a sentence
   is drawn small, at text height; only a picture alone in its paragraph is a figure.
 - **Footnotes gather at the end.** A note written anywhere moves down to the others once you type outside it, notes are

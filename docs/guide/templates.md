@@ -5,11 +5,13 @@ the title block are set. Switching templates never changes your text ([why](./st
 
 ## Choosing a template
 
-The **Design** tab shows a few templates on a sample page (always the one in use); click one and the preview changes.
-**See More** lists every template beside your document. Pick a tag on the left to narrow the list or **All** to
-clear the filter. Click a template to preview it: **Done** keeps it,
-**Cancel** goes back. The choice is saved in the document. The [command palette](./writing#the-command-palette) has a
-command per template too.
+The **Design** tab shows six templates on a sample page (always the one in use); click one and the preview changes.
+Point at one of your own templates there and its × deletes it. **See More** (or **Design → Change Template…**) lists
+every template beside your document. Pick a tag on the left to narrow the list or **All** to clear the filter. Type in
+the search box to find templates by name, description or tag; ↑ and ↓ pick one and **Enter** keeps it. Click a
+template to preview it: **Done** keeps it, **Cancel** goes back. **Customize** and **Create New** keep it and open it in
+Customize or Template Studio. The choice is saved in the document. The
+[command palette](./writing#the-command-palette) has a command per template too (_Template: Academic_…).
 
 ![The Design tab: each template on a sample page, then Customize and Manage Templates](/screenshots/design-tab.png)
 
@@ -27,6 +29,7 @@ command per template too.
 | **Perigee**         | A research brief with an orbital diagram, numbered sections and monospaced captions.            |
 | **Wayfinder**       | An itinerary with a transit map and station markers beside each main heading.                   |
 | **Bicycle**         | A road bike on the title's road, spoked-wheel bullets, a bike riding the footer.                |
+| **Common Ground**   | A housing report or tenant newsletter: a street of homes, a house beside each main heading.     |
 | **Wordy**           | A fresh Word document: Aptos, blue headings, 1-inch margins.                                    |
 | **Basic**           | Plain and compact: Times New Roman 11 pt, single spaced, bold body-size headings, all black.    |
 | **Minimal**         | Quiet Swiss-style sans: black and grays, generous white space, hairline rules.                  |
@@ -47,8 +50,7 @@ Title names the paper, Topic, Date and Author form the issue line, and each top-
 For **Concert Program**, use a top-level heading for each composer, a second-level heading for the piece and
 [manual line breaks](../reference/syntax) between movements. A block quote sets off the intermission.
 
-In **Bicycle**, the footer's little bike rides further along on each page, reaching the end on the last. For the
-closest match, install Source Sans 3.
+In **Bicycle**, the footer's little bike rides further along on each page, reaching the end on the last.
 
 ## Customizing one document
 
@@ -64,8 +66,9 @@ template there and customizing again starts afresh from that one). The editor be
 - **Colors**: text, headings, title, captions, accent and table headers.
 
 The preview follows each change, and every change applies to the whole document. **Done** goes back to the editor;
-**Remove Customization** goes back to the original template. **Save as Template** (in the panel, or on **Design**)
-adds it to your templates for any document to use. A customized document's own template shows first in the gallery.
+**Remove Customization** goes back to the original template; **More in Template Studio…** carries on there with these
+changes. **Save as Template** (in the panel, or on **Design**) adds it to your templates for any document to use. A
+customized document's own template shows first in the gallery; its × removes the customization.
 
 ![Customizing a document's template: fonts and colors on the left, the preview following on the right](/screenshots/customize.png)
 
@@ -87,14 +90,15 @@ Work on the page itself, like a browser's inspector:
 - **From the keyboard**: Tab to the page, the arrow keys step through its elements, Tab again reaches the guides,
   and the arrow keys nudge them.
 - **Undo** and **Redo** step through changes; a whole drag is one step.
+- **Margin guides** hides or shows the guides; **Clear selection** goes back to the whole document's settings.
 - **Sample text** swaps the page for placeholder text with one of everything (headings, lists, a quote, a table,
   code, an equation, a footnote), for styling what your document doesn't have yet; **Your document** swaps back.
 
 The settings, by section:
 
 - **Page**: paper, each margin, one to three columns and the gap between them.
-- **Header & footer**: where the header sits, its size, color, italics and a rule under it; page numbers as `1`,
-  `Page 1`, `1 of 9` or `– 1 –`, left, centered or right.
+- **Header & footer**: the header's alignment, size, color, italics and a rule under it; page numbers (none, `1`,
+  `Page 1`, `1 of 9` or `– 1 –`), left, centered or right.
 - **Text**: body, heading and code fonts, size, text and accent colors, line and paragraph spacing, first-line
   indent, justification and hyphenation.
 - **Title block**: the title's size, color, weight, case and alignment, the subtitle and byline, a rule, and the space
@@ -107,19 +111,21 @@ The settings, by section:
 
 ![Template Studio: the document with its margin guides on the left, each heading level's settings on the right](/screenshots/template-studio.png)
 
-Field Guide, Broadsheet, Concert Program and Studio Résumé draw their own artwork (Field Guide's treeline and ruler,
-Concert Program's frame), so Template Studio keeps drawing them their own way and shows only the settings they read; the
-rest of the panel's sections step aside.
+The illustrated templates (Field Guide, Broadsheet, Concert Program, Studio Résumé, Pelagic, Perigee, Wayfinder,
+Bicycle and Common Ground) draw their own artwork (Field Guide's treeline and ruler, Concert Program's frame), so
+Template Studio keeps drawing them their own way and shows only the settings they read; the rest of the panel's sections
+step aside.
 
-**Start from…** replaces the look with any template's. **Save as Template** adds it to your templates; a document
-using one of them can open it in Template Studio and **Update** it. The document's template is saved beside it as
-`Name.template.json`. Word gets what Word's styles can hold: one margin (the average of left and right), the first
-heading level's color and weight for every level, and the first bullet.
+**Start from…** replaces the look with any template's. **Reset to Template** drops the changes. **Save as Template**
+adds it to your templates; a document using one of them can open it in Template Studio and **Update** it. The
+document's template is saved beside it as `Name.template.json`. Word gets what Word's styles can hold: one margin (the
+average of left and right), the first heading level's color and weight for every level, and the first bullet.
 
 ## Managing your own templates
 
-**Design → Manage Templates** lists the templates you've made or been sent. For each you can **Use** it, **Rename** it
-and change its description, **Show its files** in Finder, **Share** it as a `.zip`, or **Delete** it (documents using
-it go back to _Classic_). **Import…** adds a shared `.zip`; **Open Folder** shows the templates folder.
+**Design → Manage Templates** lists the templates you've made or been sent. For each you can **Use** it, **Edit** its
+name and description (where **Edit Files…** shows its files in Finder), **Share** it as a `.zip`, or **Delete** it
+(documents using it go back to _Classic_). **Import…** adds a shared `.zip`; **Open Folder** shows the templates
+folder. Both are also in the Design menu.
 
 To write one from scratch, see [Making your own template](../reference/custom-templates).

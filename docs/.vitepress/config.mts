@@ -57,6 +57,7 @@ export default defineConfig({
           { text: "Keyboard shortcuts", link: "/reference/shortcuts" },
           { text: "Making your own template", link: "/reference/custom-templates" },
           { text: "Development", link: "/reference/development" },
+          { text: "Architecture", link: "/reference/architecture" },
         ],
       },
     ],

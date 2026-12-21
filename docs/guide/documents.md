@@ -49,6 +49,7 @@ A version is a snapshot you name, kept until you delete it, with Word and PDF co
 ```text
 versions/Sent to Ana/
 ├── Quarterly Update.md              the text
+├── Quarterly Update.bib             its references, if any
 ├── Quarterly Update.settings.json   its settings, if any
 ├── Quarterly Update.template.json   its customized template, if any
 ├── Quarterly Update.docx            a Word copy
@@ -56,12 +57,13 @@ versions/Sent to Ana/
 ```
 
 **View → Versions** opens the Versions pane: type a name and choose **Save Version** (it saves the document first; each
-name is used once). The pane lists versions newest first; the arrow button opens one and the folder button shows its
-files. The ribbon's **Versions** tab lists the 5 newest versions and the 5 newest backups: **New Version** saves one,
-**All Versions** opens the pane.
+name is used once). The pane lists versions newest first, then the backups; one button opens a version and the folder
+button shows its files. The ribbon's **Versions** tab lists the 5 newest versions and the 5 newest backups: **New
+Version** saves one, **All Versions** opens the pane, and **Word Stats** counts the words and how they grew across
+backups.
 
-Opening a version replaces the document's text, customized template and settings; opening a backup replaces only the
-text. Both ask first, and the text they replace goes into backups.
+Opening a version replaces the document's text, references, customized template and settings; opening a backup
+replaces its text and references. Both ask first, and the text they replace goes into backups.
 
 ## Cleaning up
 
@@ -89,5 +91,6 @@ The **Export** button saves a copy wherever you choose (the web page goes straig
 
 **Sync files** (⇧⌘Y, File → Sync Files) saves the document and writes `Name.pdf` and `Name.docx` into a `peanOUT`
 folder beside it (created if needed), replacing the previous copies without asking. With **Sync files on quit** (off by
-default) they're also refreshed when you quit or open another document, and with **Sync files on save** each time you
-save, whenever the document changed since they were written. Both are in [Settings](./settings).
+default) they're also refreshed when you quit or close the window, and with **Sync files on save** (also off) each time
+you save with ⌘S or Save As (not when it saves itself), whenever the document changed since they were written. Both
+are in [Settings](./settings).

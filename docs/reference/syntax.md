@@ -1,26 +1,26 @@
 # Markdown syntax
 
 Everything on the ribbon is plain text underneath. You never have to type it, but you can whenever that's quicker, and
-it's what you'll see in **View → Markdown** (⌘/). This is the same list as Help → Markdown Cheat Sheet.
+it's what you'll see in **View → Markdown** (⌃⌘M). Help → Markdown Cheat Sheet has the short version.
 
 ## Everyday formatting
 
-| Type this                          | To get                                 |
-| ---------------------------------- | -------------------------------------- |
-| `**bold**` `*italic*` `~~strike~~` | Bold (⌘B), italic (⌘I), strikethrough  |
-| `==highlight==`                    | Highlighted text (⇧⌘H)                 |
-| `` `code` ``                       | Code in a sentence                     |
+| Type this                          | To get                                                   |
+| ---------------------------------- | -------------------------------------------------------- |
+| `**bold**` `*italic*` `~~strike~~` | Bold (⌘B), italic (⌘I), strikethrough                    |
+| `==highlight==`                    | Highlighted text (⇧⌘H)                                   |
+| `` `code` ``                       | Code in a sentence                                       |
 | `# Heading 1` `## Heading 2`       | Headings (⌥⌘1 – ⌥⌘4); with no `#`, `##` is the top level |
-| `- item` `1. item`                 | Bulleted and numbered lists; Tab nests |
-| `> quoted`                         | A quotation                            |
-| `[text](https://…)`                | A link                                 |
-| `Text[^1]` … `[^1]: The note.`     | A footnote                             |
-| `[TOC]`                            | Table of contents                      |
-| `[TOC]{depth=2}`                   | Table of contents of levels 1–2        |
-| `[TOC]{title="Outline"}`           | Table of contents headed "Outline"     |
-| `[TOC]{title=""}`                  | Table of contents with no heading      |
-| `\pagebreak`                       | Start a new page                       |
-| `---`                              | A divider line                         |
+| `- item` `1. item`                 | Bulleted and numbered lists; Tab nests                   |
+| `> quoted`                         | A quotation                                              |
+| `[text](https://…)`                | A link                                                   |
+| `Text[^1]` … `[^1]: The note.`     | A footnote                                               |
+| `[TOC]`                            | Table of contents                                        |
+| `[TOC]{depth=2}`                   | Table of contents of levels 1–2                          |
+| `[TOC]{title="Outline"}`           | Table of contents headed "Outline"                       |
+| `[TOC]{title=""}`                  | Table of contents with no heading                        |
+| `\pagebreak`                       | Start a new page                                         |
+| `---`                              | A divider line                                           |
 
 ## Figures
 
@@ -108,6 +108,7 @@ The area of a circle is $\pi r^2$, and Euler's identity is @eq:euler:
 $$
 e^{i\pi} + 1 = 0
 $$ {#eq:euler}
+$$
 ```
 
 - Only named equations are numbered. A name must start `eq:`.
@@ -115,8 +116,7 @@ $$ {#eq:euler}
 - An equation being typed stays as its Markdown until the cursor leaves it. To insert one with a dialog, see
   [Equations](../guide/figures-and-tables#equations).
 - Dollar signs in ordinary text stay as they are: math must start right after its `$` (no space) and end right before
-  a `$` that isn't followed by a digit, with no other `$` in between. So "$5 or $10" and "from $5–$10" are text. To be
-  sure, write `\$`.
+  a `$` (no space). So "$5 or $10" is text, but "from $5–$10" is math. To be sure, write `\$`.
 - Math that can't be read shows as its LaTeX, in red, with a note in the status bar.
 
 ## Properties
@@ -159,7 +159,7 @@ the document keeps but doesn't show.
 [Citations](../guide/citations#syncing-with-zotero).
 
 `paragraphs` sets paragraphs apart with a gap (`spaced`) or an indented first line (`indented`) instead of the
-template's way. **Home → Indent** sets it.
+template's way. **Home → Indent Paragraphs** sets it.
 
 ## Everything else
 

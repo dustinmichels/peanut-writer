@@ -9,16 +9,18 @@ your own, a template is a small folder you can write, share and import.
 Each template is a folder in your templates folder:
 
 ```text
-~/Library/Application Support/Peanut Writer/templates/<name>/
+~/Library/Application Support/Peanut Writer GPUI/templates/<name>/
 ├── template.typ    how it looks in the PDF and the preview
 └── template.json   its name, description, and how it looks in Word
 ```
 
-Design → Manage Templates → **Open Folder** opens it. Folders named like a built-in template, or `custom`, are skipped.
-Edits to a template show up in the preview on the next keystroke, so it's easy to work with the preview open.
+Design → Manage Templates → **Open Folder** (or **Design → Open Templates Folder** in the menu bar) opens it. Folders
+named like a built-in template, or `custom`, are skipped. Templates made with the earlier Peanut Writer, in
+`~/Library/Application Support/Peanut Writer/templates`, are listed too. Edits to a template show up in the preview
+within a second of saving, so it's easy to work with the preview open.
 
 The quickest start is to copy a built-in template's two files from
-[`internal/templates/builtin`](https://github.com/dustinmichels/peanut-writer/tree/main/internal/templates/builtin) and
+[`crates/render/templates`](https://github.com/dustinmichels/peanut-writer/tree/main/crates/render/templates) and
 change them.
 
 ## `template.typ`
@@ -72,7 +74,7 @@ dialog offers them. A template can also redraw a built-in border by defining one
 "borders": [{ "id": "matted", "name": "Matted" }]
 ```
 
-Word, web pages and the editor draw a template's own border as a thin line.
+Word and web pages draw a template's own border as a thin line.
 
 A template is typeset apart from the rest of your computer: it can read only the files Peanut Writer gives Typst
 (`style.typ` and the document's pictures), not other files, such as images or fonts of its own beside
@@ -80,7 +82,8 @@ A template is typeset apart from the rest of your computer: it can read only the
 
 ## `template.json`
 
-Its name and description, and a `docx` block describing how it looks in Word. Colors are `RRGGBB`. A template saved
+Its name and description, and a `docx` block describing how it looks in Word. Colors are `RRGGBB`; keys left out of
+`docx` take Wordy's look. A template saved
 from **Customize** also has a `style` block: its font and color changes, passed to Typst through `style.typ`. One saved
 from **Template Studio** has a `theme` block instead, the whole look, which its `template.typ` (the studio's own) reads as
 `theme.json`; its `docx` block is made from the theme each time it's read.
@@ -89,7 +92,7 @@ A template can stay itself in Template Studio with a `studio` block: the Templat
 `theme` block: `marginTop`, `accentColor`, `headings` and so on) with its own values. Template Studio then keeps its
 `template.typ` and offers only those settings; the template reads them as `theme` from `style.typ`
 (`#import "style.typ": theme`, e.g. `theme.marginTop * 1in`), along with `theme-color`, `theme-heading(level)`,
-`theme-par` and `page-number`. Field Guide (`builtin/field-guide`) is a worked example.
+`theme-par` and `page-number`. Field Guide (`crates/render/templates/field-guide`) is a worked example.
 
 ```json
 {
@@ -121,7 +124,8 @@ A template can stay itself in Template Studio with a `studio` block: the Templat
     "captionItalic": false,
     "accentColor": "111111",
     "tableHeaderFill": "",
-    "pageNumbers": true
+    "pageNumbers": true,
+    "bullet": "–"
   }
 }
 ```
@@ -141,12 +145,15 @@ A template can stay itself in Template Studio with a `studio` block: the Templat
 | `headingSizes`                                 | Points for levels 1–3; deeper levels use the last                                                             |
 | `headingBold`                                  | Bold headings                                                                                                 |
 | `numberedHeadings`                             | Number headings 1, 1.1, 1.1.1                                                                                 |
-| `titleSize`, `titleColor`, `titleAlign`        | Title block; align is `left` or `center`                                                                      |
+| `titleSize`, `titleColor`, `titleAlign`        | Title block; align is `left`, `center` or `right`                                                             |
 | `titleRule`                                    | Hairline in `accentColor` under the title and byline                                                          |
 | `captionSize`, `captionColor`, `captionItalic` | Figure and table captions                                                                                     |
 | `accentColor`                                  | Rules and table borders                                                                                       |
 | `tableHeaderFill`                              | Table header background; `""` for none                                                                        |
 | `pageNumbers`                                  | Page numbers centered in the footer                                                                           |
+| `bullet`                                       | Every list level's bullet (`•`, `◦`, `▪`, `■`, `●`, `–`, `➤`, `✓` or `★`); leave out for • ◦ ▪                |
+| `headingIcon`                                  | A mark before each heading (`§`, `❧`, `◆`, `▸`, `★` or `✦`); `none` or leave out for none                     |
+| `headingNumbers`                               | With `numberedHeadings`, the numbering: `1.1`, `I.1`, `I.A.1` or `A.1`                                        |
 
 ## Sharing
 
