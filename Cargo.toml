@@ -37,7 +37,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
 
 [package]
 name = "peanut-writer"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 
 [[bin]]

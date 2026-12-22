@@ -6044,8 +6044,8 @@ fn replace_changed(editor: &Entity<Editor>, old: &str, new: &str, cx: &mut App) 
     };
     editor.update(cx, |e, cx| {
         let sel = e.selection();
-        e.select_range(range.clone(), cx);
-        e.insert_text(&insert, cx);
+        // Not insert_text: it won't type into the front matter's card, which this may change.
+        e.replace_range(range.clone(), &insert, cx);
         e.select_range(map(sel.start)..map(sel.end), cx);
     });
 }
@@ -6194,6 +6194,18 @@ mod pipeline_tests {
             );
             assert_eq!(ws.preview.read(cx).template, "common-ground");
         });
+    }
+
+    #[gpui::test]
+    fn replace_changed_edits_front_matter(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        let old = "---\ntitle: T\nheader: Old\n---\n\nText.\n";
+        let (ws, cx) =
+            cx.add_window_view(|window, cx| Workspace::new(old, None, None, "Doc", window, cx));
+        cx.run_until_parked();
+        let new = "---\ntitle: T\nheader: HIST 101\n---\n\nText.\n";
+        ws.update(cx, |ws, cx| replace_changed(&ws.editor, old, new, cx));
+        ws.read_with(cx, |ws, cx| assert_eq!(ws.editor.read(cx).text(), new));
     }
 
     #[gpui::test]
