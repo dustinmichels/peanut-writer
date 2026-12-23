@@ -20,7 +20,9 @@ mise run docs:build   # this site, built into docs/.vitepress/dist
 
 `mise run bundle` builds `target/release/bundle/Peanut Writer.app` for this Mac (`-- --universal` for arm64 and
 x86_64): the `pw` binary, the oxfmt binary that Auto format runs, `packaging/Info.plist` (macOS 13 or later, the
-`.peanut` and `.md` document types) and the icon. Local builds are signed ad hoc unless `CODESIGN_IDENTITY` is set:
+`.peanut` and `.md` document types), the icon, and `Contents/Resources/pw` (`packaging/pw.sh`), the script the `pw`
+command links to: it hands paths and piped text to the running app with `open -a`, and runs the binary directly for
+`--convert`. Local builds are signed ad hoc unless `CODESIGN_IDENTITY` is set:
 they run on the Mac that built them, but Gatekeeper blocks them elsewhere.
 
 The original Go and Wails app is archived in `legacy/go`. It is no longer built, but the Peanut sprites are rendered

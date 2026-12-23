@@ -65,6 +65,7 @@ else
   cp -L "$formatter" "$macos/oxfmt"
 fi
 cp packaging/oxfmt.LICENSE "$app/Contents/Resources/licenses/oxfmt/LICENSE"
+install -m 755 packaging/pw.sh "$app/Contents/Resources/pw"
 
 iconset=$(mktemp -d)/AppIcon.iconset
 mkdir -p "$iconset"

@@ -16,7 +16,7 @@ cask "peanut-writer" do
   depends_on macos: ">= :ventura"
 
   app "Peanut Writer.app"
-  binary "#{appdir}/Peanut Writer.app/Contents/MacOS/pw"
+  binary "#{appdir}/Peanut Writer.app/Contents/Resources/pw"
 
   uninstall quit: "com.dustinmichels.peanutwriter"
 

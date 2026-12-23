@@ -36,6 +36,10 @@ features:
     title: Numbers that keep up
     details: Figures, tables and equations number themselves, cross-references follow when things move, and a table of contents writes itself.
     link: /guide/figures-and-tables
+  - icon: 📚
+    title: Citations, with Zotero
+    details: Cite in APA, Chicago, IEEE, MLA and more, and the reference list writes itself. Enter sources by hand, look them up by DOI or ISBN, import BibTeX, or cite straight from your Zotero library.
+    link: /guide/citations
   - icon: 📄
     title: Typeset as you type
     details: The page on the right is the real thing, set by Typst. What you see is exactly the PDF you export.

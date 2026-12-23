@@ -31,6 +31,13 @@ document holds synced PDF/Word copies; leave it alone. New document: make `Name.
 `images/` and `Name.bib` only if used. In a git repo, `.gitignore` should list `peanOUT/` and `backups/` (generated,
 not source).
 
+If the `pw` command is installed (`command -v pw`):
+
+- `pw --convert Name.md` turns a plain Markdown file into `Name.peanut/` beside it, copying its pictures (those inside
+  its folder), `Name.bib` and settings, and filling in title, author and date. `Name.md` stays; it refuses if the
+  package exists. Prefer it to converting by hand, then fix the package's Markdown to the rules below.
+- `pw Name.peanut` opens a document for the user; `cmd | pw` shows text as a new untitled document, unsaved.
+
 ## Front matter
 
 Optional block at the very top. One `key: value` per line; **not YAML**: no lists, nesting or comments (`#` is part of

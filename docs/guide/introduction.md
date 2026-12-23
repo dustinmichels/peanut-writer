@@ -6,7 +6,9 @@ structure (this is a heading, this is a figure), saved as plain text; the templa
 margin. [Style apart from content](./style-and-content) explains why. The rest of the app follows from it.
 
 It also does the bookkeeping: figures, tables and equations number themselves, cross-references keep up when things
-move, and the table of contents writes itself.
+move, and the table of contents writes itself. [Citations](./citations) come out in the style you pick (APA, Chicago,
+IEEE, MLA and others), with the reference list written for you, from sources you enter, import, or cite straight from
+[Zotero](https://www.zotero.org).
 
 ## A quick tour
 

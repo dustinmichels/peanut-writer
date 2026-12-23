@@ -94,6 +94,10 @@ pub fn init(cx: &mut App) {
 }
 
 pub fn run() {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.first().is_some_and(|a| a == "--convert") {
+        std::process::exit(cli::convert(&args[1..]));
+    }
     env_logger::init();
     settings::migrate_gpui_dir();
     // Finder's "Open With", double-clicks and drops on the Dock icon arrive as file:// URLs.
@@ -357,6 +361,10 @@ pub fn window_with(
 /// forward the window it's open in. A blank untitled window it opens from goes away. A plain
 /// folder (`pw .`) shows its documents to pick from.
 pub fn open_path(path: &Path, cx: &mut App) {
+    let piped = piped_dir().canonicalize().ok();
+    if piped.is_some() && path.parent().and_then(|d| d.canonicalize().ok()) == piped {
+        return open_piped(path, cx);
+    }
     if path.is_dir()
         && !path
             .extension()
@@ -405,12 +413,6 @@ pub fn open_path(path: &Path, cx: &mut App) {
         ws.update(cx, |_, window, _| window.activate_window()).ok();
         return;
     }
-    let blank: Vec<_> = cx
-        .windows()
-        .into_iter()
-        .filter_map(|h| h.downcast::<Workspace>())
-        .filter(|ws| ws.read(cx).is_ok_and(|ws| ws.is_blank(cx)))
-        .collect();
     let name = document::name(&md);
     let base = md.parent().map(Path::to_path_buf);
     let mut text = text;
@@ -418,8 +420,53 @@ pub fn open_path(path: &Path, cx: &mut App) {
         text.remove(0);
     }
     recent::remember(&md, cx);
-    // The blank windows go once the document's is open, so the app never has none.
-    let close_blank = Box::new(move |_, cx: &mut App| {
+    let close = close_blank(cx);
+    new_window(Some((text, Some(md), base, name)), false, Some(close), cx);
+}
+
+/// Where `pw` (packaging/pw.sh) leaves text piped into it, for the app to open untitled.
+fn piped_dir() -> PathBuf {
+    std::env::temp_dir().join("peanut-writer-piped")
+}
+
+/// Text piped into `pw`: an untitled document with unsaved changes (its front matter filled in
+/// like New's). The file it came in goes.
+fn open_piped(path: &Path, cx: &mut App) {
+    let text = std::fs::read(path);
+    std::fs::remove_file(path).ok();
+    let text = match text.map(String::from_utf8) {
+        Ok(Ok(t)) => t,
+        Ok(Err(_)) => return report("The text piped into pw isn't UTF-8", cx),
+        Err(e) => return report(&format!("Couldn't read the text piped into pw: {e}"), cx),
+    };
+    let text = document::fill_properties(
+        text.strip_prefix('\u{feff}').unwrap_or(&text),
+        "Untitled",
+        &document::default_author(),
+        &document::today(),
+    );
+    let close = close_blank(cx);
+    let then: Then = Box::new(move |ws, cx| {
+        ws.update(cx, |ws, _, _| ws.mark_unsaved()).ok();
+        close(ws, cx);
+    });
+    new_window(
+        Some((text, None, None, "Untitled".to_string())),
+        false,
+        Some(then),
+        cx,
+    );
+}
+
+/// Closes the blank windows open now, once a document's window is open, so the app never has none.
+fn close_blank(cx: &App) -> Then {
+    let blank: Vec<_> = cx
+        .windows()
+        .into_iter()
+        .filter_map(|h| h.downcast::<Workspace>())
+        .filter(|ws| ws.read(cx).is_ok_and(|ws| ws.is_blank(cx)))
+        .collect();
+    Box::new(move |_, cx: &mut App| {
         for ws in blank {
             ws.update(cx, |ws, window, cx| {
                 if ws.is_blank(cx) {
@@ -428,13 +475,7 @@ pub fn open_path(path: &Path, cx: &mut App) {
             })
             .ok();
         }
-    });
-    new_window(
-        Some((text, Some(md), base, name)),
-        false,
-        Some(close_blank),
-        cx,
-    );
+    })
 }
 
 /// The Open from Folder dialog for `dir`, in the blank window in front or a new one (creating a

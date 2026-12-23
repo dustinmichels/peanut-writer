@@ -1094,6 +1094,11 @@ impl Workspace {
         self.path.as_deref().or(self.scratch.as_deref())
     }
 
+    /// Treats the text as unsaved changes, so closing asks to save it (text piped into `pw`).
+    pub fn mark_unsaved(&mut self) {
+        self.dirty = true;
+    }
+
     /// An untitled window nobody has typed in: opening a document replaces it.
     pub fn is_blank(&self, cx: &App) -> bool {
         let text = self.editor.read(cx).text();

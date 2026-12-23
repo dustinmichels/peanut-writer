@@ -28,6 +28,9 @@ it. Then, in Terminal:
 
 - `pw Essay.peanut` or `pw notes.md` opens a document.
 - `pw .` (or any folder) lists the folder's documents to open, or creates a new one there: type its name and press ⌘↩.
+- `pbpaste | pw` (or any command piped into `pw`) starts a new untitled document with that text.
+- `pw --convert notes.md` makes `notes.peanut` beside it, bringing along its pictures, `.bib` and settings. `notes.md`
+  stays as it was.
 
 ## Updates
 
