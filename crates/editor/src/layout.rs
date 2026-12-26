@@ -190,7 +190,7 @@ pub enum Widget {
     Card {
         title: WrappedLine,
         title_lh: f32,
-        meta: ShapedLine,
+        meta: WrappedLine,
     },
     Picture {
         picture: Picture,
@@ -610,7 +610,7 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                         let runs = cell_runs(parts, &cell_st);
                         let line = ts.shape_line(text.clone().into(), px(size), &runs, None);
                         natural[c] = natural[c].max(line.width().as_f32() + 20.);
-                        cells.push((r, c, line));
+                        cells.push((r, c, text, runs, line));
                     }
                 }
                 let total: f32 = natural.iter().sum();
@@ -625,8 +625,37 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                 }
                 let cells = cells
                     .into_iter()
-                    .map(|(r, c, line)| {
+                    .map(|(r, c, text, runs, line)| {
                         let room = cols[c + 1] - cols[c] - 20.;
+                        // Too wide for its column: cut to end in "…" (the table dialog shows it whole).
+                        let line = if line.width().as_f32() > room {
+                            let mut tail = runs[runs.len() - 1].clone();
+                            tail.len = "…".len();
+                            let ell = ts
+                                .shape_line("…".into(), px(size), &[tail], None)
+                                .width()
+                                .as_f32();
+                            let at = line
+                                .index_for_x(px((room - ell).max(0.)))
+                                .unwrap_or(text.len());
+                            let at = text[..at].trim_end().len();
+                            let mut cut = Vec::new();
+                            let mut left = at;
+                            for r in &runs {
+                                if left == 0 && !cut.is_empty() {
+                                    break;
+                                }
+                                let mut r = r.clone();
+                                r.len = r.len.min(left);
+                                left -= r.len;
+                                cut.push(r);
+                            }
+                            cut.last_mut().unwrap().len += "…".len();
+                            let s = format!("{}…", &text[..at]);
+                            ts.shape_line(s.into(), px(size), &cut, None)
+                        } else {
+                            line
+                        };
                         let free = (room - line.width().as_f32()).max(0.);
                         let dx = match aligns.get(c) {
                             Some(1) => free,
@@ -733,9 +762,20 @@ pub fn shape(inp: &Input, ts: &WindowTextSystem) -> Shaped {
                     .filter(|x| !x.is_empty())
                     .collect::<Vec<_>>()
                     .join(" · ");
-                let meta = shape_line(ts, meta, 13., UI_FONT, t.muted);
-                out.height =
-                    16. + title_lh * (title.wrap_boundaries().len() + 1) as f32 + 24. + 16. + 20.;
+                let run = TextRun {
+                    len: meta.len(),
+                    font: gpui::font(UI_FONT),
+                    color: t.muted,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let meta = shape_one(ts, meta, 13., &[run], Some(inp.width - 32.));
+                out.height = 16.
+                    + title_lh * (title.wrap_boundaries().len() + 1) as f32
+                    + 24.
+                    + 16.
+                    + 20. * (meta.wrap_boundaries().len() + 1) as f32;
                 out.widget = Widget::Card {
                     title,
                     title_lh,
